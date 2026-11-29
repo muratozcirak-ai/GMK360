@@ -267,6 +267,9 @@
                     </div>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm" onclick="openAddIncomeModal()">
+                        <i class="ph ph-plus-circle me-1"></i> Gelir Ekle
+                    </button>
                     <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" onclick="openAddBillModal()">
                         <i class="ph ph-plus me-1"></i> Sabit Ödeme / Fatura Ekle
                     </button>
@@ -275,7 +278,7 @@
                         <form asp-action="LoadSampleHouseholdTemplate" asp-controller="DigitalHome" method="post" class="d-inline m-0">
                             @Html.AntiForgeryToken()
                             <button type="submit" class="btn btn-outline-primary bg-white rounded-pill px-3 fw-bold">
-                                <i class="ph ph-magic-wand me-1"></i> Örnek Şablonu Yükle
+                                <i class="ph ph-magic-wand me-1"></i> Örnek Fatura Şablonu
                             </button>
                         </form>
                     }
@@ -285,20 +288,30 @@
             <!-- BİLANÇO KARTLARI -->
             <div class="row g-3 mb-4">
                 <div class="col-md-3">
-                    <div class="card border-0 shadow-sm rounded-4 h-100 bg-white border-top border-4 border-primary">
+                    <div class="card border-0 shadow-sm rounded-4 h-100 bg-white border-top border-4 border-success">
                         <div class="card-body p-3 p-md-4">
-                            <div class="text-muted small fw-bold text-uppercase mb-2">Aylık Sabit Plan</div>
-                            <h3 class="fw-bold mb-1 text-navy">@Model.HouseholdBudget.TotalMonthlyBills.ToString("N0") ₺</h3>
-                            <div class="text-muted small">@Model.HouseholdBudget.Bills.Count adet kayıtlı kalem</div>
+                            <div class="text-success small fw-bold text-uppercase mb-2">Bu Ay Gelirler (Yatan)</div>
+                            <h3 class="fw-bold mb-1 text-success">+@Model.HouseholdBudget.ReceivedIncomeThisMonth.ToString("N0") ₺</h3>
+                            <div class="text-muted small">
+                                Beklenen: @Model.HouseholdBudget.TotalExpectedIncomeThisMonth.ToString("N0") ₺ (@Model.HouseholdBudget.ReceivedIncomeCount/@Model.HouseholdBudget.IncomeCount)
+                                @if (Model.HouseholdBudget.IncomeVarianceThisMonth < 0)
+                                {
+                                    <span class="badge bg-danger bg-opacity-10 text-danger ms-1">@Model.HouseholdBudget.IncomeVarianceThisMonth.ToString("N0") ₺ kesinti</span>
+                                }
+                                else if (Model.HouseholdBudget.IncomeVarianceThisMonth > 0)
+                                {
+                                    <span class="badge bg-success bg-opacity-10 text-success ms-1">+@Model.HouseholdBudget.IncomeVarianceThisMonth.ToString("N0") ₺ fazla</span>
+                                }
+                            </div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <div class="card border-0 shadow-sm rounded-4 h-100 bg-white border-top border-4 border-success">
+                    <div class="card border-0 shadow-sm rounded-4 h-100 bg-white border-top border-4 border-primary">
                         <div class="card-body p-3 p-md-4">
-                            <div class="text-muted small fw-bold text-uppercase mb-2">Bu Ay Ödenen</div>
-                            <h3 class="fw-bold mb-1 text-success">@Model.HouseholdBudget.PaidBillsThisMonth.ToString("N0") ₺</h3>
-                            <div class="text-success small fw-medium"><i class="ph-bold ph-check-circle me-1"></i> @Model.HouseholdBudget.Bills.Count(b => b.IsPaidThisMonth) kalem tamamlandı</div>
+                            <div class="text-muted small fw-bold text-uppercase mb-2">Aylık Gider Planı</div>
+                            <h3 class="fw-bold mb-1 text-navy">@Model.HouseholdBudget.TotalMonthlyBills.ToString("N0") ₺</h3>
+                            <div class="text-success small fw-medium"><i class="ph-bold ph-check-circle me-1"></i> Ödenen: @Model.HouseholdBudget.PaidBillsThisMonth.ToString("N0") ₺</div>
                         </div>
                     </div>
                 </div>
@@ -312,11 +325,16 @@
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <div class="card border-0 shadow-sm rounded-4 h-100 bg-danger bg-opacity-10 border border-danger border-opacity-25">
+                    @{
+                        var netActual = Model.HouseholdBudget.NetActualBalance;
+                        var netClass = netActual >= 0 ? "text-primary" : "text-danger";
+                        var netBorder = netActual >= 0 ? "border-info" : "border-danger";
+                    }
+                    <div class="card border-0 shadow-sm rounded-4 h-100 bg-white border-top border-4 @netBorder">
                         <div class="card-body p-3 p-md-4">
-                            <div class="text-danger small fw-bold text-uppercase mb-2"><i class="ph-fill ph-snowflake me-1"></i> Kış Isınma Tahmini</div>
-                            <h3 class="fw-bold mb-1 text-danger">~@Model.HouseholdBudget.WinterHeatingForecast.ToString("N0") ₺</h3>
-                            <div class="text-danger small">Gaz &amp; Elektrik simülasyonu</div>
+                            <div class="text-muted small fw-bold text-uppercase mb-2">Net Durum (Yatan − Ödenen)</div>
+                            <h3 class="fw-bold mb-1 @netClass">@(netActual >= 0 ? "+" : "")@netActual.ToString("N0") ₺</h3>
+                            <div class="text-muted small">Planlanan denge: @(Model.HouseholdBudget.NetPlannedBalance >= 0 ? "+" : "")@Model.HouseholdBudget.NetPlannedBalance.ToString("N0") ₺</div>
                         </div>
                     </div>
                 </div>
@@ -325,6 +343,7 @@
             <!-- KATEGORİ FİLTRE ÇUBUĞU -->
             <div class="d-flex flex-wrap gap-2 mb-3" id="billFilterBar">
                 <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 bill-filter-btn active" onclick="filterHouseholdBills('all', this)">Tümü (@Model.HouseholdBudget.Bills.Count)</button>
+                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('gelir', this)">Gelirler (@Model.HouseholdBudget.IncomeCount)</button>
                 <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('unpaid', this)">Bekleyen / Acil (@Model.HouseholdBudget.Bills.Count(b => !b.IsPaidThisMonth))</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('fatura', this)">Faturalar (Elek/Gaz/Su)</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('egitim', this)">Çocuk Eğitim / Kurs</button>
@@ -336,30 +355,38 @@
             <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
                 <div class="card-header bg-white border-bottom pt-4 pb-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div>
-                        <h5 class="fw-bold mb-0 text-navy"><i class="ph-fill ph-list-dashes text-primary me-2"></i> @Model.HouseholdBudget.ApartmentName — Ödeme Takvimi</h5>
-                        <p class="text-muted small mb-0">Ödeme gününe göre sıralı: gecikenler ve bugünkü son ödemeler en üstte görünür.</p>
+                        <h5 class="fw-bold mb-0 text-navy"><i class="ph-fill ph-list-dashes text-primary me-2"></i> @Model.HouseholdBudget.ApartmentName — Gelir &amp; Ödeme Takvimi</h5>
+                        <p class="text-muted small mb-0">Sabit ödemeler gün sırasına göre dizilir; değişken günlü gelirlerde tek tıkla "Geldi" işaretleyip gerçek tutarı girebilirsiniz.</p>
                     </div>
-                    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold" onclick="openAddBillModal()">
-                        <i class="ph ph-plus me-1"></i> Yeni Kalem Ekle
-                    </button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-bold" onclick="openAddIncomeModal()">
+                            <i class="ph ph-plus-circle me-1"></i> Gelir Ekle
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold" onclick="openAddBillModal()">
+                            <i class="ph ph-plus me-1"></i> Ödeme Ekle
+                        </button>
+                    </div>
                 </div>
 
                 @if (!Model.HouseholdBudget.Bills.Any())
                 {
                     <div class="text-center py-5 px-4">
                         <i class="ph-fill ph-calendar-plus text-primary opacity-50" style="font-size: 3.5rem;"></i>
-                        <h5 class="fw-bold text-navy mt-3">Ajandanızda Henüz Sabit Ödeme Yok</h5>
-                        <p class="text-muted mx-auto mb-4" style="max-width: 540px;">
-                            Elektrik, doğalgaz, su, aidat, ev kirası, cep telefonları, fiber internet veya çocuklarınızın kurs/okul taksitlerini ekleyerek her ay gün sırasıyla takip edin.
+                        <h5 class="fw-bold text-navy mt-3">Ajandanızda Henüz Gelir veya Sabit Ödeme Yok</h5>
+                        <p class="text-muted mx-auto mb-4" style="max-width: 560px;">
+                            Maaş, emekli maaşı, faiz/kira geliri veya değişken hakedişlerinizi tek tıkla ekleyin; elektrik, doğalgaz, su, aidat ve kurs ödemelerinizle net bütçenizi takip edin.
                         </p>
                         <div class="d-flex justify-content-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-success rounded-pill px-4 fw-bold" onclick="openAddIncomeModal()">
+                                <i class="ph ph-plus-circle me-1"></i> İlk Geliri Ekle
+                            </button>
                             <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" onclick="openAddBillModal()">
                                 <i class="ph ph-plus me-1"></i> İlk Ödemeyi Ekle
                             </button>
                             <form asp-action="LoadSampleHouseholdTemplate" asp-controller="DigitalHome" method="post" class="d-inline m-0">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn btn-outline-primary rounded-pill px-4 fw-bold">
-                                    <i class="ph ph-magic-wand me-1"></i> Örnek Aile Bütçesini Yükle
+                                    <i class="ph ph-magic-wand me-1"></i> Örnek Fatura Şablonu
                                 </button>
                             </form>
                         </div>
@@ -371,10 +398,10 @@
                         <table class="table table-hover align-middle mb-0">
                             <thead class="table-light text-muted small">
                                 <tr>
-                                    <th class="ps-4">ÖDEME GÜNÜ (AJANDA)</th>
+                                    <th class="ps-4">GÜN (AJANDA)</th>
                                     <th>TÜR / BAŞLIK</th>
-                                    <th>ABONE / NOT</th>
-                                    <th class="text-end">PLANLANAN TUTAR</th>
+                                    <th>NOT / ABONE</th>
+                                    <th class="text-end">TUTAR / KESİNTİ</th>
                                     <th class="text-center">DURUM</th>
                                     <th class="text-end pe-4">İŞLEM</th>
                                 </tr>
@@ -383,22 +410,34 @@
                                 @foreach (var bill in Model.HouseholdBudget.Bills)
                                 {
                                     var rowCatKey = bill.Category.ToLowerInvariant();
-                                    string filterGroup = rowCatKey.Contains("elektrik") || rowCatKey.Contains("gaz") || rowCatKey == "su"
-                                        ? "fatura"
-                                        : (rowCatKey.Contains("kurs") || rowCatKey.Contains("eğitim")
-                                            ? "egitim"
-                                            : (rowCatKey.Contains("telefon") || rowCatKey.Contains("internet")
-                                                ? "iletisim"
-                                                : (rowCatKey.Contains("kira") || rowCatKey.Contains("aidat") ? "kira" : "diger")));
+                                    string filterGroup = bill.IsIncome
+                                        ? "gelir"
+                                        : (rowCatKey.Contains("elektrik") || rowCatKey.Contains("gaz") || rowCatKey == "su"
+                                            ? "fatura"
+                                            : (rowCatKey.Contains("kurs") || rowCatKey.Contains("eğitim")
+                                                ? "egitim"
+                                                : (rowCatKey.Contains("telefon") || rowCatKey.Contains("internet")
+                                                    ? "iletisim"
+                                                    : (rowCatKey.Contains("kira") || rowCatKey.Contains("aidat") ? "kira" : "diger"))));
                                     <tr class="household-bill-row @(bill.IsPaidThisMonth ? "bg-light bg-opacity-50" : "")"
                                         data-paid="@(bill.IsPaidThisMonth ? "true" : "false")"
                                         data-group="@filterGroup">
                                         <td class="ps-4">
                                             <div class="d-flex align-items-center gap-2">
-                                                <div class="rounded-3 border bg-white text-center px-2 py-1" style="min-width: 52px;">
-                                                    <div class="fw-bold text-navy lh-1">@bill.DueDayOfMonth.ToString("D2")</div>
-                                                    <div class="text-muted" style="font-size: 0.68rem;">@bill.DueDateThisMonth.ToString("MMM", new System.Globalization.CultureInfo("tr-TR"))</div>
-                                                </div>
+                                                @if (bill.HasVariableDay)
+                                                {
+                                                    <div class="rounded-3 border bg-white text-center px-2 py-1" style="min-width: 52px;">
+                                                        <div class="fw-bold text-info-emphasis lh-1"><i class="ph-bold ph-arrows-clockwise"></i></div>
+                                                        <div class="text-muted" style="font-size: 0.65rem;">Esnek</div>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="rounded-3 border bg-white text-center px-2 py-1" style="min-width: 52px;">
+                                                        <div class="fw-bold text-navy lh-1">@bill.DueDayOfMonth.ToString("D2")</div>
+                                                        <div class="text-muted" style="font-size: 0.68rem;">@bill.DueDateThisMonth.ToString("MMM", new System.Globalization.CultureInfo("tr-TR"))</div>
+                                                    </div>
+                                                }
                                                 <span class="badge @bill.UrgencyBadgeClass rounded-pill px-2 py-1">@bill.UrgencyStatus</span>
                                             </div>
                                         </td>
@@ -408,9 +447,13 @@
                                                     <i class="ph-fill @bill.IconClass fs-5"></i>
                                                 </div>
                                                 <div>
-                                                    <div class="fw-bold @(bill.IsPaidThisMonth ? "text-muted text-decoration-line-through" : "text-dark")">@bill.Title</div>
+                                                    <div class="fw-bold @(bill.IsPaidThisMonth && !bill.IsIncome ? "text-muted text-decoration-line-through" : "text-dark")">@bill.Title</div>
                                                     <div class="small text-muted">
-                                                        <span class="badge bg-light text-secondary border">@bill.Category</span>
+                                                        <span class="badge @(bill.IsIncome ? "bg-success-subtle text-success" : "bg-light text-secondary") border">@bill.Category</span>
+                                                        @if (!string.IsNullOrWhiteSpace(bill.VarianceNote))
+                                                        {
+                                                            <span class="ms-1 text-dark">• @bill.VarianceNote</span>
+                                                        }
                                                         @if (Model.Properties.Count() > 1)
                                                         {
                                                             <span class="ms-1">• @bill.PropertyTitle</span>
@@ -420,14 +463,36 @@
                                             </div>
                                         </td>
                                         <td><code>@bill.SubscriberNo</code></td>
-                                        <td class="text-end fw-bold @(bill.IsPaidThisMonth ? "text-success" : "text-navy")">
-                                            @((bill.IsPaidThisMonth ? (bill.LastPaidAmount ?? bill.EstimatedMonthlyAmount) : bill.EstimatedMonthlyAmount).ToString("N0")) ₺
+                                        <td class="text-end">
+                                            @{
+                                                var shownAmount = bill.IsPaidThisMonth ? (bill.LastPaidAmount ?? bill.EstimatedMonthlyAmount) : bill.EstimatedMonthlyAmount;
+                                            }
+                                            <div class="fw-bold @(bill.IsIncome ? "text-success" : (bill.IsPaidThisMonth ? "text-success" : "text-navy"))">
+                                                @if (bill.IsIncome && !bill.IsPaidThisMonth && bill.EstimatedMonthlyAmount <= 0)
+                                                {
+                                                    <span class="text-muted fw-normal small">Değişken Tutar</span>
+                                                }
+                                                else
+                                                {
+                                                    @((bill.IsIncome ? "+" : "") + shownAmount.ToString("N0") + " ₺")
+                                                }
+                                            </div>
+                                            @if (bill.IsIncome && bill.VarianceAmount.HasValue)
+                                            {
+                                                var v = bill.VarianceAmount.Value;
+                                                <div class="small">
+                                                    <span class="text-muted">Beklenen: @bill.EstimatedMonthlyAmount.ToString("N0") ₺</span>
+                                                    <span class="badge @(v < 0 ? "bg-danger text-white" : "bg-success text-white") ms-1">
+                                                        @(v < 0 ? $"{v:N0} ₺ Kesinti" : $"+{v:N0} ₺ Fazla")
+                                                    </span>
+                                                </div>
+                                            }
                                         </td>
                                         <td class="text-center">
                                             @if (bill.IsPaidThisMonth)
                                             {
                                                 <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3 py-1">
-                                                    <i class="ph-bold ph-check me-1"></i> Ödendi
+                                                    <i class="ph-bold ph-check me-1"></i> @(bill.IsIncome ? "Hesaba Geçti" : "Ödendi")
                                                 </span>
                                             }
                                             else
@@ -439,16 +504,43 @@
                                         </td>
                                         <td class="text-end pe-4">
                                             <div class="d-inline-flex gap-1">
-                                                <form asp-action="ToggleHouseholdBillPaid" asp-controller="DigitalHome" method="post" class="d-inline m-0">
-                                                    @Html.AntiForgeryToken()
-                                                    <input type="hidden" name="liabilityId" value="@bill.Id" />
-                                                    <button type="submit" class="btn btn-sm @(bill.IsPaidThisMonth ? "btn-outline-secondary" : "btn-success") rounded-pill px-3 fw-semibold" title="@(bill.IsPaidThisMonth ? "Ödemeyi geri al" : "Bu ay ödendi olarak işaretle")">
-                                                        <i class="ph-bold @(bill.IsPaidThisMonth ? "ph-arrow-counter-clockwise" : "ph-check")"></i>
-                                                        @(bill.IsPaidThisMonth ? "Geri Al" : "Ödendi")
-                                                    </button>
-                                                </form>
-                                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2" title="Düzenle / Tutar Güncelle"
-                                                        onclick="openEditBillModal(@bill.Id, @bill.PropertyId, '@System.Web.HttpUtility.JavaScriptStringEncode(bill.Category)', '@System.Web.HttpUtility.JavaScriptStringEncode(bill.Title)', '@System.Web.HttpUtility.JavaScriptStringEncode(bill.SubscriberNo == "-" ? "" : bill.SubscriberNo)', @bill.EstimatedMonthlyAmount.ToString(System.Globalization.CultureInfo.InvariantCulture), @bill.DueDayOfMonth)">
+                                                @if (bill.IsIncome)
+                                                {
+                                                    @if (!bill.IsPaidThisMonth)
+                                                    {
+                                                        <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold"
+                                                                onclick="openReceiveIncomeModal(@bill.Id, '@System.Web.HttpUtility.JavaScriptStringEncode(bill.Title)', @bill.EstimatedMonthlyAmount.ToString(System.Globalization.CultureInfo.InvariantCulture), '')">
+                                                            <i class="ph-bold ph-check-circle me-1"></i> Geldi / Yattı
+                                                        </button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 fw-semibold" title="Yatan tutarı güncelle"
+                                                                onclick="openReceiveIncomeModal(@bill.Id, '@System.Web.HttpUtility.JavaScriptStringEncode(bill.Title)', @((bill.LastPaidAmount ?? bill.EstimatedMonthlyAmount).ToString(System.Globalization.CultureInfo.InvariantCulture)), '@System.Web.HttpUtility.JavaScriptStringEncode(bill.VarianceNote ?? "")')">
+                                                            <i class="ph-bold ph-currency-circle-dollar"></i> Tutar
+                                                        </button>
+                                                        <form asp-action="ToggleHouseholdBillPaid" asp-controller="DigitalHome" method="post" class="d-inline m-0">
+                                                            @Html.AntiForgeryToken()
+                                                            <input type="hidden" name="liabilityId" value="@bill.Id" />
+                                                            <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill px-2 fw-semibold" title="Giriş işaretini geri al">
+                                                                <i class="ph-bold ph-arrow-counter-clockwise"></i>
+                                                            </button>
+                                                        </form>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <form asp-action="ToggleHouseholdBillPaid" asp-controller="DigitalHome" method="post" class="d-inline m-0">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="liabilityId" value="@bill.Id" />
+                                                        <button type="submit" class="btn btn-sm @(bill.IsPaidThisMonth ? "btn-outline-secondary" : "btn-success") rounded-pill px-3 fw-semibold" title="@(bill.IsPaidThisMonth ? "Ödemeyi geri al" : "Bu ay ödendi olarak işaretle")">
+                                                            <i class="ph-bold @(bill.IsPaidThisMonth ? "ph-arrow-counter-clockwise" : "ph-check")"></i>
+                                                            @(bill.IsPaidThisMonth ? "Geri Al" : "Ödendi")
+                                                        </button>
+                                                    </form>
+                                                }
+                                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2" title="Düzenle"
+                                                        onclick="openEditBillModal(@bill.Id, @bill.PropertyId, '@System.Web.HttpUtility.JavaScriptStringEncode(bill.Category)', '@System.Web.HttpUtility.JavaScriptStringEncode(bill.Title)', '@System.Web.HttpUtility.JavaScriptStringEncode(bill.SubscriberNo == "-" ? "" : bill.SubscriberNo)', @bill.EstimatedMonthlyAmount.ToString(System.Globalization.CultureInfo.InvariantCulture), @bill.DueDayOfMonth, @(bill.HasVariableDay ? "true" : "false"))">
                                                     <i class="ph-bold ph-pencil-simple"></i>
                                                 </button>
                                                 <form asp-action="DeleteHouseholdBill" asp-controller="DigitalHome" method="post" class="d-inline m-0" onsubmit="return confirm('Bu kalemi bütçe ajandanızdan silmek istediğinize emin misiniz?');">
@@ -470,10 +562,12 @@
 
             <!-- SEZONLUK AKILLI TASARRUF & BAKIM KÖPRÜSÜ -->
             <div class="card border-0 shadow-sm rounded-4 mb-4 bg-light border-start border-4 border-warning">
-                <div class="card-body p-3 d-flex flex-wrap align-items-center gap-2">
-                    <i class="ph-fill ph-lightbulb text-warning fs-3 me-2"></i>
-                    <div class="flex-grow-1 small">
-                        <strong class="text-dark">Akıllı Hane Tavsiyesi:</strong> @Model.HouseholdBudget.SeasonalAdvice
+                <div class="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex align-items-center gap-2 small">
+                        <i class="ph-fill ph-lightbulb text-warning fs-3"></i>
+                        <div>
+                            <strong class="text-dark">Akıllı Hane &amp; Kış Isınma Tahmini (~@Model.HouseholdBudget.WinterHeatingForecast.ToString("N0") ₺):</strong> @Model.HouseholdBudget.SeasonalAdvice
+                        </div>
                     </div>
                     <a href="/Usta" class="btn btn-outline-warning btn-sm rounded-pill text-dark fw-bold px-3">Usta Çağır</a>
                 </div>
@@ -483,7 +577,7 @@
     </div>
 </div>
 
-<!-- SABİT ÖDEME / FATURA EKLEME & DÜZENLEME MODALI -->
+<!-- SABİT ÖDEME / GELİR EKLEME & DÜZENLEME MODALI -->
 <div class="modal fade" id="quickAddBillModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
@@ -514,38 +608,78 @@
                     }
 
                     <div class="row g-3 mb-3">
-                        <div class="col-md-5">
+                        <div class="col-md-5" id="billModalCategoryCol">
                             <label class="form-label fw-bold small text-muted">Ödeme Türü</label>
                             <select name="category" id="billModalCategory" class="form-select rounded-3">
                                 @foreach (var cat in GMK360.Web.Helpers.PropertyPortfolioHelper.HouseholdCategories)
                                 {
                                     <option value="@cat">@cat</option>
                                 }
+                                <option value="Gelir" class="d-none">Gelir</option>
                             </select>
                         </div>
-                        <div class="col-md-7">
-                            <label class="form-label fw-bold small text-muted">Başlık <span class="text-danger">*</span></label>
+                        <div class="col-md-7" id="billModalTitleCol">
+                            <label class="form-label fw-bold small text-muted" id="billModalTitleLabel">Başlık <span class="text-danger">*</span></label>
                             <input type="text" name="title" id="billModalTitleInput" class="form-control rounded-3" placeholder="Örn: Kızımın Yüzme Kursu, Eşimin Hattı, Doğalgaz" required />
                         </div>
                     </div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">Abone / Tesisat / Not</label>
+                            <label class="form-label fw-bold small text-muted" id="billModalRefLabel">Abone / Tesisat / Not</label>
                             <input type="text" name="referenceNumber" id="billModalRef" class="form-control rounded-3" placeholder="Örn: 10492819 veya Kurum adı" />
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">Aylık Tutar (₺)</label>
+                            <label class="form-label fw-bold small text-muted" id="billModalAmountLabel">Aylık Tutar (₺)</label>
                             <input type="number" step="0.01" min="0" name="amount" id="billModalAmount" class="form-control rounded-3" placeholder="0.00" required />
                         </div>
                     </div>
                     <div class="mb-1">
-                        <label class="form-label fw-bold small text-muted">Ödeme Günü (Her ayın kaçıncı günü?)</label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fw-bold small text-muted mb-0" id="billModalDueDayLabel">Ödeme Günü (Her ayın kaçıncı günü?)</label>
+                            <div class="form-check form-switch mb-0" id="billModalVariableDayWrap">
+                                <input class="form-check-input" type="checkbox" name="isVariableDay" value="true" id="billModalVariableDay" onchange="toggleVariableDayInput()" />
+                                <label class="form-check-label small fw-semibold text-muted" for="billModalVariableDay">Günü belirsiz / değişken</label>
+                            </div>
+                        </div>
                         <input type="number" min="1" max="31" name="dueDayOfMonth" id="billModalDueDay" class="form-control rounded-3" value="15" required />
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0 px-4 pb-4">
                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">İptal</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">Ajandaya Kaydet</button>
+                    <button type="submit" id="billModalSubmitBtn" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">Ajandaya Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- GELİR GİRİŞİ / KESİNTİ ONAY MODALI (1 TIKLA GELDİ + TUTAR / KESİNTİ GİRİŞİ) -->
+<div class="modal fade" id="receiveIncomeModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-action="ToggleHouseholdBillPaid" asp-controller="DigitalHome" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="liabilityId" id="riLiabilityId" value="0" />
+                <div class="modal-header bg-success text-white border-0 py-3 px-4 rounded-top-4">
+                    <h6 class="modal-title fw-bold mb-0"><i class="ph-fill ph-wallet me-2"></i>Gelir Hesaba Geçti</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="fw-bold text-dark mb-1" id="riTitle">Maaşım</div>
+                    <div class="small text-muted mb-3" id="riExpectedHint"></div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Hesaba Yatan Gerçek Tutar (₺) *</label>
+                        <input type="number" step="0.01" min="0" name="paidAmount" id="riPaidAmount" class="form-control form-control-lg fw-bold text-success" required />
+                        <div class="form-text small">İzin / kesinti varsa sadece hesabınıza net yatanı yazın; fark otomatik hesaplanır.</div>
+                    </div>
+                    <div class="mb-1">
+                        <label class="form-label small fw-bold text-muted">Kesinti / Açıklama Notu (Opsiyonel)</label>
+                        <input type="text" name="receiptNote" id="riReceiptNote" class="form-control form-control-sm" placeholder="Örn: 4 gün izin kesintisi veya prim" />
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0 px-4 pb-4">
+                    <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-bold">Onayla (Geldi)</button>
                 </div>
             </form>
         </div>
@@ -553,19 +687,96 @@
 </div>
 
 <script>
+    function configureHouseholdModalMode(isIncome, isEdit) {
+        const catCol = document.getElementById('billModalCategoryCol');
+        const titleCol = document.getElementById('billModalTitleCol');
+        const titleLabel = document.getElementById('billModalTitleLabel');
+        const titleInp = document.getElementById('billModalTitleInput');
+        const refLabel = document.getElementById('billModalRefLabel');
+        const refInp = document.getElementById('billModalRef');
+        const amtLabel = document.getElementById('billModalAmountLabel');
+        const amtInp = document.getElementById('billModalAmount');
+        const dayLabel = document.getElementById('billModalDueDayLabel');
+        const varWrap = document.getElementById('billModalVariableDayWrap');
+        const submitBtn = document.getElementById('billModalSubmitBtn');
+
+        if (isIncome) {
+            catCol.classList.add('d-none');
+            titleCol.className = 'col-12';
+            titleLabel.innerHTML = 'Gelir Adı / Ne Geliri? <span class="text-danger">*</span>';
+            titleInp.placeholder = 'Örn: Maaşım, Emekli Maaşım, Faiz Getirisi, Hakediş';
+            refLabel.textContent = 'Kaynak / Not (Opsiyonel)';
+            refInp.placeholder = 'Örn: Firma adı, İşveren, Banka';
+            amtLabel.textContent = 'Beklenen Aylık Tutar (₺ — Değişkense 0 bırakın)';
+            amtInp.required = false;
+            dayLabel.textContent = 'Hesaba Geçiş Günü';
+            varWrap.classList.remove('d-none');
+            submitBtn.className = 'btn btn-success rounded-pill px-4 fw-bold shadow-sm';
+            document.getElementById('billModalTitle').innerHTML = isEdit
+                ? '<i class="ph-fill ph-pencil-simple text-success me-2"></i>Gelir Kalemini Düzenle'
+                : '<i class="ph-fill ph-wallet text-success me-2"></i>Gelir Kalemi Ekle';
+        } else {
+            catCol.classList.remove('d-none');
+            titleCol.className = 'col-md-7';
+            titleLabel.innerHTML = 'Başlık <span class="text-danger">*</span>';
+            titleInp.placeholder = 'Örn: Kızımın Yüzme Kursu, Eşimin Hattı, Doğalgaz';
+            refLabel.textContent = 'Abone / Tesisat / Not';
+            refInp.placeholder = 'Örn: 10492819 veya Kurum adı';
+            amtLabel.textContent = 'Aylık Tutar (₺)';
+            amtInp.required = true;
+            dayLabel.textContent = 'Ödeme Günü (Her ayın kaçıncı günü?)';
+            varWrap.classList.add('d-none');
+            document.getElementById('billModalVariableDay').checked = false;
+            submitBtn.className = 'btn btn-primary rounded-pill px-4 fw-bold shadow-sm';
+            document.getElementById('billModalTitle').innerHTML = isEdit
+                ? '<i class="ph-fill ph-pencil-simple text-primary me-2"></i>Ödeme Kalemini Düzenle'
+                : '<i class="ph-fill ph-calendar-plus text-primary me-2"></i>Sabit Ödeme / Fatura Ekle';
+        }
+        toggleVariableDayInput();
+    }
+
+    function toggleVariableDayInput() {
+        const varChk = document.getElementById('billModalVariableDay');
+        const dayInp = document.getElementById('billModalDueDay');
+        if (!varChk || !dayInp) return;
+        const isVar = varChk.checked;
+        dayInp.disabled = isVar;
+        dayInp.required = !isVar;
+        if (isVar) {
+            dayInp.value = '';
+            dayInp.placeholder = 'Değişken / Geldiğinde tek tıkla işlenir';
+        } else {
+            dayInp.placeholder = '1 - 31';
+            if (!dayInp.value) dayInp.value = '15';
+        }
+    }
+
+    function openAddIncomeModal() {
+        document.getElementById('billModalId').value = '0';
+        document.getElementById('billModalCategory').value = 'Gelir';
+        document.getElementById('billModalTitleInput').value = '';
+        document.getElementById('billModalRef').value = '';
+        document.getElementById('billModalAmount').value = '';
+        document.getElementById('billModalVariableDay').checked = false;
+        document.getElementById('billModalDueDay').value = '1';
+        configureHouseholdModalMode(true, false);
+        new bootstrap.Modal(document.getElementById('quickAddBillModal')).show();
+    }
+
     function openAddBillModal() {
-        document.getElementById('billModalTitle').innerHTML = '<i class="ph-fill ph-calendar-plus text-primary me-2"></i>Sabit Ödeme / Fatura Ekle';
         document.getElementById('billModalId').value = '0';
         document.getElementById('billModalCategory').value = 'Elektrik';
         document.getElementById('billModalTitleInput').value = '';
         document.getElementById('billModalRef').value = '';
         document.getElementById('billModalAmount').value = '';
+        document.getElementById('billModalVariableDay').checked = false;
         document.getElementById('billModalDueDay').value = '15';
+        configureHouseholdModalMode(false, false);
         new bootstrap.Modal(document.getElementById('quickAddBillModal')).show();
     }
 
-    function openEditBillModal(id, propertyId, category, title, refNo, amount, dueDay) {
-        document.getElementById('billModalTitle').innerHTML = '<i class="ph-fill ph-pencil-simple text-primary me-2"></i>Ödeme Kalemini Düzenle';
+    function openEditBillModal(id, propertyId, category, title, refNo, amount, dueDay, isVariableDay) {
+        const isIncome = (category || '').toLowerCase() === 'gelir';
         document.getElementById('billModalId').value = id;
         const propSelect = document.getElementById('billModalPropertyId');
         if (propSelect) propSelect.value = propertyId;
@@ -573,14 +784,30 @@
         document.getElementById('billModalTitleInput').value = title || '';
         document.getElementById('billModalRef').value = refNo || '';
         document.getElementById('billModalAmount').value = amount || 0;
-        document.getElementById('billModalDueDay').value = dueDay || 15;
+        document.getElementById('billModalVariableDay').checked = !!isVariableDay;
+        document.getElementById('billModalDueDay').value = (!isVariableDay && dueDay > 0) ? dueDay : '';
+        configureHouseholdModalMode(isIncome, true);
         new bootstrap.Modal(document.getElementById('quickAddBillModal')).show();
+    }
+
+    function openReceiveIncomeModal(liabilityId, title, defaultAmount, existingNote) {
+        document.getElementById('riLiabilityId').value = liabilityId;
+        document.getElementById('riTitle').textContent = title || 'Gelir';
+        const amtNum = Number(defaultAmount) || 0;
+        document.getElementById('riExpectedHint').textContent = amtNum > 0
+            ? ('Beklenen standart tutar: ' + amtNum.toLocaleString('tr-TR') + ' ₺')
+            : 'Değişken tutarlı gelir — bu ay elinize geçeni yazın';
+        document.getElementById('riPaidAmount').value = amtNum > 0 ? amtNum : '';
+        document.getElementById('riReceiptNote').value = existingNote || '';
+        new bootstrap.Modal(document.getElementById('receiveIncomeModal')).show();
     }
 
     function filterHouseholdBills(group, btn) {
         document.querySelectorAll('.bill-filter-btn').forEach(b => {
             b.classList.remove('btn-dark', 'active');
-            if (!b.classList.contains('btn-outline-danger')) b.classList.add('btn-outline-secondary');
+            if (!b.classList.contains('btn-outline-danger') && !b.classList.contains('btn-outline-success')) {
+                b.classList.add('btn-outline-secondary');
+            }
         });
         btn.classList.remove('btn-outline-secondary');
         btn.classList.add('btn-dark', 'active');
@@ -600,14 +827,20 @@
         const dSel = document.getElementById('qhDistrictSelect');
         dSel.innerHTML = '<option value="">Yükleniyor...</option>';
         if (!cityId) { dSel.innerHTML = '<option value="">Önce İl Seçiniz</option>'; return; }
-        try {
-            const res = await fetch('/api/LocationApi/districts/' + cityId);
-            const json = await res.json();
-            const list = Array.isArray(json) ? json : (json.data || []);
-            dSel.innerHTML = '<option value="">İlçe Seçiniz...</option>' + list.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
-        } catch {
-            dSel.innerHTML = '<option value="">Merkez</option>';
+        for (const url of [
+            '/DigitalHome/WizardLocations?type=districts&parentId=' + encodeURIComponent(cityId),
+            '/api/LocationApi/districts/' + encodeURIComponent(cityId)
+        ]) {
+            try {
+                const res = await fetch(url, { credentials: 'same-origin' });
+                if (!res.ok) continue;
+                const json = await res.json();
+                const list = Array.isArray(json) ? json : (json.data || []);
+                dSel.innerHTML = '<option value="">İlçe Seçiniz...</option>' + list.map(d => `<option value="${d.id ?? d.Id}">${d.name ?? d.Name}</option>`).join('');
+                return;
+            } catch { }
         }
+        dSel.innerHTML = '<option value="">Merkez</option>';
     }
 
     async function loadHomeValuation(propId, title) {

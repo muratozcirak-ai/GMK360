@@ -200,9 +200,12 @@ namespace GMK360.Web.Controllers
             foreach (var l in liabilities)
             {
                 var (cat, cleanTitle, icon, badge) = GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveBillCategoryMeta(l.Title);
-                int dueDay = Math.Clamp(l.DueDayOfMonth ?? 15, 1, 31);
-                var dueDate = GMK360.Web.Helpers.PropertyPortfolioHelper.ComputeDueDateForMonth(now.Year, now.Month, dueDay);
-                int daysUntilDue = (dueDate.Date - today).Days;
+                bool isIncome = string.Equals(cat, GMK360.Web.Helpers.PropertyPortfolioHelper.HouseholdIncomeCategory, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(cat, "Gelir", StringComparison.OrdinalIgnoreCase);
+                bool hasVariableDay = !l.DueDayOfMonth.HasValue || l.DueDayOfMonth.Value <= 0;
+                int dueDay = hasVariableDay ? 0 : Math.Clamp(l.DueDayOfMonth!.Value, 1, 31);
+                var dueDate = hasVariableDay ? today : GMK360.Web.Helpers.PropertyPortfolioHelper.ComputeDueDateForMonth(now.Year, now.Month, dueDay);
+                int daysUntilDue = hasVariableDay ? 999 : (dueDate.Date - today).Days;
 
                 var periodTag = GMK360.Web.Helpers.PropertyPortfolioHelper.BuildBillPeriodTag(l.Id, now.Year, now.Month);
                 var paidRecord = monthBillRecords.FirstOrDefault(r =>
@@ -211,32 +214,78 @@ namespace GMK360.Web.Controllers
                     && (r.Description ?? "").Contains(periodTag, StringComparison.OrdinalIgnoreCase));
 
                 bool isPaid = paidRecord != null;
+                string? varianceNote = null;
+                if (paidRecord != null && !string.IsNullOrWhiteSpace(paidRecord.Description))
+                {
+                    var noteMarker = "[NOT:";
+                    int nIdx = paidRecord.Description.IndexOf(noteMarker, StringComparison.OrdinalIgnoreCase);
+                    if (nIdx >= 0)
+                    {
+                        int nEnd = paidRecord.Description.IndexOf(']', nIdx + noteMarker.Length);
+                        if (nEnd > nIdx + noteMarker.Length)
+                        {
+                            varianceNote = paidRecord.Description[(nIdx + noteMarker.Length)..nEnd].Trim();
+                        }
+                    }
+                }
+
                 string urgencyStatus;
                 string urgencyBadgeClass;
-                if (isPaid)
+                if (isIncome)
                 {
-                    urgencyStatus = "Bu Ay Ödendi";
-                    urgencyBadgeClass = "bg-success bg-opacity-10 text-success border border-success border-opacity-25";
-                }
-                else if (daysUntilDue < 0)
-                {
-                    urgencyStatus = $"{Math.Abs(daysUntilDue)} Gün Gecikti";
-                    urgencyBadgeClass = "bg-danger text-white";
-                }
-                else if (daysUntilDue == 0)
-                {
-                    urgencyStatus = "Bugün Son Gün!";
-                    urgencyBadgeClass = "bg-danger bg-opacity-10 text-danger border border-danger";
-                }
-                else if (daysUntilDue <= 5)
-                {
-                    urgencyStatus = $"{daysUntilDue} Gün Kaldı";
-                    urgencyBadgeClass = "bg-warning text-dark";
+                    if (isPaid)
+                    {
+                        urgencyStatus = "Hesaba Geçti";
+                        urgencyBadgeClass = "bg-success bg-opacity-10 text-success border border-success border-opacity-25";
+                    }
+                    else if (hasVariableDay)
+                    {
+                        urgencyStatus = "Değişken / Belirsiz Gün";
+                        urgencyBadgeClass = "bg-info bg-opacity-10 text-info-emphasis border border-info border-opacity-25";
+                    }
+                    else if (daysUntilDue < 0)
+                    {
+                        urgencyStatus = "Bekleniyor (Tarih Esnek)";
+                        urgencyBadgeClass = "bg-secondary bg-opacity-10 text-secondary border";
+                    }
+                    else if (daysUntilDue == 0)
+                    {
+                        urgencyStatus = "Bugün Bekleniyor";
+                        urgencyBadgeClass = "bg-success bg-opacity-10 text-success border border-success";
+                    }
+                    else
+                    {
+                        urgencyStatus = $"{daysUntilDue} Gün Kaldı";
+                        urgencyBadgeClass = "bg-light text-secondary border";
+                    }
                 }
                 else
                 {
-                    urgencyStatus = $"{daysUntilDue} Gün Kaldı";
-                    urgencyBadgeClass = "bg-light text-secondary border";
+                    if (isPaid)
+                    {
+                        urgencyStatus = "Bu Ay Ödendi";
+                        urgencyBadgeClass = "bg-success bg-opacity-10 text-success border border-success border-opacity-25";
+                    }
+                    else if (daysUntilDue < 0)
+                    {
+                        urgencyStatus = $"{Math.Abs(daysUntilDue)} Gün Gecikti";
+                        urgencyBadgeClass = "bg-danger text-white";
+                    }
+                    else if (daysUntilDue == 0)
+                    {
+                        urgencyStatus = "Bugün Son Gün!";
+                        urgencyBadgeClass = "bg-danger bg-opacity-10 text-danger border border-danger";
+                    }
+                    else if (daysUntilDue <= 5)
+                    {
+                        urgencyStatus = $"{daysUntilDue} Gün Kaldı";
+                        urgencyBadgeClass = "bg-warning text-dark";
+                    }
+                    else
+                    {
+                        urgencyStatus = $"{daysUntilDue} Gün Kaldı";
+                        urgencyBadgeClass = "bg-light text-secondary border";
+                    }
                 }
 
                 var propTitle = properties.FirstOrDefault(p => p.Id == l.PropertyId)?.Title ?? "Evim";
@@ -260,10 +309,13 @@ namespace GMK360.Web.Controllers
                     UrgencyBadgeClass = urgencyBadgeClass,
                     IconClass = icon,
                     BadgeColor = badge,
-                    ProviderName = l.UtilityCompany?.Name ?? (cat == "Çocuk Eğitim / Kurs" ? "Kurs / Eğitim Kurumu" : cat == "Cep Telefonu" ? "GSM Operatörü" : cat == "Kira" ? "Kira Ödemesi" : cat == "Aidat" ? "Bina / Site Yönetimi" : "Sabit Ödeme")
+                    IsIncome = isIncome,
+                    HasVariableDay = hasVariableDay,
+                    VarianceNote = varianceNote,
+                    ProviderName = l.UtilityCompany?.Name ?? (isIncome ? "Hane Geliri" : (cat == "Çocuk Eğitim / Kurs" ? "Kurs / Eğitim Kurumu" : cat == "Cep Telefonu" ? "GSM Operatörü" : cat == "Kira" ? "Kira Ödemesi" : cat == "Aidat" ? "Bina / Site Yönetimi" : "Sabit Ödeme"))
                 });
 
-                if (!isPaid && dueDate >= today && dueDate <= next30Days)
+                if (!isPaid && !hasVariableDay && dueDate >= today && dueDate <= next30Days)
                 {
                     upcomingEvents.Add(new AgendaEvent
                     {
@@ -271,17 +323,18 @@ namespace GMK360.Web.Controllers
                         Title = $"{cleanTitle} ({cat})",
                         PropertyName = propTitle,
                         Amount = l.RecurringAmount ?? 0m,
-                        IsIncome = false,
+                        IsIncome = isIncome,
                         IconClass = icon,
-                        ColorClass = daysUntilDue <= 3 ? "text-danger" : "text-warning",
+                        ColorClass = isIncome ? "text-success" : (daysUntilDue <= 3 ? "text-danger" : "text-warning"),
                         StatusText = urgencyStatus
                     });
                 }
             }
 
-            // Gün odaklı ajanda sıralaması: Önce geciken ve yaklaşan günler, en altta ödenenler
+            // Gün odaklı ajanda sıralaması: Önce geciken ve yaklaşan günler, değişken günlü gelirler, en altta tamamlananlar
             householdBills = householdBills
                 .OrderBy(b => b.IsPaidThisMonth ? 1 : 0)
+                .ThenBy(b => b.HasVariableDay ? 1 : 0)
                 .ThenBy(b => b.DaysUntilDue)
                 .ThenBy(b => b.DueDayOfMonth)
                 .ToList();
@@ -1040,6 +1093,7 @@ namespace GMK360.Web.Controllers
             string? referenceNumber,
             decimal? amount,
             int? dueDayOfMonth,
+            bool isVariableDay = false,
             bool returnToIndex = false)
         {
             var user = await _userManager.GetUserAsync(User);
@@ -1056,14 +1110,18 @@ namespace GMK360.Web.Controllers
                 property = await EnsureDefaultTrackingPropertyAsync(user);
             }
 
+            bool isIncome = string.Equals(category?.Trim(), "Gelir", StringComparison.OrdinalIgnoreCase);
+
             if (string.IsNullOrWhiteSpace(title))
             {
-                TempData["ErrorMessage"] = "Lütfen ödeme / fatura başlığını yazınız.";
+                TempData["ErrorMessage"] = isIncome ? "Lütfen gelir başlığını yazınız (ör. Maaşım, Hakediş)." : "Lütfen ödeme / fatura başlığını yazınız.";
                 return RedirectToAction(nameof(Index), new { tab = "household" });
             }
 
             var encodedTitle = GMK360.Web.Helpers.PropertyPortfolioHelper.EncodeCategorizedTitle(category, title);
-            var safeDueDay = dueDayOfMonth.HasValue ? Math.Clamp(dueDayOfMonth.Value, 1, 31) : 15;
+            int? safeDueDay = (isVariableDay || (isIncome && (!dueDayOfMonth.HasValue || dueDayOfMonth.Value <= 0)))
+                ? null
+                : (dueDayOfMonth.HasValue ? Math.Clamp(dueDayOfMonth.Value, 1, 31) : 15);
             var safeRef = string.IsNullOrWhiteSpace(referenceNumber) ? "-" : referenceNumber.Trim();
 
             if (id > 0)
@@ -1100,7 +1158,9 @@ namespace GMK360.Web.Controllers
             _context.PropertyLiabilities.Add(liability);
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = $"'{title.Trim()}' her ayın {safeDueDay}. günü için bütçe ajandanıza eklendi.";
+            TempData["SuccessMessage"] = safeDueDay.HasValue
+                ? $"'{title.Trim()}' her ayın {safeDueDay.Value}. günü için bütçe ajandanıza eklendi."
+                : $"'{title.Trim()}' değişken tarihli kalem olarak bütçe ajandanıza eklendi.";
             return returnToIndex || propertyId <= 0
                 ? RedirectToAction(nameof(Index), new { tab = "household" })
                 : RedirectToAction(nameof(Details), new { id = property.Id });
@@ -1108,7 +1168,7 @@ namespace GMK360.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ToggleHouseholdBillPaid(int liabilityId, decimal? paidAmount = null)
+        public async Task<IActionResult> ToggleHouseholdBillPaid(int liabilityId, decimal? paidAmount = null, string? receiptNote = null)
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
@@ -1122,7 +1182,8 @@ namespace GMK360.Web.Controllers
             var startOfMonth = new DateTime(now.Year, now.Month, 1);
             var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
             var tag = GMK360.Web.Helpers.PropertyPortfolioHelper.BuildBillPeriodTag(liability.Id, now.Year, now.Month);
-            var (_, cleanTitle, _, _) = GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveBillCategoryMeta(liability.Title);
+            var (cat, cleanTitle, _, _) = GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveBillCategoryMeta(liability.Title);
+            bool isIncome = string.Equals(cat, "Gelir", StringComparison.OrdinalIgnoreCase);
 
             var existing = await _context.PropertyFinancialRecords
                 .FirstOrDefaultAsync(r => !r.IsDeleted
@@ -1132,23 +1193,28 @@ namespace GMK360.Web.Controllers
                     && r.DueDate <= endOfMonth
                     && r.Description.Contains(tag));
 
-            if (existing != null && existing.IsCompleted)
+            if (existing != null && existing.IsCompleted && !paidAmount.HasValue)
             {
                 existing.IsCompleted = false;
                 existing.PaidAmount = 0m;
                 existing.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
-                TempData["SuccessMessage"] = $"'{cleanTitle}' ödeme işareti geri alındı (Bekliyor).";
+                TempData["SuccessMessage"] = isIncome
+                    ? $"'{cleanTitle}' giriş işareti geri alındı."
+                    : $"'{cleanTitle}' ödeme işareti geri alındı (Bekliyor).";
             }
             else
             {
-                decimal amt = paidAmount.HasValue && paidAmount.Value > 0
+                decimal amt = paidAmount.HasValue && paidAmount.Value >= 0
                     ? paidAmount.Value
                     : (liability.RecurringAmount ?? 0m);
+                var safeNote = string.IsNullOrWhiteSpace(receiptNote) ? "" : $" [NOT:{receiptNote.Trim().Replace("]", "")}]";
+                var fullDesc = $"{tag}{safeNote} {cleanTitle}";
 
                 if (existing != null)
                 {
                     existing.IsCompleted = true;
+                    existing.Description = fullDesc;
                     existing.TotalAmount = amt;
                     existing.PaidAmount = amt;
                     existing.DueDate = DateTime.Now;
@@ -1160,7 +1226,7 @@ namespace GMK360.Web.Controllers
                     {
                         PropertyId = liability.PropertyId,
                         ExpenseCategory = "HaneOdeme",
-                        Description = $"{tag} {cleanTitle}",
+                        Description = fullDesc,
                         TotalAmount = amt,
                         PaidAmount = amt,
                         DueDate = DateTime.Now,
@@ -1171,7 +1237,26 @@ namespace GMK360.Web.Controllers
                 }
 
                 await _context.SaveChangesAsync();
-                TempData["SuccessMessage"] = $"'{cleanTitle}' bu ay ({amt:N0} ₺) ödendi olarak işaretlendi.";
+                if (isIncome)
+                {
+                    decimal expected = liability.RecurringAmount ?? 0m;
+                    if (expected > 0 && amt < expected)
+                    {
+                        TempData["SuccessMessage"] = $"'{cleanTitle}' için {amt:N0} ₺ hesaba geçti ({(expected - amt):N0} ₺ kesinti / eksik kaydedildi).";
+                    }
+                    else if (expected > 0 && amt > expected)
+                    {
+                        TempData["SuccessMessage"] = $"'{cleanTitle}' için {amt:N0} ₺ hesaba geçti (+{(amt - expected):N0} ₺ fazla).";
+                    }
+                    else
+                    {
+                        TempData["SuccessMessage"] = $"'{cleanTitle}' ({amt:N0} ₺) hesaba geçti olarak işaretlendi.";
+                    }
+                }
+                else
+                {
+                    TempData["SuccessMessage"] = $"'{cleanTitle}' bu ay ({amt:N0} ₺) ödendi olarak işaretlendi.";
+                }
             }
 
             return RedirectToAction(nameof(Index), new { tab = "household" });

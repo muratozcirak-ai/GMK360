@@ -46,6 +46,13 @@ namespace GMK360.Web.Models
         public string BadgeColor { get; set; } = "primary";
         public string ProviderName { get; set; } = string.Empty;
         public bool IsFromTenancyContract { get; set; }
+        public bool IsIncome { get; set; }
+        public bool HasVariableDay { get; set; }
+        public string? VarianceNote { get; set; }
+        public decimal? VarianceAmount =>
+            (IsPaidThisMonth && EstimatedMonthlyAmount > 0 && LastPaidAmount.HasValue && LastPaidAmount.Value != EstimatedMonthlyAmount)
+                ? LastPaidAmount.Value - EstimatedMonthlyAmount
+                : null;
     }
 
     public class HouseholdRepairItem
@@ -64,12 +71,21 @@ namespace GMK360.Web.Models
         public int? SelectedPropertyId { get; set; }
         public string CurrentPeriodLabel { get; set; } = string.Empty;
         public bool HasSavedItems { get; set; }
-        public decimal TotalMonthlyBills => Bills.Sum(b => b.EstimatedMonthlyAmount);
-        public decimal PaidBillsThisMonth => Bills.Where(b => b.IsPaidThisMonth).Sum(b => b.LastPaidAmount ?? b.EstimatedMonthlyAmount);
-        public decimal RemainingBillsThisMonth => Bills.Where(b => !b.IsPaidThisMonth).Sum(b => b.EstimatedMonthlyAmount);
-        public int OverdueCount => Bills.Count(b => !b.IsPaidThisMonth && b.DaysUntilDue < 0);
-        public int DueSoonCount => Bills.Count(b => !b.IsPaidThisMonth && b.DaysUntilDue >= 0 && b.DaysUntilDue <= 5);
-        public decimal WinterHeatingForecast => Bills.Where(b => b.Category == "Doğalgaz" || b.Category == "Elektrik").Sum(b => b.EstimatedMonthlyAmount) * 1.65m;
+        public decimal TotalMonthlyBills => Bills.Where(b => !b.IsIncome).Sum(b => b.EstimatedMonthlyAmount);
+        public decimal PaidBillsThisMonth => Bills.Where(b => !b.IsIncome && b.IsPaidThisMonth).Sum(b => b.LastPaidAmount ?? b.EstimatedMonthlyAmount);
+        public decimal RemainingBillsThisMonth => Bills.Where(b => !b.IsIncome && !b.IsPaidThisMonth).Sum(b => b.EstimatedMonthlyAmount);
+        public int OverdueCount => Bills.Count(b => !b.IsIncome && !b.IsPaidThisMonth && !b.HasVariableDay && b.DaysUntilDue < 0);
+        public int DueSoonCount => Bills.Count(b => !b.IsIncome && !b.IsPaidThisMonth && !b.HasVariableDay && b.DaysUntilDue >= 0 && b.DaysUntilDue <= 5);
+        public decimal TotalExpectedIncomeThisMonth => Bills.Where(b => b.IsIncome).Sum(b => b.EstimatedMonthlyAmount);
+        public decimal ReceivedIncomeThisMonth => Bills.Where(b => b.IsIncome && b.IsPaidThisMonth).Sum(b => b.LastPaidAmount ?? b.EstimatedMonthlyAmount);
+        public decimal IncomeVarianceThisMonth => Bills
+            .Where(b => b.IsIncome && b.IsPaidThisMonth && b.EstimatedMonthlyAmount > 0 && b.LastPaidAmount.HasValue)
+            .Sum(b => b.LastPaidAmount!.Value - b.EstimatedMonthlyAmount);
+        public decimal NetPlannedBalance => TotalExpectedIncomeThisMonth - TotalMonthlyBills;
+        public decimal NetActualBalance => ReceivedIncomeThisMonth - PaidBillsThisMonth;
+        public int IncomeCount => Bills.Count(b => b.IsIncome);
+        public int ReceivedIncomeCount => Bills.Count(b => b.IsIncome && b.IsPaidThisMonth);
+        public decimal WinterHeatingForecast => Bills.Where(b => !b.IsIncome && (b.Category == "Doğalgaz" || b.Category == "Elektrik")).Sum(b => b.EstimatedMonthlyAmount) * 1.65m;
         public string SeasonalAdvice { get; set; } = "Kış sezonu yaklaşıyor: Kombi ve petek temizliği ile faturanızda %20-25 tasarruf sağlayabilirsiniz.";
 
         public List<HouseholdBillItem> Bills { get; set; } = new List<HouseholdBillItem>();

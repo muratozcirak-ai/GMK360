@@ -65,6 +65,8 @@ namespace GMK360.Web.Helpers
             "Diğer Sabit Gider"
         };
 
+        public const string HouseholdIncomeCategory = "Gelir";
+
         public static DateTime ComputeDueDateForMonth(int year, int month, int dueDay)
         {
             int maxDay = DateTime.DaysInMonth(year, month);
@@ -111,6 +113,8 @@ namespace GMK360.Web.Helpers
 
             string probe = string.IsNullOrWhiteSpace(explicitCategory) ? cleanTitle.ToLowerInvariant() : explicitCategory.ToLowerInvariant();
 
+            if (probe == "gelir" || probe.StartsWith("gelir"))
+                return ("Gelir", cleanTitle, "ph-wallet", "success");
             if (probe.Contains("kira"))
                 return (explicitCategory ?? "Kira", cleanTitle, "ph-key", "dark");
             if (probe.Contains("aidat"))
