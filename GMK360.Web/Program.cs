@@ -651,6 +651,7 @@ using (var schemaScope = app.Services.CreateScope())
 
 
 // SEO Dostu Yönlendirmeler (Slug tabanlı)
+app.MapControllers();
 
 app.MapDynamicControllerRoute<GMK360.Web.Routing.SeoRouteTransformer>(
     "{city}/{district}/{seoSlug}");

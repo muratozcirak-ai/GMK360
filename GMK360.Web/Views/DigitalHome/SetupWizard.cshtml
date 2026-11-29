@@ -19,7 +19,7 @@
             <h2 class="fw-bold text-navy mb-1">Dijital Evinizi Kuralım</h2>
             <p class="text-muted">Ev yönetimi, aidat ve vergi takibi için adresinizi belirleyin.</p>
         </div>
-        <a href="/CustomerDashboard" class="btn btn-light text-secondary rounded-pill px-4 fw-medium border shadow-sm hover-bg-light">
+        <a href="/DigitalHome/Index" class="btn btn-light text-secondary rounded-pill px-4 fw-medium border shadow-sm hover-bg-light">
             Şimdilik Atla <i class="ph ph-arrow-right ms-1"></i>
         </a>
     </div>
@@ -1265,100 +1265,186 @@
             }
         }
 
+        async function fetchLocationList(urls) {
+            for (const url of urls) {
+                try {
+                    const response = await fetch(url, {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    if (!response.ok) continue;
+                    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                    if (!contentType.includes('application/json')) continue;
+                    const json = await response.json();
+                    const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : null);
+                    if (list) return list;
+                } catch (err) {
+                    console.warn('Location fetch failed:', url, err);
+                }
+            }
+            throw new Error('Konum listesi alınamadı');
+        }
+
+        function resetSelect(selectEl, placeholder, disabled = true) {
+            if (!selectEl) return;
+            selectEl.innerHTML = '';
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = placeholder;
+            selectEl.appendChild(opt);
+            selectEl.disabled = disabled;
+        }
+
+        function populateLocationSelect(selectEl, placeholder, items, useIdAsValue = false) {
+            resetSelect(selectEl, placeholder, false);
+            (items || []).forEach(item => {
+                const id = item.id ?? item.Id;
+                const name = item.name ?? item.Name ?? '';
+                const opt = document.createElement('option');
+                opt.value = useIdAsValue ? String(id) : name;
+                opt.setAttribute('data-id', String(id));
+                opt.textContent = name;
+                selectEl.appendChild(opt);
+            });
+        }
+
         // Ajax İlçe Yükleme
-        document.getElementById('citySelect').addEventListener('change', function() {
-            var cityId = this.options[this.selectedIndex].getAttribute('data-id');
+        document.getElementById('citySelect').addEventListener('change', async function() {
+            var selectedOpt = this.options[this.selectedIndex];
+            var cityId = selectedOpt ? selectedOpt.getAttribute('data-id') : null;
             var districtSelect = document.getElementById('districtSelect');
             var neighborhoodSelect = document.getElementById('neighborhoodSelect');
-            
-            districtSelect.innerHTML = '<option value="">Yükleniyor...</option>';
-            districtSelect.disabled = true;
-            neighborhoodSelect.innerHTML = '<option value="">Önce İlçe Seçiniz</option>';
-            neighborhoodSelect.disabled = true;
+            var streetSelect = document.getElementById('streetSelect');
+            var buildingSelect = document.getElementById('buildingSelect');
 
-            if(!cityId) return;
+            resetSelect(districtSelect, 'Önce İl Seçiniz', true);
+            resetSelect(neighborhoodSelect, 'Önce İlçe Seçiniz', true);
+            resetSelect(streetSelect, 'Önce Mahalle Seçiniz', true);
+            resetSelect(buildingSelect, 'Önce Sokak Seçiniz', true);
 
-            fetch('/api/LocationApi/districts/' + cityId)
-                .then(response => response.json())
-                .then(data => {
-                    districtSelect.innerHTML = '<option value="">İlçe Seçiniz</option>';
-                    data.forEach(item => {
-                        districtSelect.innerHTML += `<option value="${item.name}" data-id="${item.id}">${item.name}</option>`;
-                    });
-                    districtSelect.disabled = false;
-                });
+            if (!cityId) return;
+
+            resetSelect(districtSelect, 'Yükleniyor...', true);
+            try {
+                const data = await fetchLocationList([
+                    '/DigitalHome/WizardLocations?type=districts&parentId=' + encodeURIComponent(cityId),
+                    '/api/LocationApi/districts/' + encodeURIComponent(cityId),
+                    '/api/Location/Districts/' + encodeURIComponent(cityId)
+                ]);
+                populateLocationSelect(districtSelect, data.length ? 'İlçe Seçiniz' : 'İlçe Bulunamadı', data, false);
+            } catch (err) {
+                resetSelect(districtSelect, 'İlçeler yüklenemedi (Tekrar seçin)', false);
+            }
         });
 
         // Ajax Mahalle Yükleme
-        document.getElementById('districtSelect').addEventListener('change', function() {
-            var districtId = this.options[this.selectedIndex].getAttribute('data-id');
+        document.getElementById('districtSelect').addEventListener('change', async function() {
+            var selectedOpt = this.options[this.selectedIndex];
+            var districtId = selectedOpt ? selectedOpt.getAttribute('data-id') : null;
             var neighborhoodSelect = document.getElementById('neighborhoodSelect');
             var streetSelect = document.getElementById('streetSelect');
-            
-            neighborhoodSelect.innerHTML = '<option value="">Yükleniyor...</option>';
-            neighborhoodSelect.disabled = true;
-            streetSelect.innerHTML = '<option value="">Önce Mahalle Seçiniz</option>';
-            streetSelect.disabled = true;
+            var buildingSelect = document.getElementById('buildingSelect');
 
-            if(!districtId) return;
+            resetSelect(neighborhoodSelect, 'Önce İlçe Seçiniz', true);
+            resetSelect(streetSelect, 'Önce Mahalle Seçiniz', true);
+            resetSelect(buildingSelect, 'Önce Sokak Seçiniz', true);
 
-            fetch('/api/LocationApi/neighborhoods/' + districtId)
-                .then(response => response.json())
-                .then(data => {
-                    neighborhoodSelect.innerHTML = '<option value="">Mahalle Seçiniz</option>';
-                    data.forEach(item => {
-                        neighborhoodSelect.innerHTML += `<option value="${item.name}" data-id="${item.id}">${item.name}</option>`;
-                    });
-                    neighborhoodSelect.disabled = false;
-                });
+            if (!districtId) return;
+
+            resetSelect(neighborhoodSelect, 'Yükleniyor...', true);
+            try {
+                const data = await fetchLocationList([
+                    '/DigitalHome/WizardLocations?type=neighborhoods&parentId=' + encodeURIComponent(districtId),
+                    '/api/LocationApi/neighborhoods/' + encodeURIComponent(districtId),
+                    '/api/Location/Neighborhoods/' + encodeURIComponent(districtId)
+                ]);
+                populateLocationSelect(neighborhoodSelect, data.length ? 'Mahalle Seçiniz' : 'Mahalle Bulunamadı', data, false);
+            } catch (err) {
+                resetSelect(neighborhoodSelect, 'Mahalleler yüklenemedi (Tekrar seçin)', false);
+            }
         });
 
         // Ajax Sokak Yükleme
-        document.getElementById('neighborhoodSelect').addEventListener('change', function() {
-            var neighborhoodId = this.options[this.selectedIndex].getAttribute('data-id');
+        document.getElementById('neighborhoodSelect').addEventListener('change', async function() {
+            var selectedOpt = this.options[this.selectedIndex];
+            var neighborhoodId = selectedOpt ? selectedOpt.getAttribute('data-id') : null;
             var streetSelect = document.getElementById('streetSelect');
-            
-            streetSelect.innerHTML = '<option value="">Yükleniyor...</option>';
-            streetSelect.disabled = true;
-            
-            if(!neighborhoodId) return;
+            var buildingSelect = document.getElementById('buildingSelect');
 
-            fetch('/api/LocationApi/streets/' + neighborhoodId)
-                .then(response => response.json())
-                .then(data => {
-                    streetSelect.innerHTML = '<option value="">Sokak Seçiniz</option>';
-                    data.forEach(item => {
-                        streetSelect.innerHTML += `<option value="${item.id}" data-id="${item.id}">${item.name}</option>`;
-                    });
-                    streetSelect.disabled = false;
-                });
+            resetSelect(streetSelect, 'Önce Mahalle Seçiniz', true);
+            resetSelect(buildingSelect, 'Önce Sokak Seçiniz', true);
+
+            if (!neighborhoodId) return;
+
+            resetSelect(streetSelect, 'Yükleniyor...', true);
+            try {
+                const data = await fetchLocationList([
+                    '/DigitalHome/WizardLocations?type=streets&parentId=' + encodeURIComponent(neighborhoodId),
+                    '/api/LocationApi/streets/' + encodeURIComponent(neighborhoodId),
+                    '/api/Location/Streets/' + encodeURIComponent(neighborhoodId)
+                ]);
+                populateLocationSelect(streetSelect, data.length ? 'Sokak Seçiniz' : 'Sokak bulunamadı (Yeni bina ekleyebilirsiniz)', data, true);
+                if (!data.length) {
+                    resetSelect(buildingSelect, 'Bina Seçiniz', false);
+                    const newOpt = document.createElement('option');
+                    newOpt.value = 'NEW';
+                    newOpt.className = 'fw-bold text-primary';
+                    newOpt.textContent = '+ Listede Yok (Yeni Ekle)';
+                    buildingSelect.appendChild(newOpt);
+                    streetSelect.required = false;
+                } else {
+                    streetSelect.required = true;
+                }
+            } catch (err) {
+                resetSelect(streetSelect, 'Sokaklar yüklenemedi (Tekrar seçin)', false);
+            }
         });
 
         // Ajax Bina Yükleme (Sokağa göre - Klasik Akış)
-        document.getElementById('streetSelect').addEventListener('change', function() {
-            var streetId = this.options[this.selectedIndex].getAttribute('data-id');
+        document.getElementById('streetSelect').addEventListener('change', async function() {
+            var selectedOpt = this.options[this.selectedIndex];
+            var streetId = selectedOpt ? selectedOpt.getAttribute('data-id') : null;
             var isComplex = document.getElementById('isComplexCheck').checked;
-            
-            if(!streetId || isComplex) return; // Site içiyse artık burası çalışmaz (Globalden seçiyor)
+
+            if (!streetId || isComplex) return;
 
             var buildingSelect = document.getElementById('buildingSelect');
-            buildingSelect.innerHTML = '<option value="">Yükleniyor...</option>';
-            buildingSelect.disabled = true;
-            
-            fetch('/api/LocationApi/buildings/' + streetId)
-                .then(response => response.json())
-                .then(data => {
-                    buildingSelect.innerHTML = '<option value="">Bina Seçiniz</option>';
-                    data.forEach(item => {
-                        var buildingLabel = item.name;
-                        if (item.buildingNumber) buildingLabel += ` (No: ${item.buildingNumber})`;
-                        if (item.blockName) buildingLabel += ` (${item.blockName} Blok)`;
-                        buildingSelect.innerHTML += `<option value="${item.id}" data-id="${item.id}">${buildingLabel}</option>`;
-                    });
-                    buildingSelect.innerHTML += `<option value="NEW" class="fw-bold text-primary">+ Listede Yok (Yeni Ekle)</option>`;
-                    buildingSelect.disabled = false;
-                    updateUI();
+            resetSelect(buildingSelect, 'Yükleniyor...', true);
+
+            try {
+                const data = await fetchLocationList([
+                    '/DigitalHome/WizardLocations?type=buildings&parentId=' + encodeURIComponent(streetId),
+                    '/api/LocationApi/buildings/' + encodeURIComponent(streetId)
+                ]);
+                resetSelect(buildingSelect, 'Bina Seçiniz', false);
+                data.forEach(item => {
+                    var id = item.id ?? item.Id;
+                    var name = item.name ?? item.Name ?? '';
+                    var num = item.buildingNumber ?? item.BuildingNumber;
+                    var blk = item.blockName ?? item.BlockName;
+                    var buildingLabel = name;
+                    if (num) buildingLabel += ` (No: ${num})`;
+                    if (blk) buildingLabel += ` (${blk} Blok)`;
+                    const opt = document.createElement('option');
+                    opt.value = String(id);
+                    opt.setAttribute('data-id', String(id));
+                    opt.textContent = buildingLabel;
+                    buildingSelect.appendChild(opt);
                 });
+                const newOpt = document.createElement('option');
+                newOpt.value = 'NEW';
+                newOpt.className = 'fw-bold text-primary';
+                newOpt.textContent = '+ Listede Yok (Yeni Ekle)';
+                buildingSelect.appendChild(newOpt);
+                updateUI();
+            } catch (err) {
+                resetSelect(buildingSelect, 'Binalar yüklenemedi', false);
+                const newOpt = document.createElement('option');
+                newOpt.value = 'NEW';
+                newOpt.className = 'fw-bold text-primary';
+                newOpt.textContent = '+ Listede Yok (Yeni Ekle)';
+                buildingSelect.appendChild(newOpt);
+            }
         });
 
         document.getElementById('buildingSelect').addEventListener('change', updateUI);

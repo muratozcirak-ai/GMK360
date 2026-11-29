@@ -350,6 +350,57 @@ namespace GMK360.Web.Controllers
         }
 
         [HttpGet]
+        public async Task<IActionResult> WizardLocations(string type, int parentId)
+        {
+            var t = (type ?? "").Trim().ToLowerInvariant();
+            switch (t)
+            {
+                case "districts":
+                {
+                    var list = await _context.Districts
+                        .AsNoTracking()
+                        .Where(d => d.CityId == parentId)
+                        .OrderBy(d => d.Name)
+                        .Select(d => new { id = d.Id, name = d.Name })
+                        .ToListAsync();
+                    return Json(list);
+                }
+                case "neighborhoods":
+                {
+                    var list = await _context.Neighborhoods
+                        .AsNoTracking()
+                        .Where(n => n.DistrictId == parentId)
+                        .OrderBy(n => n.Name)
+                        .Select(n => new { id = n.Id, name = n.Name })
+                        .ToListAsync();
+                    return Json(list);
+                }
+                case "streets":
+                {
+                    var list = await _context.Streets
+                        .AsNoTracking()
+                        .Where(s => s.NeighborhoodId == parentId)
+                        .OrderBy(s => s.Name)
+                        .Select(s => new { id = s.Id, name = s.Name })
+                        .ToListAsync();
+                    return Json(list);
+                }
+                case "buildings":
+                {
+                    var list = await _context.Buildings
+                        .AsNoTracking()
+                        .Where(b => b.StreetId == parentId && !b.HasBlock && b.IsApproved)
+                        .OrderBy(b => b.Name)
+                        .Select(b => new { id = b.Id, name = b.Name, blockName = b.BlockName, buildingNumber = b.BuildingNumber })
+                        .ToListAsync();
+                    return Json(list);
+                }
+                default:
+                    return Json(Array.Empty<object>());
+            }
+        }
+
+        [HttpGet]
         [Route("DigitalHome/SeedUtilities")]
         public async Task<IActionResult> SeedUtilities()
         {
