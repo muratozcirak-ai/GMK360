@@ -776,13 +776,32 @@ namespace GMK360.Web.Controllers
                 lastName = fullName.Substring(lastSpaceIndex + 1).Trim();
             }
 
+            var normalizedRole = (model.SectorRole ?? "insaat").Trim().ToLowerInvariant();
+            bool isPersonalModule = normalizedRole == "evim360" || normalizedRole == "mulkum360";
+
+            if (!isPersonalModule && string.IsNullOrWhiteSpace(model.CompanyName))
+            {
+                ModelState.AddModelError("CompanyName", "Firma veya işletme unvanı zorunludur.");
+                return View(model);
+            }
+
             // Sektöre göre rol ve modül belirleme
             string assignedRole = "InsaatFirmasi";
             string activeModules = "construction";
             UserType userType = UserType.Corporate;
 
-            switch (model.SectorRole?.ToLowerInvariant())
+            switch (normalizedRole)
             {
+                case "evim360":
+                    assignedRole = "Bireysel";
+                    activeModules = "individual";
+                    userType = UserType.Individual;
+                    break;
+                case "mulkum360":
+                    assignedRole = "PropertyOwner";
+                    activeModules = "owner";
+                    userType = UserType.PropertyOwner;
+                    break;
                 case "yikim":
                     assignedRole = "InsaatFirmasi";
                     activeModules = "demolition,construction";
@@ -819,6 +838,7 @@ namespace GMK360.Web.Controllers
                     break;
             }
 
+            string personalDisplayName = $"{firstName} {lastName}".Trim();
             var user = new ApplicationUser
             {
                 UserName = cleanEmail,
@@ -826,7 +846,7 @@ namespace GMK360.Web.Controllers
                 PhoneNumber = cleanPhone,
                 FirstName = firstName,
                 LastName = lastName,
-                DisplayName = model.CompanyName.Trim(),
+                DisplayName = isPersonalModule ? personalDisplayName : model.CompanyName!.Trim(),
                 UserType = userType,
                 ActiveModules = activeModules,
                 EmailConfirmed = true,
@@ -851,6 +871,24 @@ namespace GMK360.Web.Controllers
             }
             await _userManager.AddToRoleAsync(user, assignedRole);
 
+            if (isPersonalModule)
+            {
+                if (normalizedRole == "mulkum360")
+                {
+                    if (!await roleManager.RoleExistsAsync("Bireysel"))
+                    {
+                        await roleManager.CreateAsync(new ApplicationRole { Name = "Bireysel" });
+                    }
+                    await _userManager.AddToRoleAsync(user, "Bireysel");
+                }
+
+                await _signInManager.SignInAsync(user, isPersistent: true);
+                TempData["SuccessMessage"] = $"Hoş geldiniz, {firstName}! {(normalizedRole == "evim360" ? "Evim360 Hane Bütçesi ve Daire Ajandanız" : "Mülküm360 Portföy & Kiracı Kokpitiniz")} hazır.";
+                return normalizedRole == "evim360"
+                    ? RedirectToAction("Index", "DigitalHome")
+                    : RedirectToAction("Index", "LandlordDashboard");
+            }
+
             if (userType == UserType.Corporate && assignedRole != "Corporate")
             {
                 if (!await roleManager.RoleExistsAsync("Corporate"))
@@ -861,14 +899,15 @@ namespace GMK360.Web.Controllers
             }
 
             // Kurumsal Şirket (Agency) kaydı
-            string baseSubdomain = System.Text.RegularExpressions.Regex.Replace(model.CompanyName.ToLowerInvariant(), @"[^a-z0-9]", "");
+            var safeCompanyName = model.CompanyName!.Trim();
+            string baseSubdomain = System.Text.RegularExpressions.Regex.Replace(safeCompanyName.ToLowerInvariant(), @"[^a-z0-9]", "");
             if (string.IsNullOrEmpty(baseSubdomain)) baseSubdomain = "firma";
             if (baseSubdomain.Length > 20) baseSubdomain = baseSubdomain.Substring(0, 20);
             string subdomain = $"{baseSubdomain}-{Guid.NewGuid().ToString("N").Substring(0, 4)}";
 
             var agency = new Agency
             {
-                CompanyName = model.CompanyName.Trim(),
+                CompanyName = safeCompanyName,
                 TaxNumber = !string.IsNullOrWhiteSpace(model.TaxNumber) ? model.TaxNumber.Trim() : "",
                 Subdomain = subdomain,
                 ThemePrimaryColor = "#0f172a",

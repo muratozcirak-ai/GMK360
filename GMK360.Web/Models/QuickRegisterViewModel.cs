@@ -12,9 +12,8 @@ namespace GMK360.Web.Models
         public bool ScopeDemolition { get; set; } = true;  // Yıkım & Söküm İşleri
         public bool ScopeExcavation { get; set; } = true;  // Temel Kazısı & Hafriyat
 
-        [Required(ErrorMessage = "Firma veya işletme unvanı zorunludur.")]
         [Display(Name = "Firma / İşletme Adı")]
-        public string CompanyName { get; set; } = string.Empty;
+        public string? CompanyName { get; set; }
 
         [Required(ErrorMessage = "Yetkili kişi adı zorunludur.")]
         [Display(Name = "Yetkili Adı")]

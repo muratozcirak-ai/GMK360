@@ -43,6 +43,28 @@
                             <input type="hidden" asp-for="SectorRole" id="selectedSectorRole" />
 
                             <div class="row g-3">
+                                <!-- 0A. Evim360 (Bireysel Hane Bütçesi & Daire Takibi) -->
+                                <div class="col-md-6">
+                                    <div class="role-selector-card p-3 rounded-4 border h-100 text-center cursor-pointer transition-all @(string.Equals(Model.SectorRole, "Evim360", StringComparison.OrdinalIgnoreCase) ? "active-role" : "")" onclick="selectRole('Evim360', this)">
+                                        <div class="role-icon-box bg-success bg-opacity-10 text-success rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center" style="width: 54px; height: 54px;">
+                                            <i class="bi bi-house-heart-fill fs-3"></i>
+                                        </div>
+                                        <h6 class="fw-bold text-dark mb-1">Evim360 — Hane Bütçem &amp; Dairem</h6>
+                                        <small class="text-muted d-block lh-sm" style="font-size: 0.78rem;">Fatura, aidat, telefon, kurs ödeme ajandası ve ev değerleme (Bireysel / Ücretsiz)</small>
+                                    </div>
+                                </div>
+
+                                <!-- 0B. Mülküm360 (Mülk Sahibi & Kiracı Takibi) -->
+                                <div class="col-md-6">
+                                    <div class="role-selector-card p-3 rounded-4 border h-100 text-center cursor-pointer transition-all @(string.Equals(Model.SectorRole, "Mulkum360", StringComparison.OrdinalIgnoreCase) ? "active-role" : "")" onclick="selectRole('Mulkum360', this)">
+                                        <div class="role-icon-box bg-primary bg-opacity-10 text-primary rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center" style="width: 54px; height: 54px;">
+                                            <i class="bi bi-key-fill fs-3"></i>
+                                        </div>
+                                        <h6 class="fw-bold text-dark mb-1">Mülküm360 — Mülk &amp; Kiracı Takibi</h6>
+                                        <small class="text-muted d-block lh-sm" style="font-size: 0.78rem;">Çoklu daire/bina, kiracı sözleşmesi, teslim tutanağı, kira tahsilatı &amp; GMSİ</small>
+                                    </div>
+                                </div>
+
                                 <!-- 1. İnşaat & Kentsel Dönüşüm -->
                                 <div class="col-md-4 col-sm-6">
                                     <div class="role-selector-card p-3 rounded-4 border h-100 text-center cursor-pointer transition-all @(Model.SectorRole == "Insaat" ? "active-role" : "")" onclick="selectRole('Insaat', this)">
@@ -143,17 +165,17 @@
 
                         <!-- 2. HESAP VE İLETİŞİM BİLGİLERİ -->
                         <div class="mb-4">
-                            <label class="form-label fw-bold text-dark mb-3 fs-6">
+                            <label class="form-label fw-bold text-dark mb-3 fs-6" id="accountDetailsTitle">
                                 <i class="bi bi-person-badge text-primary me-2"></i> 2. Şirket ve Yetkili Bilgileri:
                             </label>
 
                             <div class="row g-3">
                                 <!-- Firma / Unvan -->
-                                <div class="col-md-12">
+                                <div class="col-md-12" id="companyNameBox">
                                     <label asp-for="CompanyName" class="form-label text-secondary small fw-bold">Firma / İşletme Resmi Adı <span class="text-danger">*</span></label>
                                     <div class="input-group">
                                         <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-building"></i></span>
-                                        <input asp-for="CompanyName" class="form-control form-control-lg fs-6 border-start-0 bg-light" placeholder="Örn: Tepe Yapı İnşaat A.Ş." />
+                                        <input asp-for="CompanyName" id="companyNameInput" class="form-control form-control-lg fs-6 border-start-0 bg-light" placeholder="Örn: Tepe Yapı İnşaat A.Ş." />
                                     </div>
                                     <span asp-validation-for="CompanyName" class="text-danger small"></span>
                                 </div>
@@ -218,11 +240,19 @@
                                     <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
                                 </div>
 
-                                <div class="col-12 mt-2">
+                                <div class="col-12 mt-2" id="corporateStepInfoBox">
                                     <div class="p-3 rounded-3 bg-primary bg-opacity-10 border border-primary border-opacity-25 d-flex align-items-center gap-2 small text-dark">
                                         <i class="bi bi-geo-alt-fill text-primary fs-5"></i>
                                         <span>
                                             <strong>2. Adım Bilgilendirmesi:</strong> Hızlı girişten hemen sonra açılacak olan <b>Merkez Bina & Künye</b> ekranında; <b>10 Haneli Vergi Numaranızı</b>, <b>İl / İlçe / Mahalle / Sokak / Bina & Kapı No</b> adresinizi ve <b>Harita Konumunuzu</b> seçerek kurulumu tamamlayacaksınız.
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="col-12 mt-2 d-none" id="personalStepInfoBox">
+                                    <div class="p-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25 d-flex align-items-center gap-2 small text-dark">
+                                        <i class="bi bi-lightning-charge-fill text-success fs-5"></i>
+                                        <span>
+                                            <strong>Anında Hazır:</strong> Kayıt olduğunuz anda şirket/vergi adımlarına takılmadan doğrudan kendi daire &amp; bütçe paneliniz açılır.
                                         </span>
                                     </div>
                                 </div>
@@ -303,22 +333,35 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
-        function selectRole(roleName, element) {
-            document.getElementById('selectedSectorRole').value = roleName;
-            document.querySelectorAll('.role-selector-card').forEach(el => el.classList.remove('active-role'));
-            element.classList.add('active-role');
-
+        function applyRoleUi(roleName) {
+            var norm = (roleName || '').toLowerCase();
+            var isPersonal = (norm === 'evim360' || norm === 'mulkum360');
             var scopeBox = document.getElementById('constructionScopeBox');
             var chkBuilding = document.getElementById('chkBuilding');
             var chkDemolition = document.getElementById('chkDemolition');
             var chkExcavation = document.getElementById('chkExcavation');
+            var compBox = document.getElementById('companyNameBox');
+            var compInput = document.getElementById('companyNameInput');
+            var corpInfo = document.getElementById('corporateStepInfoBox');
+            var persInfo = document.getElementById('personalStepInfoBox');
+            var detailsTitle = document.getElementById('accountDetailsTitle');
 
-            if (roleName === 'Insaat') {
+            if (compBox) compBox.classList.toggle('d-none', isPersonal);
+            if (compInput) compInput.required = !isPersonal;
+            if (corpInfo) corpInfo.classList.toggle('d-none', isPersonal);
+            if (persInfo) persInfo.classList.toggle('d-none', !isPersonal);
+            if (detailsTitle) {
+                detailsTitle.innerHTML = isPersonal
+                    ? '<i class="bi bi-person-badge text-success me-2"></i> 2. Kişisel Hesap Bilgileriniz:'
+                    : '<i class="bi bi-person-badge text-primary me-2"></i> 2. Şirket ve Yetkili Bilgileri:';
+            }
+
+            if (norm === 'insaat') {
                 if (scopeBox) scopeBox.classList.remove('d-none');
                 if (chkBuilding) chkBuilding.checked = true;
                 if (chkDemolition) chkDemolition.checked = true;
                 if (chkExcavation) chkExcavation.checked = true;
-            } else if (roleName === 'Yikim') {
+            } else if (norm === 'yikim') {
                 if (scopeBox) scopeBox.classList.remove('d-none');
                 if (chkBuilding) chkBuilding.checked = false;
                 if (chkDemolition) chkDemolition.checked = true;
@@ -327,5 +370,16 @@
                 if (scopeBox) scopeBox.classList.add('d-none');
             }
         }
+
+        function selectRole(roleName, element) {
+            document.getElementById('selectedSectorRole').value = roleName;
+            document.querySelectorAll('.role-selector-card').forEach(el => el.classList.remove('active-role'));
+            element.classList.add('active-role');
+            applyRoleUi(roleName);
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            applyRoleUi(document.getElementById('selectedSectorRole').value);
+        });
     </script>
 }
