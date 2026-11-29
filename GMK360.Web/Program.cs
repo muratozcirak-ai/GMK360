@@ -38,8 +38,8 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options => {
-    // DEV: Kolay test iÃƒÂ§in Email OnayÃ„Â± geÃƒÂ§ici olarak kapatÃ„Â±ldÃ„Â±
-    options.SignIn.RequireConfirmedAccount = false;
+    // E-posta doğrulaması aktif (Yeni kayıt olan kullanıcılar doğrulama linki olmadan giriş yapamaz)
+    options.SignIn.RequireConfirmedAccount = true;
     
     // GÃƒÂ¼venlik: Ã…Âifre ZorunluluklarÃ„Â±
     options.Password.RequireDigit = true;

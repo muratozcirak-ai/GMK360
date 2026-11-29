@@ -77,6 +77,19 @@
                         {
                             <div asp-validation-summary="All" class="alert alert-danger py-2 px-3 small rounded-3 mb-3 border-0 text-danger fw-bold"></div>
                         }
+                        @if (TempData["UnconfirmedEmail"] is string unconfirmedEmail && !string.IsNullOrWhiteSpace(unconfirmedEmail))
+                        {
+                            <div class="alert alert-warning py-2 px-3 small rounded-3 mb-3 border-0">
+                                <div class="fw-bold mb-1">E-posta doğrulaması bekleniyor (@unconfirmedEmail)</div>
+                                <form asp-action="ResendEmailConfirmation" asp-controller="Account" method="post" class="d-flex gap-2 align-items-center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="email" value="@unconfirmedEmail" />
+                                    <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3">
+                                        <i class="ph ph-paper-plane-tilt me-1"></i> Doğrulama Bağlantısını Tekrar Gönder
+                                    </button>
+                                </form>
+                            </div>
+                        }
                         @if (isCorporateGate && string.IsNullOrWhiteSpace(tenantName))
                         {
                             <form asp-action="CorporateGatewayLogin" asp-controller="Account" method="post">
@@ -187,7 +200,7 @@
 
                     <div class="text-center mt-4">
                         <p class="mb-0 text-muted">Henüz hesabınız yok mu?</p>
-                        <a asp-action="QuickRegister" class="register-link">Hemen Üye Olun (Yeni Firma Aç)</a>
+                        <a asp-action="QuickRegister" class="register-link">Hemen Üye Olun (Evim360, Mülküm360 veya Firma Aç)</a>
                     </div>
             </div>
         </div>

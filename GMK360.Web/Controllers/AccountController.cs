@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System;
 using System.Threading.Tasks;
 using GMK360.Core.Entities;
@@ -206,7 +206,27 @@ namespace GMK360.Web.Controllers
             var result = await _signInManager.PasswordSignInAsync(user.UserName!, password, rememberMe, lockoutOnFailure: true);
             if (!result.Succeeded)
             {
-                ModelState.AddModelError(string.Empty, result.IsNotAllowed ? "Hesap aktivasyonu tamamlanmamış." : "E-posta veya şifre hatalı.");
+                if (result.IsNotAllowed)
+                {
+                    if (user.MustChangePassword && await _userManager.CheckPasswordAsync(user, password))
+                    {
+                        if (string.IsNullOrWhiteSpace(user.ActivationToken) || !user.ActivationTokenExpiresAt.HasValue || user.ActivationTokenExpiresAt.Value < DateTime.UtcNow)
+                        {
+                            user.ActivationToken = Guid.NewGuid().ToString("N");
+                            user.ActivationTokenExpiresAt = DateTime.UtcNow.AddDays(14);
+                            await _userManager.UpdateAsync(user);
+                        }
+                        TempData["InfoMessage"] = "İlk girişiniz olduğu için lütfen yeni kalıcı şifrenizi, kişisel PIN'inizi ve ikametgah adresinizi tamamlayın.";
+                        return RedirectToAction(nameof(ActivateResident), new { token = user.ActivationToken });
+                    }
+                    TempData["UnconfirmedEmail"] = user.Email;
+                    ModelState.AddModelError(string.Empty, "Hesabınızın e-posta adresi henüz doğrulanmamış. Lütfen e-posta kutunuzdaki onay bağlantısına tıklayın veya tekrar gönderin.");
+                    return View("Login", model);
+                }
+
+                ModelState.AddModelError(string.Empty, result.IsLockedOut
+                    ? "Çok fazla hatalı deneme yaptınız. Hesabınız 15 dakika kilitlenmiştir."
+                    : "E-posta veya şifre hatalı.");
                 return View("Login", model);
             }
 
@@ -390,6 +410,18 @@ namespace GMK360.Web.Controllers
                     
                     if (result.IsNotAllowed)
                     {
+                        if (user.MustChangePassword && await _userManager.CheckPasswordAsync(user, model.Password))
+                        {
+                            if (string.IsNullOrWhiteSpace(user.ActivationToken) || !user.ActivationTokenExpiresAt.HasValue || user.ActivationTokenExpiresAt.Value < DateTime.UtcNow)
+                            {
+                                user.ActivationToken = Guid.NewGuid().ToString("N");
+                                user.ActivationTokenExpiresAt = DateTime.UtcNow.AddDays(14);
+                                await _userManager.UpdateAsync(user);
+                            }
+                            TempData["InfoMessage"] = "İlk girişiniz olduğu için lütfen yeni kalıcı şifrenizi, kişisel PIN'inizi ve ikametgah adresinizi tamamlayın.";
+                            return RedirectToAction(nameof(ActivateResident), new { token = user.ActivationToken });
+                        }
+                        TempData["UnconfirmedEmail"] = user.Email;
                         ModelState.AddModelError(string.Empty, "Hesabınız henüz doğrulanmamış. Lütfen e-posta adresinize gönderilen linke tıklayarak hesabınızı aktifleştirin.");
                         return View(model);
                     }
@@ -619,27 +651,13 @@ namespace GMK360.Web.Controllers
                         await _context.SaveChangesAsync();
                     }
 
-                    // GiriÅŸ Yap
-                    await _signInManager.SignInAsync(user, isPersistent: false);
-                    
-                    // AkÄ±llÄ± Sihirbaz (Wizard) YÃ¶nlendirmesi
-                    if (user.UserType == UserType.Individual || user.UserType == UserType.PropertyOwner)
+                    var sendRes = await SendEmailConfirmationAsync(user);
+                    TempData["ConfirmationEmailSent"] = sendRes.Success;
+                    if (!sendRes.Success)
                     {
-                        // Dijital Evim kurulum sihirbazÄ±na git
-                        return RedirectToAction("SetupWizard", "DigitalHome");
+                        TempData["ConfirmationSendError"] = sendRes.Message;
                     }
-                    else if (user.UserType == UserType.ServiceProvider)
-                    {
-                        // Usta profil kurulum sihirbazÄ±na git
-                        return RedirectToAction("SetupWizard", "Usta");
-                    }
-                    else if (user.UserType == UserType.Corporate)
-                    {
-                        return RedirectToAction("SetupWizard", "Corporate");
-                    }
-
-                    // VarsayÄ±lan
-                    return RedirectToAction("PropertyOwner", "Dashboard");
+                    return RedirectToAction(nameof(RegisterConfirmation), new { email = user.Email });
                 }
                 
                 foreach (var error in result.Errors)
@@ -849,7 +867,7 @@ namespace GMK360.Web.Controllers
                 DisplayName = isPersonalModule ? personalDisplayName : model.CompanyName!.Trim(),
                 UserType = userType,
                 ActiveModules = activeModules,
-                EmailConfirmed = true,
+                EmailConfirmed = false,
                 PhoneNumberConfirmed = true,
                 IsEDevletVerified = true, HasMapConsent = true
             };
@@ -882,11 +900,13 @@ namespace GMK360.Web.Controllers
                     await _userManager.AddToRoleAsync(user, "Bireysel");
                 }
 
-                await _signInManager.SignInAsync(user, isPersistent: true);
-                TempData["SuccessMessage"] = $"Hoş geldiniz, {firstName}! {(normalizedRole == "evim360" ? "Evim360 Hane Bütçesi ve Daire Ajandanız" : "Mülküm360 Portföy & Kiracı Kokpitiniz")} hazır.";
-                return normalizedRole == "evim360"
-                    ? RedirectToAction("Index", "DigitalHome")
-                    : RedirectToAction("Index", "LandlordDashboard");
+                var sendRes = await SendEmailConfirmationAsync(user, normalizedRole);
+                TempData["ConfirmationEmailSent"] = sendRes.Success;
+                if (!sendRes.Success)
+                {
+                    TempData["ConfirmationSendError"] = sendRes.Message;
+                }
+                return RedirectToAction(nameof(RegisterConfirmation), new { email = user.Email, role = normalizedRole });
             }
 
             if (userType == UserType.Corporate && assignedRole != "Corporate")
@@ -985,32 +1005,13 @@ namespace GMK360.Web.Controllers
                 catch { }
             }
 
-            // Oturum Aç
-            await _signInManager.SignInAsync(user, isPersistent: true);
-
-            TempData["SuccessMessage"] = $"Hoş geldiniz, {firstName}! Profiliniz ve çalışma alanınız hazırlandı.";
-
-            switch (model.SectorRole?.ToLowerInvariant())
+            var corpSendRes = await SendEmailConfirmationAsync(user, model.SectorRole);
+            TempData["ConfirmationEmailSent"] = corpSendRes.Success;
+            if (!corpSendRes.Success)
             {
-                case "yikim":
-                    return RedirectToAction("Index", "DemolitionSalvage");
-                case "binayonetimi":
-                case "bina":
-                    return RedirectToAction("Index", "BuildingManager");
-                case "tedarikci":
-                case "tedarik":
-                    return RedirectToAction("Index", "B2BPurchasing");
-                case "usta":
-                case "taseron":
-                    return RedirectToAction("Index", "SubcontractorContract");
-                case "insaat":
-                default:
-                    if (!model.ScopeBuilding && (model.ScopeDemolition || model.ScopeExcavation))
-                    {
-                        return RedirectToAction("Index", "DemolitionSalvage");
-                    }
-                    return RedirectToAction("Construction", "Dashboard");
+                TempData["ConfirmationSendError"] = corpSendRes.Message;
             }
+            return RedirectToAction(nameof(RegisterConfirmation), new { email = user.Email, role = model.SectorRole });
             }
             catch (Exception ex)
             {
@@ -1036,30 +1037,132 @@ namespace GMK360.Web.Controllers
                 .Select(s => s[random.Next(s.Length)]).ToArray());
         }
 
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult RegisterConfirmation(string? email, string? role = null)
+        {
+            ViewBag.Email = email;
+            ViewBag.Role = role;
+            ViewBag.EmailSent = TempData["ConfirmationEmailSent"] as bool? ?? true;
+            ViewBag.SendError = TempData["ConfirmationSendError"] as string;
+            return View();
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResendEmailConfirmation(string email, string? role = null)
+        {
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                TempData["ErrorMessage"] = "Lütfen kayıtlı e-posta adresinizi giriniz.";
+                return RedirectToAction(nameof(RegisterConfirmation), new { role });
+            }
+
+            var cleanEmail = email.Trim();
+            var user = await _userManager.FindByEmailAsync(cleanEmail);
+            if (user == null)
+            {
+                TempData["ConfirmationEmailSent"] = true;
+                TempData["InfoMessage"] = $"Eğer '{cleanEmail}' adresine ait doğrulanmamış bir hesap varsa aktivasyon bağlantısı gönderildi.";
+                return RedirectToAction(nameof(RegisterConfirmation), new { email = cleanEmail, role });
+            }
+
+            if (user.EmailConfirmed)
+            {
+                TempData["SuccessMessage"] = "Bu e-posta adresi zaten doğrulanmış! Doğrudan giriş yapabilirsiniz.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            var sendRes = await SendEmailConfirmationAsync(user, role);
+            TempData["ConfirmationEmailSent"] = sendRes.Success;
+            if (sendRes.Success)
+            {
+                TempData["InfoMessage"] = $"Doğrulama bağlantısı '{user.Email}' adresine gönderildi. Gelen kutunuzu ve Spam/Gereksiz klasörünü kontrol edin.";
+            }
+            else
+            {
+                TempData["ConfirmationSendError"] = sendRes.Message;
+            }
+
+            return RedirectToAction(nameof(RegisterConfirmation), new { email = user.Email, role });
+        }
+
+        private async Task<(bool Success, string Message)> SendEmailConfirmationAsync(ApplicationUser user, string? moduleRole = null)
+        {
+            try
+            {
+                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+                var confirmUrl = Url.Action(nameof(ConfirmEmail), "Account", new { userId = user.Id, token }, Request.Scheme);
+                var emailSvc = HttpContext.RequestServices.GetService(typeof(GMK360.Core.Interfaces.IEmailService)) as GMK360.Core.Interfaces.IEmailService;
+
+                if (emailSvc == null || string.IsNullOrWhiteSpace(confirmUrl) || string.IsNullOrWhiteSpace(user.Email))
+                {
+                    return (false, "E-posta gönderim servisi veya doğrulama bağlantısı oluşturulamadı.");
+                }
+
+                string productLabel = (moduleRole ?? "").Trim().ToLowerInvariant() switch
+                {
+                    "evim360" => "Evim360 — Hane Bütçesi & Dairem",
+                    "mulkum360" => "Mülküm360 — Mülk & Kiracı Kokpiti",
+                    _ => "GMK360"
+                };
+                string displayName = !string.IsNullOrWhiteSpace(user.DisplayName) ? user.DisplayName : user.Email;
+
+                var body = $@"
+<div style=""font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;"">
+  <h2 style=""color:#1e3a8a;margin-top:0;"">{System.Net.WebUtility.HtmlEncode(productLabel)} | E-Posta Doğrulama</h2>
+  <p>Merhaba <strong>{System.Net.WebUtility.HtmlEncode(displayName)}</strong>,</p>
+  <p>GMK360 ekosistemine kaydınız oluşturuldu. Hesabınızı aktifleştirip giriş yapabilmek için aşağıdaki butona tıklayın:</p>
+  <p style=""margin:24px 0;"">
+    <a href=""{confirmUrl}"" style=""background:#16a34a;color:#ffffff;text-decoration:none;padding:12px 26px;border-radius:999px;font-weight:bold;display:inline-block;"">Hesabımı Doğrula ve Aktifleştir</a>
+  </p>
+  <p style=""font-size:12px;color:#64748b;word-break:break-all;"">Buton çalışmazsa bağlantıyı tarayıcınıza yapıştırın:<br/><a href=""{confirmUrl}"">{confirmUrl}</a></p>
+  <p style=""font-size:12px;color:#94a3b8;margin-bottom:0;"">Bu kayıt işlemini siz başlatmadıysanız bu e-postayı dikkate almayabilirsiniz.</p>
+</div>";
+
+                var sendRes = await emailSvc.SendEmailWithResultAsync(user.Email, $"{productLabel} | E-Posta Adresinizi Doğrulayın", body);
+                return (sendRes.Success, sendRes.Message);
+            }
+            catch (Exception ex)
+            {
+                return (false, ex.GetBaseException().Message);
+            }
+        }
+
+        [AllowAnonymous]
         [HttpGet]
         public async Task<IActionResult> ConfirmEmail(string userId, string token)
         {
-            if (userId == null || token == null)
+            if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(token))
             {
-                return RedirectToAction("Index", "Home");
+                TempData["ErrorMessage"] = "Eksik veya geçersiz e-posta doğrulama bağlantısı.";
+                return RedirectToAction(nameof(Login));
             }
 
             var user = await _userManager.FindByIdAsync(userId);
             if (user == null)
             {
-                return NotFound($"GeÃ§ersiz kullanÄ±cÄ± ID'si: '{userId}'.");
+                TempData["ErrorMessage"] = "Doğrulama bağlantısına ait kullanıcı hesabı bulunamadı.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            if (user.EmailConfirmed)
+            {
+                TempData["SuccessMessage"] = "E-posta adresiniz zaten doğrulanmış! Şimdi şifrenizle giriş yapabilirsiniz.";
+                return RedirectToAction(nameof(Login));
             }
 
             var result = await _userManager.ConfirmEmailAsync(user, token);
-                            if (result.Succeeded)
-                {
-
-                TempData["SuccessMessage"] = "E-posta adresiniz baÅŸarÄ±yla doÄŸrulandÄ±. Åimdi giriÅŸ yapabilirsiniz!";
-                return RedirectToAction("Login", "Account");
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = "E-posta adresiniz başarıyla doğrulandı! Şimdi şifrenizle giriş yapabilirsiniz.";
+                return RedirectToAction(nameof(Login));
             }
 
-            TempData["ErrorMessage"] = "E-posta doğrulama işlemi başarısız oldu.";
-            return RedirectToAction("Index", "Home");
+            TempData["UnconfirmedEmail"] = user.Email;
+            TempData["ErrorMessage"] = "Doğrulama bağlantısı geçersiz veya süresi dolmuş. Aşağıdan yeni doğrulama bağlantısı isteyebilirsiniz.";
+            return RedirectToAction(nameof(Login));
         }
 
         [AllowAnonymous]
