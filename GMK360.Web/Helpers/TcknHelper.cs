@@ -33,5 +33,12 @@ namespace GMK360.Web.Helpers
             int check11 = first10Sum % 10;
             return check11 == d[10];
         }
+
+        public static string Mask(string? rawTc)
+        {
+            var tc = Normalize(rawTc);
+            if (tc.Length != 11) return string.Empty;
+            return $"{tc[..3]}*****{tc[^3..]}";
+        }
     }
 }

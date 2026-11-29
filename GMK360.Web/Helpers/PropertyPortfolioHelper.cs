@@ -1,0 +1,463 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using GMK360.Core.DTOs;
+using GMK360.Core.Entities;
+using GMK360.Core.Entities.Identity;
+using GMK360.Core.Interfaces;
+using GMK360.Data.Contexts;
+using Microsoft.EntityFrameworkCore;
+
+namespace GMK360.Web.Helpers
+{
+    public sealed class UnitValuationSummaryDto
+    {
+        public string LocationLabel { get; set; } = string.Empty;
+        public string UnitSummary { get; set; } = string.Empty;
+        public int RentComparableCount { get; set; }
+        public int SaleComparableCount { get; set; }
+        public decimal? AvgRentPerSqm { get; set; }
+        public decimal? AvgSalePerSqm { get; set; }
+        public decimal? EstimatedMonthlyRent { get; set; }
+        public decimal? EstimatedSaleValue { get; set; }
+        public string AiValuationHtml { get; set; } = string.Empty;
+    }
+
+    public sealed class ConsultantMatchDto
+    {
+        public string ConsultantUserId { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string CompanyName { get; set; } = string.Empty;
+        public string? PhoneNumber { get; set; }
+        public string? Email { get; set; }
+        public bool IsMinistryVerified { get; set; }
+        public string? AuthCertificateNo { get; set; }
+        public double Rating { get; set; }
+        public int RatingCount { get; set; }
+        public string LocationMatchLabel { get; set; } = string.Empty;
+    }
+    /// <summary>
+    /// Mülk, daire takibi, bütçe ajandası ve kira tahsilatları için ortak konum, dönem ve etiket yardımcıları.
+    /// </summary>
+    public static class PropertyPortfolioHelper
+    {
+        public static string GetPersonalFullName(GMK360.Core.Entities.Identity.ApplicationUser? user, string fallback = "Kullanıcı")
+        {
+            if (user == null) return fallback;
+            var personal = $"{user.FirstName} {user.LastName}".Trim();
+            if (!string.IsNullOrWhiteSpace(personal)) return personal;
+            if (!string.IsNullOrWhiteSpace(user.DisplayName)) return user.DisplayName;
+            return !string.IsNullOrWhiteSpace(user.Email) ? user.Email : fallback;
+        }
+
+        public static readonly string[] HouseholdCategories =
+        {
+            "Kira",
+            "Aidat",
+            "Elektrik",
+            "Doğalgaz",
+            "Su",
+            "İnternet / TV",
+            "Cep Telefonu",
+            "Çocuk Eğitim / Kurs",
+            "Kredi / Sigorta",
+            "Diğer Sabit Gider"
+        };
+
+        public static DateTime ComputeDueDateForMonth(int year, int month, int dueDay)
+        {
+            int maxDay = DateTime.DaysInMonth(year, month);
+            int safeDay = Math.Clamp(dueDay <= 0 ? 15 : dueDay, 1, maxDay);
+            return new DateTime(year, month, safeDay);
+        }
+
+        public static string BuildBillPeriodTag(int liabilityId, int year, int month)
+            => $"[BILL:{liabilityId}][{year:D4}-{month:D2}]";
+
+        public static string BuildRentPeriodTag(int year, int month)
+            => $"[RENT:{year:D4}-{month:D2}]";
+
+        public static string EncodeCategorizedTitle(string? category, string title)
+        {
+            var cleanTitle = (title ?? string.Empty).Trim();
+            if (cleanTitle.StartsWith("[CAT:", StringComparison.OrdinalIgnoreCase))
+            {
+                var closeIdx = cleanTitle.IndexOf(']');
+                if (closeIdx > 0) cleanTitle = cleanTitle[(closeIdx + 1)..].Trim();
+            }
+
+            var cleanCat = (category ?? string.Empty).Trim();
+            return string.IsNullOrWhiteSpace(cleanCat)
+                ? cleanTitle
+                : $"[CAT:{cleanCat}] {cleanTitle}";
+        }
+
+        public static (string Category, string CleanTitle, string IconClass, string BadgeColor) ResolveBillCategoryMeta(string? rawTitle)
+        {
+            var text = (rawTitle ?? "Sabit Ödeme").Trim();
+            string? explicitCategory = null;
+            string cleanTitle = text;
+
+            if (text.StartsWith("[CAT:", StringComparison.OrdinalIgnoreCase))
+            {
+                int closeIdx = text.IndexOf(']');
+                if (closeIdx > 5)
+                {
+                    explicitCategory = text[5..closeIdx].Trim();
+                    cleanTitle = text[(closeIdx + 1)..].Trim();
+                }
+            }
+
+            string probe = string.IsNullOrWhiteSpace(explicitCategory) ? cleanTitle.ToLowerInvariant() : explicitCategory.ToLowerInvariant();
+
+            if (probe.Contains("kira"))
+                return (explicitCategory ?? "Kira", cleanTitle, "ph-key", "dark");
+            if (probe.Contains("aidat"))
+                return (explicitCategory ?? "Aidat", cleanTitle, "ph-buildings", "secondary");
+            if (probe.Contains("elektrik"))
+                return (explicitCategory ?? "Elektrik", cleanTitle, "ph-lightning", "warning");
+            if (probe.Contains("gaz") || probe.Contains("kombi") || probe.Contains("ısınma"))
+                return (explicitCategory ?? "Doğalgaz", cleanTitle, "ph-flame", "danger");
+            if (probe == "su" || probe.Contains("su fatura") || probe.Contains("şebeke su"))
+                return (explicitCategory ?? "Su", cleanTitle, "ph-drop", "info");
+            if (probe.Contains("telefon") || probe.Contains("gsm") || probe.Contains("turkcell") || probe.Contains("vodafone") || probe.Contains("hat"))
+                return (explicitCategory ?? "Cep Telefonu", cleanTitle, "ph-device-mobile", "success");
+            if (probe.Contains("internet") || probe.Contains("fiber") || probe.Contains("wifi") || probe.Contains("tv") || probe.Contains("digitürk") || probe.Contains("netflix"))
+                return (explicitCategory ?? "İnternet / TV", cleanTitle, "ph-wifi-high", "primary");
+            if (probe.Contains("kurs") || probe.Contains("eğitim") || probe.Contains("okul") || probe.Contains("çocuk") || probe.Contains("servis"))
+                return (explicitCategory ?? "Çocuk Eğitim / Kurs", cleanTitle, "ph-graduation-cap", "purple");
+            if (probe.Contains("kredi") || probe.Contains("sigorta") || probe.Contains("dask"))
+                return (explicitCategory ?? "Kredi / Sigorta", cleanTitle, "ph-shield-check", "dark");
+
+            return (explicitCategory ?? "Diğer Sabit Gider", cleanTitle, "ph-receipt", "primary");
+        }
+
+        public static async Task<(int CityId, int DistrictId, int NeighborhoodId)> EnsureValidLocationAsync(
+            ApplicationDbContext db,
+            int? cityId,
+            int? districtId,
+            int? neighborhoodId)
+        {
+            City? city = cityId.HasValue && cityId.Value > 0
+                ? await db.Cities.FirstOrDefaultAsync(c => c.Id == cityId.Value)
+                : null;
+            city ??= await db.Cities.OrderBy(c => c.Id).FirstOrDefaultAsync();
+            if (city == null)
+            {
+                var country = await db.Countries.OrderBy(c => c.Id).FirstOrDefaultAsync();
+                if (country == null)
+                {
+                    country = new Country { Name = "Türkiye", Code = "TR" };
+                    db.Countries.Add(country);
+                    await db.SaveChangesAsync();
+                }
+                city = new City { CountryId = country.Id, Name = "İstanbul", PlateCode = "34" };
+                db.Cities.Add(city);
+                await db.SaveChangesAsync();
+            }
+
+            District? district = districtId.HasValue && districtId.Value > 0
+                ? await db.Districts.FirstOrDefaultAsync(d => d.Id == districtId.Value && d.CityId == city.Id)
+                : null;
+            district ??= await db.Districts.Where(d => d.CityId == city.Id).OrderBy(d => d.Id).FirstOrDefaultAsync();
+            if (district == null)
+            {
+                district = new District { CityId = city.Id, Name = "Merkez" };
+                db.Districts.Add(district);
+                await db.SaveChangesAsync();
+            }
+
+            Neighborhood? neighborhood = neighborhoodId.HasValue && neighborhoodId.Value > 0
+                ? await db.Neighborhoods.FirstOrDefaultAsync(n => n.Id == neighborhoodId.Value && n.DistrictId == district.Id)
+                : null;
+            neighborhood ??= await db.Neighborhoods.Where(n => n.DistrictId == district.Id).OrderBy(n => n.Id).FirstOrDefaultAsync();
+            if (neighborhood == null)
+            {
+                neighborhood = new Neighborhood { DistrictId = district.Id, Name = "Merkez Mahallesi" };
+                db.Neighborhoods.Add(neighborhood);
+                await db.SaveChangesAsync();
+            }
+
+            return (city.Id, district.Id, neighborhood.Id);
+        }
+
+        public static async Task<Property> EnsureLinkedPrivatePropertyForUnitAsync(
+            ApplicationDbContext db,
+            BuildingUnit unit,
+            string ownerUserId)
+        {
+            if (unit.PropertyId.HasValue)
+            {
+                var existing = await db.Properties.FirstOrDefaultAsync(p => p.Id == unit.PropertyId.Value && !p.IsDeleted);
+                if (existing != null) return existing;
+            }
+
+            var statusDef = await db.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RENT")
+                         ?? await db.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
+            var typeDef = await db.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RESIDENTIAL")
+                       ?? await db.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
+
+            var prop = new Property
+            {
+                Title = $"{unit.Building?.Name ?? "Mülk"} - {unit.DoorNumber}",
+                Description = "Mülk sahibi özel takip ve sözleşme kaydı",
+                Price = unit.ListPrice ?? 0m,
+                RentAmount = unit.ListPrice,
+                Currency = "TRY",
+                GrossArea = (int)Math.Round(unit.GrossSquareMeters ?? 0),
+                NetArea = (int)Math.Round(unit.NetSquareMeters ?? 0),
+                RoomCount = unit.RoomLayout,
+                DoorNumber = unit.DoorNumber,
+                FloorNumber = unit.FloorLevel,
+                Facade = unit.FacadeDirection,
+                State = ListingState.PrivateTracking,
+                ManagementRole = ManagementRole.Owner,
+                BuildingId = unit.BuildingId,
+                UserId = ownerUserId,
+                OwnerUserId = ownerUserId,
+                TenantName = unit.TenantName,
+                TenantPhone = unit.TenantPhone,
+                TenantEmail = unit.TenantEmail,
+                StatusId = statusDef?.Id ?? 1,
+                TypeId = typeDef?.Id ?? 1,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            db.Properties.Add(prop);
+            await db.SaveChangesAsync();
+
+            unit.PropertyId = prop.Id;
+            await db.SaveChangesAsync();
+            return prop;
+        }
+
+        public static async Task<UnitSpace> EnsureUnitPrimarySpaceAsync(ApplicationDbContext db, BuildingUnit unit)
+        {
+            var space = await db.UnitSpaces
+                .Include(s => s.Fixtures)
+                .FirstOrDefaultAsync(s => s.BuildingUnitId == unit.Id && s.Name == "Daire İçi Alan")
+                ?? await db.UnitSpaces.Include(s => s.Fixtures).FirstOrDefaultAsync(s => s.BuildingUnitId == unit.Id);
+
+            if (space == null)
+            {
+                space = new UnitSpace
+                {
+                    BuildingUnitId = unit.Id,
+                    Name = "Daire İçi Alan",
+                    Type = "Konut İçi"
+                };
+                db.UnitSpaces.Add(space);
+                await db.SaveChangesAsync();
+            }
+
+            return space;
+        }
+
+        public static async Task UpsertUnitFixtureByCategoryAsync(
+            ApplicationDbContext db,
+            int unitSpaceId,
+            string category,
+            string itemName,
+            string? brandOrSubscriberNo,
+            string? modelOrReading,
+            string? statusNotes)
+        {
+            var existing = await db.SpaceFixtures.FirstOrDefaultAsync(f =>
+                !f.IsDeleted && f.UnitSpaceId == unitSpaceId && f.Category == category && f.ItemName == itemName);
+
+            if (existing != null)
+            {
+                existing.StandardBrand = string.IsNullOrWhiteSpace(brandOrSubscriberNo) ? null : brandOrSubscriberNo.Trim();
+                existing.StandardModel = string.IsNullOrWhiteSpace(modelOrReading) ? null : modelOrReading.Trim();
+                existing.MaintenanceNotes = string.IsNullOrWhiteSpace(statusNotes) ? null : statusNotes.Trim();
+                existing.UpdatedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                db.SpaceFixtures.Add(new SpaceFixture
+                {
+                    UnitSpaceId = unitSpaceId,
+                    Category = category,
+                    ItemName = itemName,
+                    Quantity = 1,
+                    Unit = "Adet",
+                    StandardBrand = string.IsNullOrWhiteSpace(brandOrSubscriberNo) ? null : brandOrSubscriberNo.Trim(),
+                    StandardModel = string.IsNullOrWhiteSpace(modelOrReading) ? null : modelOrReading.Trim(),
+                    MaintenanceNotes = string.IsNullOrWhiteSpace(statusNotes) ? null : statusNotes.Trim(),
+                    IsCustomizable = true,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+        }
+
+        public static async Task<UnitValuationSummaryDto> BuildUnitValuationAsync(
+            ApplicationDbContext db,
+            IGeminiAiService? gemini,
+            Building? building,
+            string unitSummaryLabel,
+            string? roomLayout,
+            double grossSqm,
+            double netSqm,
+            int floorLevel,
+            string? facade,
+            IEnumerable<string>? featureDescriptions = null)
+        {
+            string cityName = building?.City?.Name ?? "İstanbul";
+            string districtName = building?.District?.Name ?? "Merkez";
+            string neighborhoodName = building?.Neighborhood?.Name ?? "";
+            string locationLabel = string.Join(" / ", new[] { building?.City?.Name, building?.District?.Name, building?.Neighborhood?.Name }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (string.IsNullOrWhiteSpace(locationLabel)) locationLabel = building?.Address ?? "Konum tanımlanmamış";
+
+            int districtId = building?.DistrictId ?? 0;
+            var activeProps = districtId > 0
+                ? await db.Properties.AsNoTracking()
+                    .Include(p => p.Status)
+                    .Where(p => !p.IsDeleted && p.State == ListingState.Active && p.Building != null && p.Building.DistrictId == districtId && p.Price > 0 && (p.GrossArea > 0 || p.NetArea > 0))
+                    .Select(p => new
+                    {
+                        p.Price,
+                        Area = p.NetArea > 0 ? p.NetArea : p.GrossArea,
+                        StatusCode = p.Status != null ? p.Status.SystemCode : "",
+                        StatusName = p.Status != null ? p.Status.Name : ""
+                    })
+                    .Take(100)
+                    .ToListAsync()
+                : new();
+
+            var rentList = activeProps.Where(x => x.StatusCode == "RENT" || x.StatusName.Contains("Kira", StringComparison.OrdinalIgnoreCase) || x.Price < 250000m).ToList();
+            var saleList = activeProps.Where(x => x.StatusCode == "SALE" || x.StatusName.Contains("Sat", StringComparison.OrdinalIgnoreCase) || x.Price >= 250000m).ToList();
+
+            double targetSqm = netSqm > 0 ? netSqm : (grossSqm > 0 ? grossSqm * 0.85 : 95);
+            decimal? avgRentPerSqm = rentList.Any() ? Math.Round(rentList.Average(x => x.Price / Math.Max(1, x.Area)), 0) : null;
+            decimal? avgSalePerSqm = saleList.Any() ? Math.Round(saleList.Average(x => x.Price / Math.Max(1, x.Area)), 0) : null;
+
+            decimal? estRent = avgRentPerSqm.HasValue ? Math.Round(avgRentPerSqm.Value * (decimal)targetSqm, -2) : null;
+            decimal? estSale = avgSalePerSqm.HasValue ? Math.Round(avgSalePerSqm.Value * (decimal)targetSqm, -3) : null;
+
+            string aiHtml = string.Empty;
+            if (gemini != null)
+            {
+                try
+                {
+                    int roomNum = int.TryParse(new string((roomLayout ?? "3").TakeWhile(char.IsDigit).ToArray()), out var rn) && rn > 0 ? rn : 3;
+                    var dto = new PropertyValuationRequestDto
+                    {
+                        City = cityName,
+                        District = districtName,
+                        Neighborhood = neighborhoodName,
+                        NetSquareMeters = (int)Math.Round(targetSqm),
+                        RoomCount = roomNum,
+                        BuildingAge = building?.BuildingAge ?? 5,
+                        FloorLevel = floorLevel,
+                        Facade = string.IsNullOrWhiteSpace(facade) ? "Belirtilmedi" : facade,
+                        HasElevator = (building?.ElevatorCount ?? 0) > 0,
+                        HasParking = !string.IsNullOrWhiteSpace(building?.ParkingType) && !building.ParkingType.Equals("Yok", StringComparison.OrdinalIgnoreCase),
+                        IsFurnished = false,
+                        AdditionalFeatures = featureDescriptions != null ? string.Join(", ", featureDescriptions.Take(10)) : ""
+                    };
+                    aiHtml = await gemini.AnalyzePropertyValuationAsync(dto);
+                }
+                catch { }
+            }
+
+            if (string.IsNullOrWhiteSpace(aiHtml))
+            {
+                aiHtml = $"📍 Bölge Emsal Özeti ({locationLabel}): Sistemde {rentList.Count} aktif kiralık ve {saleList.Count} aktif satılık emsal bulundu. "
+                    + (estRent.HasValue ? $"Ortalama m² kira birim değeri {avgRentPerSqm:N0} ₺/m² ile yaklaşık aylık kira: {estRent:N0} ₺. " : "")
+                    + (estSale.HasValue ? $"Ortalama m² satış birim değeri {avgSalePerSqm:N0} ₺/m² ile tahmini satış değeri: {estSale:N0} ₺. " : "")
+                    + "Fotoğraf, boya durumu ve demirbaş listenizi eksiksiz tutmak kiralama/satış hızını yükseltir.";
+            }
+
+            return new UnitValuationSummaryDto
+            {
+                LocationLabel = locationLabel,
+                UnitSummary = unitSummaryLabel,
+                RentComparableCount = rentList.Count,
+                SaleComparableCount = saleList.Count,
+                AvgRentPerSqm = avgRentPerSqm,
+                AvgSalePerSqm = avgSalePerSqm,
+                EstimatedMonthlyRent = estRent,
+                EstimatedSaleValue = estSale,
+                AiValuationHtml = aiHtml
+            };
+        }
+
+        public static async Task<List<ConsultantMatchDto>> FindRegionConsultantsAsync(ApplicationDbContext db, int? cityId, int? districtId)
+        {
+            var consultants = await db.AgencyConsultants.AsNoTracking()
+                .Include(c => c.User)
+                .Include(c => c.Agency)
+                .Where(c => c.IsActive && !c.IsDeleted && c.User != null && c.Agency != null && c.Agency.IsActive)
+                .OrderByDescending(c => c.Agency.IsMinistryVerified)
+                .ThenBy(c => c.Id)
+                .Take(30)
+                .ToListAsync();
+
+            var consultantIds = consultants.Select(c => c.UserId).Distinct().ToList();
+
+            // Bağımsız (Ofis kaydı olmayan) danışmanları da ekle
+            var standaloneUsers = await db.Users.AsNoTracking()
+                .Where(u => u.UserType == UserType.Consultant && !consultantIds.Contains(u.Id))
+                .Take(20)
+                .ToListAsync();
+
+            var allRatings = await db.ConsultantRatings.AsNoTracking()
+                .Where(r => r.IsApproved)
+                .ToListAsync();
+
+            var list = new List<ConsultantMatchDto>();
+
+            foreach (var c in consultants)
+            {
+                var rList = allRatings.Where(r => r.ConsultantId == c.UserId).ToList();
+                double avg = rList.Any() ? Math.Round(rList.Average(r => (r.CommunicationScore + r.KnowledgeScore + r.RecommendationScore) / 3.0), 1) : 0;
+                bool cityMatch = cityId.HasValue && c.User.AddressCityId == cityId.Value;
+                bool distMatch = districtId.HasValue && c.User.AddressDistrictId == districtId.Value;
+
+                list.Add(new ConsultantMatchDto
+                {
+                    ConsultantUserId = c.UserId,
+                    FullName = GetPersonalFullName(c.User, "Emlak Danışmanı"),
+                    CompanyName = c.Agency.CompanyName ?? "Yetkili Emlak Ofisi",
+                    PhoneNumber = !string.IsNullOrWhiteSpace(c.Agency.WhatsAppNumber) ? c.Agency.WhatsAppNumber : c.User.PhoneNumber,
+                    Email = c.User.Email,
+                    IsMinistryVerified = c.Agency.IsMinistryVerified,
+                    AuthCertificateNo = c.Agency.AuthCertificateNo,
+                    Rating = avg,
+                    RatingCount = rList.Count,
+                    LocationMatchLabel = distMatch ? "Aynı İlçe" : (cityMatch ? "Aynı İl" : "Aktif Danışman")
+                });
+            }
+
+            foreach (var u in standaloneUsers)
+            {
+                var rList = allRatings.Where(r => r.ConsultantId == u.Id).ToList();
+                double avg = rList.Any() ? Math.Round(rList.Average(r => (r.CommunicationScore + r.KnowledgeScore + r.RecommendationScore) / 3.0), 1) : 0;
+                bool cityMatch = cityId.HasValue && u.AddressCityId == cityId.Value;
+                bool distMatch = districtId.HasValue && u.AddressDistrictId == districtId.Value;
+
+                list.Add(new ConsultantMatchDto
+                {
+                    ConsultantUserId = u.Id,
+                    FullName = GetPersonalFullName(u, "Bağımsız Emlak Danışmanı"),
+                    CompanyName = "Bireysel / Yetkili Danışman",
+                    PhoneNumber = u.PhoneNumber,
+                    Email = u.Email,
+                    IsMinistryVerified = u.IsEDevletVerified,
+                    Rating = avg,
+                    RatingCount = rList.Count,
+                    LocationMatchLabel = distMatch ? "Aynı İlçe" : (cityMatch ? "Aynı İl" : "Aktif Danışman")
+                });
+            }
+
+            return list
+                .OrderByDescending(x => x.LocationMatchLabel == "Aynı İlçe")
+                .ThenByDescending(x => x.LocationMatchLabel == "Aynı İl")
+                .ThenByDescending(x => x.IsMinistryVerified)
+                .ThenByDescending(x => x.Rating)
+                .Take(12)
+                .ToList();
+        }
+    }
+}

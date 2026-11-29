@@ -1,18 +1,39 @@
 @model GMK360.Web.Models.DigitalHomeDashboardViewModel
 
 @{
-    ViewData["Title"] = "Dijital Evim (Mülklerim)";
+    ViewData["Title"] = "Dijital Evim & Plan Bütçe Ajandam";
+    Layout = "~/Views/Shared/_LandlordLayout.cshtml";
+    string activeTab = (ViewBag.ActiveTab as string ?? "household").ToLowerInvariant();
+    bool isPropertiesTab = activeTab == "properties";
+    bool isFinanceTab = activeTab == "finance";
+    bool isHouseholdTab = !isPropertiesTab && !isFinanceTab;
+    var utilityCompanies = ViewBag.UtilityCompanies as List<GMK360.Core.Entities.UtilityCompany> ?? new List<GMK360.Core.Entities.UtilityCompany>();
 }
 
-<div class="container mt-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="py-1 pb-4">
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-4 border-0 shadow-sm mb-3" role="alert">
+            <i class="ph-bold ph-check-circle me-2"></i>@TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-4 border-0 shadow-sm mb-3" role="alert">
+            <i class="ph-bold ph-warning-circle me-2"></i>@TempData["ErrorMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
-            <h2 class="fw-bold text-navy mb-1"><i class="ph-fill ph-house-line text-primary me-2"></i> Dijital Evim</h2>
-            <p class="text-muted">Mülklerinizi, kiracılarınızı ve finansal akışınızı buradan yönetin.</p>
+            <h2 class="fw-bold text-navy mb-1"><i class="ph-fill ph-house-line text-success me-2"></i> Hane Bütçem &amp; Plan Ajandam</h2>
+            <p class="text-muted mb-0">Faturalar, aidat, cep telefonu, internet, çocuk kursları ve sabit ödemelerinizi ödeme gününe göre takip edin.</p>
         </div>
         <div class="d-flex gap-2">
             <a href="/DigitalHome/SetupWizard" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
-                <i class="ph ph-plus me-1"></i> Yeni Mülk/Kira Ekle
+                <i class="ph ph-plus me-1"></i> Daire / Adres Kurulumu
             </a>
         </div>
     </div>
@@ -20,129 +41,115 @@
     <!-- SEKMELER (TABS) -->
     <ul class="nav nav-pills mb-4 p-1 bg-white rounded-pill shadow-sm d-inline-flex border" id="pills-tab" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link active rounded-pill fw-bold px-4" id="pills-properties-tab" data-bs-toggle="pill" data-bs-target="#pills-properties" type="button" role="tab" aria-controls="pills-properties" aria-selected="true">
-                <i class="ph-fill ph-buildings me-2"></i> Mülklerim
+            <button class="nav-link @(isHouseholdTab ? "active" : "") rounded-pill fw-bold px-4" id="pills-household-tab" data-bs-toggle="pill" data-bs-target="#pills-household" type="button" role="tab" aria-controls="pills-household" aria-selected="@(isHouseholdTab ? "true" : "false")">
+                <i class="ph-fill ph-calendar-check me-2"></i> Plan &amp; Bütçe Ajandası
+                @if (Model.HouseholdBudget.OverdueCount > 0)
+                {
+                    <span class="badge bg-danger ms-1">@Model.HouseholdBudget.OverdueCount Gecikti</span>
+                }
+                else if (Model.HouseholdBudget.DueSoonCount > 0)
+                {
+                    <span class="badge bg-warning text-dark ms-1">@Model.HouseholdBudget.DueSoonCount Yaklaşıyor</span>
+                }
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link rounded-pill fw-bold px-4" id="pills-household-tab" data-bs-toggle="pill" data-bs-target="#pills-household" type="button" role="tab" aria-controls="pills-household" aria-selected="false">
-                <i class="ph-fill ph-receipt me-2"></i> Hane Bütçesi & Faturalar <span class="badge bg-success ms-1">Freemium</span>
+            <button class="nav-link @(isPropertiesTab ? "active" : "") rounded-pill fw-bold px-4" id="pills-properties-tab" data-bs-toggle="pill" data-bs-target="#pills-properties" type="button" role="tab" aria-controls="pills-properties" aria-selected="@(isPropertiesTab ? "true" : "false")">
+                <i class="ph-fill ph-buildings me-2"></i> Dairelerim (@Model.Properties.Count())
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link rounded-pill fw-bold px-4" id="pills-finance-tab" data-bs-toggle="pill" data-bs-target="#pills-finance" type="button" role="tab" aria-controls="pills-finance" aria-selected="false">
-                <i class="ph-fill ph-chart-line-up me-2"></i> Finansal Ajanda
+            <button class="nav-link @(isFinanceTab ? "active" : "") rounded-pill fw-bold px-4" id="pills-finance-tab" data-bs-toggle="pill" data-bs-target="#pills-finance" type="button" role="tab" aria-controls="pills-finance" aria-selected="@(isFinanceTab ? "true" : "false")">
+                <i class="ph-fill ph-chart-line-up me-2"></i> 30 Günlük Nakit Ajandası
             </button>
         </li>
     </ul>
 
     <div class="tab-content" id="pills-tabContent">
-        <!-- MÜLKLERİM SEKMESİ -->
-        <div class="tab-pane fade show active" id="pills-properties" role="tabpanel" aria-labelledby="pills-properties-tab">
+        <!-- OTURDUĞUM DAİRE / EVİM DİJİTAL KİMLİĞİ SEKMESİ -->
+        <div class="tab-pane fade @(isPropertiesTab ? "show active" : "")" id="pills-properties" role="tabpanel" aria-labelledby="pills-properties-tab">
             @if (!Model.Properties.Any())
             {
                 <div class="text-center text-muted py-5 bg-light rounded-4 border border-dashed">
-                    <i class="ph-fill ph-buildings" style="font-size: 4rem;"></i>
-                    <h4 class="mt-4 fw-bold">Henüz takip ettiğiniz bir mülk veya kira yok.</h4>
-                    <p class="fs-5">Evinizi veya kiraladığınız mülkü ekleyerek gelir/gider ve belge takibine başlayın.</p>
-                    <a href="/DigitalHome/SetupWizard" class="btn btn-primary rounded-pill mt-3 px-5">İlk Mülkünü Ekle</a>
+                    <i class="ph-fill ph-house-line text-success opacity-50" style="font-size: 4rem;"></i>
+                    <h4 class="mt-4 fw-bold text-dark">Oturduğunuz Dairenin Dijital Kimliğini Oluşturun</h4>
+                    <p class="mx-auto text-muted" style="max-width: 560px;">Evim kaç TL eder / kirası ne kadardır görün; taşınmaya karar verirseniz tek tıkla ilana çıkın veya bölgenizden yetkili emlak danışmanı bulun.</p>
+                    <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
+                        <button type="button" class="btn btn-success rounded-pill px-4 fw-bold" data-bs-toggle="modal" data-bs-target="#quickHomeProfileModal">
+                            <i class="ph ph-plus me-1"></i> Hızlı Ev Profili Oluştur
+                        </button>
+                        <a href="/DigitalHome/SetupWizard" class="btn btn-outline-primary rounded-pill px-4 fw-bold">Detaylı Adres Sihirbazı</a>
+                    </div>
                 </div>
             }
             else
             {
-                <div class="accordion accordion-flush shadow-sm rounded-4 border overflow-hidden" id="propertyAccordion">
+                <div class="row g-4">
                     @foreach (var property in Model.Properties)
                     {
-                        var title = string.IsNullOrEmpty(property.Title) ? "İsimsiz Mülk" : property.Title;
-                        var address = property.Building != null ? $"{property.Building.Name} No: {property.Building.BuildingNumber} - {(property.Building.District?.Name ?? "")}" : "Adres belirtilmemiş";
-                        var isDraft = property.DraftStep > 0;
-                        var isOwner = property.ManagementRole == GMK360.Core.Entities.ManagementRole.Owner;
-
-                        <div class="accordion-item border-0 border-bottom">
-                            <h2 class="accordion-header" id="heading-@property.Id">
-                                <button class="accordion-button collapsed py-4 bg-white" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-@property.Id" aria-expanded="false" aria-controls="collapse-@property.Id">
-                                    <div class="d-flex align-items-center w-100 pe-3">
-                                        <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-3 me-3">
-                                            <i class="ph-fill ph-building fs-3"></i>
-                                        </div>
-                                        <div class="flex-grow-1">
-                                            <h5 class="fw-bold mb-1 text-navy">@title</h5>
-                                            <p class="text-muted small mb-0"><i class="ph-fill ph-map-pin me-1"></i> @address</p>
-                                        </div>
-                                        <div>
-                                            @if (isDraft)
+                        var title = string.IsNullOrEmpty(property.Title) ? "Evim / Dairem" : property.Title;
+                        var address = property.Building != null
+                            ? $"{property.Building.Name}{(string.IsNullOrWhiteSpace(property.Building.District?.Name) ? "" : " • " + property.Building.District.Name)}"
+                            : "Adres belirtilmemiş";
+                        bool isActivePublic = property.State == GMK360.Core.Entities.ListingState.Active;
+                        <div class="col-lg-6">
+                            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white overflow-hidden">
+                                <div class="card-header bg-light border-0 p-4 d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="badge bg-success-subtle text-success rounded-pill mb-1">Daire Dijital Kimliği</span>
+                                        <h5 class="fw-bold text-navy mb-0">@title</h5>
+                                        <small class="text-muted"><i class="ph-fill ph-map-pin me-1"></i>@address</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="badge bg-white text-dark border">@(property.RoomCount ?? "3+1") | @property.GrossArea m²</span>
+                                        <div class="mt-1">
+                                            @if (isActivePublic)
                                             {
-                                                <span class="badge bg-warning text-dark rounded-pill px-3 py-2"><i class="ph-fill ph-warning me-1"></i> Kurulum Tamamlanmadı</span>
-                                            }
-                                            else if(isOwner)
-                                            {
-                                                <span class="badge bg-success rounded-pill px-3 py-2"><i class="ph-fill ph-house-line me-1"></i> Ev Sahibi</span>
+                                                <span class="badge bg-success">İlan Yayında</span>
                                             }
                                             else
                                             {
-                                                <span class="badge bg-info rounded-pill px-3 py-2"><i class="ph-fill ph-keys me-1"></i> Kiracı</span>
+                                                <span class="badge bg-secondary">Özel Takip</span>
                                             }
                                         </div>
                                     </div>
-                                </button>
-                            </h2>
-                            <div id="collapse-@property.Id" class="accordion-collapse collapse bg-light" aria-labelledby="heading-@property.Id" data-bs-parent="#propertyAccordion">
-                                <div class="accordion-body p-4">
-                                    
-                                    @if (isDraft)
+                                </div>
+                                <div class="card-body p-4">
+                                    @if (property.Images != null && property.Images.Any(i => !i.IsDeleted))
                                     {
-                                        <div class="text-center py-3">
-                                            <p class="text-warning fw-bold mb-3"><i class="ph-fill ph-warning-circle"></i> Bu mülkün kayıt işlemleri yarım kalmış.</p>
-                                            <a href="/DigitalHome/SetupWizard" class="btn btn-warning rounded-pill px-5 fw-bold">
-                                                Kurulumu Tamamla <i class="ph-bold ph-arrow-right ms-2"></i>
-                                            </a>
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <div class="row g-4">
-                                            @if (isOwner)
+                                        <div class="d-flex gap-2 overflow-auto pb-2 mb-3">
+                                            @foreach (var img in property.Images.Where(i => !i.IsDeleted).Take(6))
                                             {
-                                                <!-- KİRACI İŞLEMLERİ AĞACI -->
-                                                <div class="col-md-6">
-                                                    <div class="card border-0 shadow-sm h-100 rounded-4 hover-lift">
-                                                        <div class="card-body p-4">
-                                                            <div class="d-flex align-items-center mb-3">
-                                                                <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-2 me-3">
-                                                                    <i class="ph-fill ph-users fs-3"></i>
-                                                                </div>
-                                                                <h5 class="fw-bold mb-0 text-navy">Kiracı İşlemleri</h5>
-                                                            </div>
-                                                            <p class="text-muted small mb-4">Kiracı bilgileri, kira ödemeleri (ajanda), tahsilatlar ve hukuki ihtar süreçlerini buradan yönetin.</p>
-                                                            
-                                                            <a href="/DigitalHome/Details/@property.Id?focus=tenant" class="btn btn-outline-primary rounded-pill w-100 fw-medium">
-                                                                İşlemlere Git <i class="ph-bold ph-arrow-right ms-1"></i>
-                                                            </a>
-                                                        </div>
-                                                    </div>
-                                                </div>
+                                                <img src="@img.ImageUrl" class="rounded-3 border" style="width:82px;height:60px;object-fit:cover;" />
                                             }
-
-                                            <!-- MÜLK İŞLEMLERİ AĞACI -->
-                                            <div class="col-md-6">
-                                                <div class="card border-0 shadow-sm h-100 rounded-4 hover-lift">
-                                                    <div class="card-body p-4">
-                                                        <div class="d-flex align-items-center mb-3">
-                                                            <div class="bg-navy text-navy rounded-3 p-2 me-3" style="background-color: rgba(26, 35, 126, 0.1);">
-                                                                <i class="ph-fill ph-bank fs-3"></i>
-                                                            </div>
-                                                            <h5 class="fw-bold mb-0 text-navy">Mülk İşlemleri</h5>
-                                                        </div>
-                                                        <p class="text-muted small mb-4">Emlak/Kira vergileri, kurum abonelikleri, bina demirbaş giderleri ve mülk ayarlarına buradan ulaşın.</p>
-                                                        
-                                                        <a href="/DigitalHome/Details/@property.Id?focus=property" class="btn btn-outline-navy rounded-pill w-100 fw-medium border-navy text-navy">
-                                                            İşlemlere Git <i class="ph-bold ph-arrow-right ms-1"></i>
-                                                        </a>
-                                                    </div>
-                                                </div>
-                                            </div>
                                         </div>
                                     }
+                                    <div class="p-3 bg-light rounded-3 border small mb-3">
+                                        <div><strong>Net / Brüt:</strong> @property.NetArea m² / @property.GrossArea m² • <strong>Cephe:</strong> @(property.Facade ?? "Belirtilmedi")</div>
+                                        <div><strong>Demirbaş / Eşya:</strong> @(string.IsNullOrWhiteSpace(property.FurnitureDetails) ? "Detay sayfasından ekleyebilirsiniz" : property.FurnitureDetails)</div>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold px-3"
+                                                onclick="loadHomeValuation(@property.Id, '@System.Web.HttpUtility.JavaScriptStringEncode(title)')">
+                                            <i class="ph ph-sparkle me-1"></i> AI Ev Değeri &amp; Kira Hesabı
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill fw-bold px-3"
+                                                onclick="openHomeAgentModal(@property.Id, '@System.Web.HttpUtility.JavaScriptStringEncode(title)', @property.Price.ToString(System.Globalization.CultureInfo.InvariantCulture))">
+                                            <i class="ph ph-user-circle-plus me-1"></i> Emlakçı / Danışman Bul
+                                        </button>
+                                        @if (isActivePublic)
+                                        {
+                                            <a href="/Property/Detail/@property.Id" class="btn btn-sm btn-success rounded-pill fw-bold px-3">İlanı Gör</a>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-sm btn-warning text-dark rounded-pill fw-bold px-3"
+                                                    onclick="openPublishHomeModal(@property.Id, '@System.Web.HttpUtility.JavaScriptStringEncode(title)', @property.Price.ToString(System.Globalization.CultureInfo.InvariantCulture))">
+                                                Tek Tıkla İlana Çık
+                                            </button>
+                                        }
+                                        <a href="/DigitalHome/Details/@property.Id?focus=property" class="btn btn-sm btn-outline-dark rounded-pill px-3">Detay &amp; Demirbaş</a>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -152,7 +159,7 @@
         </div>
 
         <!-- FİNANSAL AJANDA SEKMESİ -->
-        <div class="tab-pane fade" id="pills-finance" role="tabpanel" aria-labelledby="pills-finance-tab">
+        <div class="tab-pane fade @(isFinanceTab ? "show active" : "")" id="pills-finance" role="tabpanel" aria-labelledby="pills-finance-tab">
             
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h4 class="fw-bold text-navy mb-0">Bu Ayki Finansal Özetiniz</h4>
@@ -245,220 +252,554 @@
 
         </div>
 
-        <!-- HANE BÜTÇESİ & FATURA ÇETELESİ SEKMESİ (%100 ÜCRETSİZ FREEMIUM MASASI) -->
-        <div class="tab-pane fade" id="pills-household" role="tabpanel" aria-labelledby="pills-household-tab">
+        <!-- HANE BÜTÇESİ & GÜN ODAKLI PLAN AJANDASI -->
+        <div class="tab-pane fade @(isHouseholdTab ? "show active" : "")" id="pills-household" role="tabpanel" aria-labelledby="pills-household-tab">
             
-            <!-- FREEMIUM BİLGİ ŞERİDİ -->
-            <div class="alert alert-light border border-primary border-opacity-25 rounded-4 p-4 shadow-sm mb-4 bg-primary bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center">
+            <!-- ÜST DÖNEM & BUGÜN BİLGİ ŞERİDİ -->
+            <div class="alert alert-light border border-primary border-opacity-25 rounded-4 p-4 shadow-sm mb-4 bg-primary bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div class="d-flex align-items-center">
                     <div class="bg-primary text-white rounded-circle p-3 me-3 shadow-sm">
-                        <i class="ph-fill ph-house-line fs-3"></i>
+                        <i class="ph-fill ph-calendar-check fs-3"></i>
                     </div>
                     <div>
-                        <h5 class="fw-bold text-navy mb-1">Tek Daireniz İçin %100 Ücretsiz Hane Bütçesi & Fatura Asistanı</h5>
-                        <p class="text-muted small mb-0">Elektrik, Doğalgaz, Su, Aidat, TV ve Aile Cep Telefonu faturalarınızı tek ekranda takip edin. Sürpriz masrafların önüne geçin.</p>
+                        <h5 class="fw-bold text-navy mb-1">Gün Odaklı Plan &amp; Bütçe Ajandası — @Model.HouseholdBudget.CurrentPeriodLabel</h5>
+                        <p class="text-muted small mb-0">Bugün: <strong>@DateTime.Now.ToString("dd MMMM yyyy (dddd)", new System.Globalization.CultureInfo("tr-TR"))</strong> • Ödemeler geciken ve yaklaşan gün sırasına göre dizilir.</p>
                     </div>
                 </div>
-                <div class="mt-3 mt-md-0">
-                    <span class="badge bg-success rounded-pill px-3 py-2 fw-bold"><i class="ph-bold ph-shield-check me-1"></i> Süresiz Ücretsiz Plan</span>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" onclick="openAddBillModal()">
+                        <i class="ph ph-plus me-1"></i> Sabit Ödeme / Fatura Ekle
+                    </button>
+                    @if (!Model.HouseholdBudget.HasSavedItems)
+                    {
+                        <form asp-action="LoadSampleHouseholdTemplate" asp-controller="DigitalHome" method="post" class="d-inline m-0">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-outline-primary bg-white rounded-pill px-3 fw-bold">
+                                <i class="ph ph-magic-wand me-1"></i> Örnek Şablonu Yükle
+                            </button>
+                        </form>
+                    }
                 </div>
             </div>
 
-            <!-- BİLANÇO & TAHMİN KARTLARI -->
-            <div class="row g-4 mb-4">
+            <!-- BİLANÇO KARTLARI -->
+            <div class="row g-3 mb-4">
                 <div class="col-md-3">
                     <div class="card border-0 shadow-sm rounded-4 h-100 bg-white border-top border-4 border-primary">
-                        <div class="card-body p-4">
-                            <div class="text-muted small fw-bold text-uppercase mb-2">Aylık Sabit Fatura Yükü</div>
+                        <div class="card-body p-3 p-md-4">
+                            <div class="text-muted small fw-bold text-uppercase mb-2">Aylık Sabit Plan</div>
                             <h3 class="fw-bold mb-1 text-navy">@Model.HouseholdBudget.TotalMonthlyBills.ToString("N0") ₺</h3>
-                            <div class="text-muted small">@Model.HouseholdBudget.Bills.Count adet kayıtlı abonelik</div>
+                            <div class="text-muted small">@Model.HouseholdBudget.Bills.Count adet kayıtlı kalem</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3">
                     <div class="card border-0 shadow-sm rounded-4 h-100 bg-white border-top border-4 border-success">
-                        <div class="card-body p-4">
+                        <div class="card-body p-3 p-md-4">
                             <div class="text-muted small fw-bold text-uppercase mb-2">Bu Ay Ödenen</div>
                             <h3 class="fw-bold mb-1 text-success">@Model.HouseholdBudget.PaidBillsThisMonth.ToString("N0") ₺</h3>
-                            <div class="text-success small fw-medium"><i class="ph-bold ph-check-circle me-1"></i> Güncel ödendi</div>
+                            <div class="text-success small fw-medium"><i class="ph-bold ph-check-circle me-1"></i> @Model.HouseholdBudget.Bills.Count(b => b.IsPaidThisMonth) kalem tamamlandı</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3">
                     <div class="card border-0 shadow-sm rounded-4 h-100 bg-white border-top border-4 border-warning">
-                        <div class="card-body p-4">
+                        <div class="card-body p-3 p-md-4">
                             <div class="text-muted small fw-bold text-uppercase mb-2">Kalan Ödeme Bekleyen</div>
                             <h3 class="fw-bold mb-1 text-warning">@Model.HouseholdBudget.RemainingBillsThisMonth.ToString("N0") ₺</h3>
-                            <div class="text-muted small">Son ödeme gününe kadar</div>
+                            <div class="text-muted small">@Model.HouseholdBudget.OverdueCount geciken • @Model.HouseholdBudget.DueSoonCount 5 gün içinde</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3">
                     <div class="card border-0 shadow-sm rounded-4 h-100 bg-danger bg-opacity-10 border border-danger border-opacity-25">
-                        <div class="card-body p-4">
+                        <div class="card-body p-3 p-md-4">
                             <div class="text-danger small fw-bold text-uppercase mb-2"><i class="ph-fill ph-snowflake me-1"></i> Kış Isınma Tahmini</div>
                             <h3 class="fw-bold mb-1 text-danger">~@Model.HouseholdBudget.WinterHeatingForecast.ToString("N0") ₺</h3>
-                            <div class="text-danger small">Gaz & Elektrik simülasyonu</div>
+                            <div class="text-danger small">Gaz &amp; Elektrik simülasyonu</div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- SEZONLUK AKILLI TASARRUF FISILTISI -->
+            <!-- KATEGORİ FİLTRE ÇUBUĞU -->
+            <div class="d-flex flex-wrap gap-2 mb-3" id="billFilterBar">
+                <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 bill-filter-btn active" onclick="filterHouseholdBills('all', this)">Tümü (@Model.HouseholdBudget.Bills.Count)</button>
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('unpaid', this)">Bekleyen / Acil (@Model.HouseholdBudget.Bills.Count(b => !b.IsPaidThisMonth))</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('fatura', this)">Faturalar (Elek/Gaz/Su)</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('egitim', this)">Çocuk Eğitim / Kurs</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('iletisim', this)">GSM &amp; İnternet</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 bill-filter-btn" onclick="filterHouseholdBills('kira', this)">Kira &amp; Aidat</button>
+            </div>
+
+            <!-- GÜN ODAKLI ÖDEME AJANDASI TABLOSU -->
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+                <div class="card-header bg-white border-bottom pt-4 pb-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0 text-navy"><i class="ph-fill ph-list-dashes text-primary me-2"></i> @Model.HouseholdBudget.ApartmentName — Ödeme Takvimi</h5>
+                        <p class="text-muted small mb-0">Ödeme gününe göre sıralı: gecikenler ve bugünkü son ödemeler en üstte görünür.</p>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold" onclick="openAddBillModal()">
+                        <i class="ph ph-plus me-1"></i> Yeni Kalem Ekle
+                    </button>
+                </div>
+
+                @if (!Model.HouseholdBudget.Bills.Any())
+                {
+                    <div class="text-center py-5 px-4">
+                        <i class="ph-fill ph-calendar-plus text-primary opacity-50" style="font-size: 3.5rem;"></i>
+                        <h5 class="fw-bold text-navy mt-3">Ajandanızda Henüz Sabit Ödeme Yok</h5>
+                        <p class="text-muted mx-auto mb-4" style="max-width: 540px;">
+                            Elektrik, doğalgaz, su, aidat, ev kirası, cep telefonları, fiber internet veya çocuklarınızın kurs/okul taksitlerini ekleyerek her ay gün sırasıyla takip edin.
+                        </p>
+                        <div class="d-flex justify-content-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" onclick="openAddBillModal()">
+                                <i class="ph ph-plus me-1"></i> İlk Ödemeyi Ekle
+                            </button>
+                            <form asp-action="LoadSampleHouseholdTemplate" asp-controller="DigitalHome" method="post" class="d-inline m-0">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-outline-primary rounded-pill px-4 fw-bold">
+                                    <i class="ph ph-magic-wand me-1"></i> Örnek Aile Bütçesini Yükle
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light text-muted small">
+                                <tr>
+                                    <th class="ps-4">ÖDEME GÜNÜ (AJANDA)</th>
+                                    <th>TÜR / BAŞLIK</th>
+                                    <th>ABONE / NOT</th>
+                                    <th class="text-end">PLANLANAN TUTAR</th>
+                                    <th class="text-center">DURUM</th>
+                                    <th class="text-end pe-4">İŞLEM</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var bill in Model.HouseholdBudget.Bills)
+                                {
+                                    var rowCatKey = bill.Category.ToLowerInvariant();
+                                    string filterGroup = rowCatKey.Contains("elektrik") || rowCatKey.Contains("gaz") || rowCatKey == "su"
+                                        ? "fatura"
+                                        : (rowCatKey.Contains("kurs") || rowCatKey.Contains("eğitim")
+                                            ? "egitim"
+                                            : (rowCatKey.Contains("telefon") || rowCatKey.Contains("internet")
+                                                ? "iletisim"
+                                                : (rowCatKey.Contains("kira") || rowCatKey.Contains("aidat") ? "kira" : "diger")));
+                                    <tr class="household-bill-row @(bill.IsPaidThisMonth ? "bg-light bg-opacity-50" : "")"
+                                        data-paid="@(bill.IsPaidThisMonth ? "true" : "false")"
+                                        data-group="@filterGroup">
+                                        <td class="ps-4">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div class="rounded-3 border bg-white text-center px-2 py-1" style="min-width: 52px;">
+                                                    <div class="fw-bold text-navy lh-1">@bill.DueDayOfMonth.ToString("D2")</div>
+                                                    <div class="text-muted" style="font-size: 0.68rem;">@bill.DueDateThisMonth.ToString("MMM", new System.Globalization.CultureInfo("tr-TR"))</div>
+                                                </div>
+                                                <span class="badge @bill.UrgencyBadgeClass rounded-pill px-2 py-1">@bill.UrgencyStatus</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <div class="rounded-circle p-2 bg-@bill.BadgeColor bg-opacity-10 text-@bill.BadgeColor me-3">
+                                                    <i class="ph-fill @bill.IconClass fs-5"></i>
+                                                </div>
+                                                <div>
+                                                    <div class="fw-bold @(bill.IsPaidThisMonth ? "text-muted text-decoration-line-through" : "text-dark")">@bill.Title</div>
+                                                    <div class="small text-muted">
+                                                        <span class="badge bg-light text-secondary border">@bill.Category</span>
+                                                        @if (Model.Properties.Count() > 1)
+                                                        {
+                                                            <span class="ms-1">• @bill.PropertyTitle</span>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td><code>@bill.SubscriberNo</code></td>
+                                        <td class="text-end fw-bold @(bill.IsPaidThisMonth ? "text-success" : "text-navy")">
+                                            @((bill.IsPaidThisMonth ? (bill.LastPaidAmount ?? bill.EstimatedMonthlyAmount) : bill.EstimatedMonthlyAmount).ToString("N0")) ₺
+                                        </td>
+                                        <td class="text-center">
+                                            @if (bill.IsPaidThisMonth)
+                                            {
+                                                <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3 py-1">
+                                                    <i class="ph-bold ph-check me-1"></i> Ödendi
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis rounded-pill px-3 py-1">
+                                                    <i class="ph-bold ph-clock me-1"></i> Bekliyor
+                                                </span>
+                                            }
+                                        </td>
+                                        <td class="text-end pe-4">
+                                            <div class="d-inline-flex gap-1">
+                                                <form asp-action="ToggleHouseholdBillPaid" asp-controller="DigitalHome" method="post" class="d-inline m-0">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="liabilityId" value="@bill.Id" />
+                                                    <button type="submit" class="btn btn-sm @(bill.IsPaidThisMonth ? "btn-outline-secondary" : "btn-success") rounded-pill px-3 fw-semibold" title="@(bill.IsPaidThisMonth ? "Ödemeyi geri al" : "Bu ay ödendi olarak işaretle")">
+                                                        <i class="ph-bold @(bill.IsPaidThisMonth ? "ph-arrow-counter-clockwise" : "ph-check")"></i>
+                                                        @(bill.IsPaidThisMonth ? "Geri Al" : "Ödendi")
+                                                    </button>
+                                                </form>
+                                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2" title="Düzenle / Tutar Güncelle"
+                                                        onclick="openEditBillModal(@bill.Id, @bill.PropertyId, '@System.Web.HttpUtility.JavaScriptStringEncode(bill.Category)', '@System.Web.HttpUtility.JavaScriptStringEncode(bill.Title)', '@System.Web.HttpUtility.JavaScriptStringEncode(bill.SubscriberNo == "-" ? "" : bill.SubscriberNo)', @bill.EstimatedMonthlyAmount.ToString(System.Globalization.CultureInfo.InvariantCulture), @bill.DueDayOfMonth)">
+                                                    <i class="ph-bold ph-pencil-simple"></i>
+                                                </button>
+                                                <form asp-action="DeleteHouseholdBill" asp-controller="DigitalHome" method="post" class="d-inline m-0" onsubmit="return confirm('Bu kalemi bütçe ajandanızdan silmek istediğinize emin misiniz?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="liabilityId" value="@bill.Id" />
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Sil">
+                                                        <i class="ph-bold ph-trash"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <!-- SEZONLUK AKILLI TASARRUF & BAKIM KÖPRÜSÜ -->
             <div class="card border-0 shadow-sm rounded-4 mb-4 bg-light border-start border-4 border-warning">
-                <div class="card-body p-3 d-flex align-items-center">
-                    <i class="ph-fill ph-lightbulb text-warning fs-3 me-3"></i>
-                    <div class="flex-grow-1">
+                <div class="card-body p-3 d-flex flex-wrap align-items-center gap-2">
+                    <i class="ph-fill ph-lightbulb text-warning fs-3 me-2"></i>
+                    <div class="flex-grow-1 small">
                         <strong class="text-dark">Akıllı Hane Tavsiyesi:</strong> @Model.HouseholdBudget.SeasonalAdvice
                     </div>
                     <a href="/Usta" class="btn btn-outline-warning btn-sm rounded-pill text-dark fw-bold px-3">Usta Çağır</a>
                 </div>
             </div>
 
-            <!-- FATURA ÇETELESİ VE DETAY LİSTESİ -->
-            <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
-                <div class="card-header bg-white border-bottom pt-4 pb-3 px-4 d-flex justify-content-between align-items-center">
-                    <div>
-                        <h5 class="fw-bold mb-0 text-navy"><i class="ph-fill ph-list-dashes text-primary me-2"></i> @Model.HouseholdBudget.ApartmentName - Fatura Çetelesi</h5>
-                        <p class="text-muted small mb-0">Hane reisi için aylık düzenli ödeme tablosu</p>
-                    </div>
-                    <button class="btn btn-primary btn-sm rounded-pill px-3 fw-bold" data-bs-toggle="modal" data-bs-target="#quickAddBillModal">
-                        <i class="ph ph-plus me-1"></i> Yeni Fatura Ekle
-                    </button>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light text-muted small">
-                            <tr>
-                                <th class="ps-4">TÜR / ABONELİK</th>
-                                <th>KURUM & HİZMET</th>
-                                <th>ABONE / TESİSAT NO</th>
-                                <th class="text-center">SON ÖDEME GÜNÜ</th>
-                                <th class="text-end">AYLIK TUTAR</th>
-                                <th class="text-center">DURUM</th>
-                                <th class="text-end pe-4">İŞLEM</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach(var bill in Model.HouseholdBudget.Bills)
-                            {
-                                <tr>
-                                    <td class="ps-4">
-                                        <div class="d-flex align-items-center">
-                                            <div class="rounded-circle p-2 bg-@bill.BadgeColor bg-opacity-10 text-@bill.BadgeColor me-3">
-                                                <i class="ph-fill @bill.IconClass fs-5"></i>
-                                            </div>
-                                            <div>
-                                                <div class="fw-bold text-dark">@bill.Title</div>
-                                                <div class="badge bg-light text-secondary border">@bill.Category</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td><span class="text-muted small">@bill.ProviderName</span></td>
-                                    <td><code>@bill.SubscriberNo</code></td>
-                                    <td class="text-center">
-                                        <span class="badge bg-light text-dark border">
-                                            <i class="ph ph-calendar-blank me-1"></i> Her ayın @bill.DueDayOfMonth. günü
-                                        </span>
-                                    </td>
-                                    <td class="text-end fw-bold text-navy">
-                                        @bill.EstimatedMonthlyAmount.ToString("N0") ₺
-                                    </td>
-                                    <td class="text-center">
-                                        @if(bill.IsPaidThisMonth)
-                                        {
-                                            <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3 py-1"><i class="ph-bold ph-check me-1"></i> Ödendi</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-warning bg-opacity-10 text-warning rounded-pill px-3 py-1"><i class="ph-bold ph-clock me-1"></i> Ödeme Bekliyor</span>
-                                        }
-                                    </td>
-                                    <td class="text-end pe-4">
-                                        <button class="btn btn-sm btn-outline-secondary rounded-pill px-2" title="Ödendi olarak işaretle">
-                                            <i class="ph-bold ph-check"></i>
-                                        </button>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- TADİLAT & ARIZA KANCASI (EKOSİSTEM KÖPRÜSÜ) -->
-            <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
-                <div class="card-header bg-white border-bottom pt-4 pb-3 px-4">
-                    <h5 class="fw-bold mb-0 text-navy"><i class="ph-fill ph-wrench text-warning me-2"></i> Daire Arıza & Bakım Köprüsü (GMK360 Usta ve Tedarikçi Ağı)</h5>
-                    <p class="text-muted small mb-0">Evinizde yapılacak bakım ve tamiratlar için semtinizdeki ustalardan anında teklif alın</p>
-                </div>
-                <div class="card-body p-4">
-                    <div class="row g-4">
-                        @foreach(var repair in Model.HouseholdBudget.ActiveRepairNeeds)
-                        {
-                            <div class="col-md-4">
-                                <div class="p-3 rounded-4 border border-light bg-light h-100 d-flex flex-column justify-content-between">
-                                    <div>
-                                        <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <span class="badge bg-warning bg-opacity-10 text-dark fw-bold">@repair.Category</span>
-                                            <span class="badge bg-danger text-white rounded-pill small">@repair.UrgencyLevel</span>
-                                        </div>
-                                        <h6 class="fw-bold text-navy mb-2">@repair.IssueTitle</h6>
-                                        <p class="text-muted small mb-3">Yakıt verimini korumak ve fatura maliyetini düşürmek için önerilen servis.</p>
-                                    </div>
-                                    <a href="@repair.SuggestedActionUrl" class="btn btn-outline-primary rounded-pill w-100 fw-bold btn-sm">
-                                        <i class="ph-bold ph-arrow-up-right me-1"></i> @repair.ActionButtonText
-                                    </a>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                </div>
-            </div>
-
         </div>
     </div>
 </div>
 
-<!-- HIZLI FATURA EKLEME MODALI -->
+<!-- SABİT ÖDEME / FATURA EKLEME & DÜZENLEME MODALI -->
 <div class="modal fade" id="quickAddBillModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
             <form action="/DigitalHome/SaveSubscription" method="post">
                 @Html.AntiForgeryToken()
-                <input type="hidden" name="propertyId" value="@(Model.Properties.FirstOrDefault()?.Id ?? 0)" />
+                <input type="hidden" name="id" id="billModalId" value="0" />
+                <input type="hidden" name="returnToIndex" value="true" />
                 <div class="modal-header border-0 pb-0 pt-4 px-4">
-                    <h5 class="modal-title fw-bold text-navy"><i class="ph-fill ph-receipt text-primary me-2"></i>Yeni Fatura / Abonelik Ekle</h5>
+                    <h5 class="modal-title fw-bold text-navy" id="billModalTitle"><i class="ph-fill ph-calendar-plus text-primary me-2"></i>Sabit Ödeme / Fatura Ekle</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small text-muted">Abonelik Adı</label>
-                        <input type="text" name="title" class="form-control rounded-3" placeholder="Örn: Ev Doğalgaz, Eşimin Telefonu, Digitürk" required />
+                    @if (Model.Properties.Count() > 1)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-muted">Bağlı Daire / Mülk</label>
+                            <select name="propertyId" id="billModalPropertyId" class="form-select rounded-3">
+                                @foreach (var p in Model.Properties)
+                                {
+                                    <option value="@p.Id">@p.Title</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    else
+                    {
+                        <input type="hidden" name="propertyId" id="billModalPropertyId" value="@(Model.Properties.FirstOrDefault()?.Id ?? 0)" />
+                    }
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label fw-bold small text-muted">Ödeme Türü</label>
+                            <select name="category" id="billModalCategory" class="form-select rounded-3">
+                                @foreach (var cat in GMK360.Web.Helpers.PropertyPortfolioHelper.HouseholdCategories)
+                                {
+                                    <option value="@cat">@cat</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label fw-bold small text-muted">Başlık <span class="text-danger">*</span></label>
+                            <input type="text" name="title" id="billModalTitleInput" class="form-control rounded-3" placeholder="Örn: Kızımın Yüzme Kursu, Eşimin Hattı, Doğalgaz" required />
+                        </div>
                     </div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">Abone / Tesisat No</label>
-                            <input type="text" name="referenceNumber" class="form-control rounded-3" placeholder="Örn: 10492819" required />
+                            <label class="form-label fw-bold small text-muted">Abone / Tesisat / Not</label>
+                            <input type="text" name="referenceNumber" id="billModalRef" class="form-control rounded-3" placeholder="Örn: 10492819 veya Kurum adı" />
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">Aylık Tahmini Tutar (₺)</label>
-                            <input type="number" step="0.01" name="amount" class="form-control rounded-3" placeholder="0.00" />
+                            <label class="form-label fw-bold small text-muted">Aylık Tutar (₺)</label>
+                            <input type="number" step="0.01" min="0" name="amount" id="billModalAmount" class="form-control rounded-3" placeholder="0.00" required />
                         </div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small text-muted">Son Ödeme Günü (Her ayın X. günü)</label>
-                        <input type="number" min="1" max="31" name="dueDayOfMonth" class="form-control rounded-3" placeholder="Örn: 15" />
+                    <div class="mb-1">
+                        <label class="form-label fw-bold small text-muted">Ödeme Günü (Her ayın kaçıncı günü?)</label>
+                        <input type="number" min="1" max="31" name="dueDayOfMonth" id="billModalDueDay" class="form-control rounded-3" value="15" required />
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0 px-4 pb-4">
                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">İptal</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">Kaydet</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">Ajandaya Kaydet</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+
+<script>
+    function openAddBillModal() {
+        document.getElementById('billModalTitle').innerHTML = '<i class="ph-fill ph-calendar-plus text-primary me-2"></i>Sabit Ödeme / Fatura Ekle';
+        document.getElementById('billModalId').value = '0';
+        document.getElementById('billModalCategory').value = 'Elektrik';
+        document.getElementById('billModalTitleInput').value = '';
+        document.getElementById('billModalRef').value = '';
+        document.getElementById('billModalAmount').value = '';
+        document.getElementById('billModalDueDay').value = '15';
+        new bootstrap.Modal(document.getElementById('quickAddBillModal')).show();
+    }
+
+    function openEditBillModal(id, propertyId, category, title, refNo, amount, dueDay) {
+        document.getElementById('billModalTitle').innerHTML = '<i class="ph-fill ph-pencil-simple text-primary me-2"></i>Ödeme Kalemini Düzenle';
+        document.getElementById('billModalId').value = id;
+        const propSelect = document.getElementById('billModalPropertyId');
+        if (propSelect) propSelect.value = propertyId;
+        document.getElementById('billModalCategory').value = category || 'Diğer Sabit Gider';
+        document.getElementById('billModalTitleInput').value = title || '';
+        document.getElementById('billModalRef').value = refNo || '';
+        document.getElementById('billModalAmount').value = amount || 0;
+        document.getElementById('billModalDueDay').value = dueDay || 15;
+        new bootstrap.Modal(document.getElementById('quickAddBillModal')).show();
+    }
+
+    function filterHouseholdBills(group, btn) {
+        document.querySelectorAll('.bill-filter-btn').forEach(b => {
+            b.classList.remove('btn-dark', 'active');
+            if (!b.classList.contains('btn-outline-danger')) b.classList.add('btn-outline-secondary');
+        });
+        btn.classList.remove('btn-outline-secondary');
+        btn.classList.add('btn-dark', 'active');
+
+        document.querySelectorAll('.household-bill-row').forEach(row => {
+            if (group === 'all') {
+                row.style.display = '';
+            } else if (group === 'unpaid') {
+                row.style.display = row.dataset.paid === 'false' ? '' : 'none';
+            } else {
+                row.style.display = row.dataset.group === group ? '' : 'none';
+            }
+        });
+    }
+
+    async function loadHomeDistricts(cityId) {
+        const dSel = document.getElementById('qhDistrictSelect');
+        dSel.innerHTML = '<option value="">Yükleniyor...</option>';
+        if (!cityId) { dSel.innerHTML = '<option value="">Önce İl Seçiniz</option>'; return; }
+        try {
+            const res = await fetch('/api/LocationApi/districts/' + cityId);
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.data || []);
+            dSel.innerHTML = '<option value="">İlçe Seçiniz...</option>' + list.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+        } catch {
+            dSel.innerHTML = '<option value="">Merkez</option>';
+        }
+    }
+
+    async function loadHomeValuation(propId, title) {
+        document.getElementById('hvTitle').innerText = title;
+        document.getElementById('hvBody').innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Yapay zekâ m² değerleme ve bölge emsalleri hazırlanıyor...</div>';
+        new bootstrap.Modal(document.getElementById('homeValuationModal')).show();
+        try {
+            const res = await fetch('/DigitalHome/GetPropertyValuationAndComparables?propertyId=' + propId);
+            const data = await res.json();
+            const rentText = data.estimatedMonthlyRent ? Number(data.estimatedMonthlyRent).toLocaleString('tr-TR') + ' ₺ / ay' : 'Emsal verisi az';
+            const saleText = data.estimatedSaleValue ? Number(data.estimatedSaleValue).toLocaleString('tr-TR') + ' ₺' : 'Emsal verisi az';
+            document.getElementById('hvBody').innerHTML = `
+                <div class="row g-2 mb-3">
+                    <div class="col-6"><div class="p-3 bg-success bg-opacity-10 rounded-3 border border-success border-opacity-25"><div class="small text-success fw-bold">Tahmini Aylık Kira</div><div class="fs-5 fw-bold">${rentText}</div><div class="small text-muted">${data.rentComparableCount} emsal</div></div></div>
+                    <div class="col-6"><div class="p-3 bg-primary bg-opacity-10 rounded-3 border border-primary border-opacity-25"><div class="small text-primary fw-bold">Tahmini Satış Değeri</div><div class="fs-5 fw-bold">${saleText}</div><div class="small text-muted">${data.saleComparableCount} emsal</div></div></div>
+                </div>
+                <div class="small bg-light p-3 rounded-3 border" style="white-space:pre-line;">${data.reportHtml}</div>`;
+        } catch {
+            document.getElementById('hvBody').innerHTML = '<div class="alert alert-danger mb-0">Değerleme alınamadı.</div>';
+        }
+    }
+
+    async function openHomeAgentModal(propId, title, price) {
+        document.getElementById('haPropId').value = propId;
+        document.getElementById('haTitle').innerText = title;
+        document.getElementById('haTargetPrice').value = price > 0 ? price : '';
+        const listDiv = document.getElementById('haList');
+        listDiv.innerHTML = '<div class="text-center py-3 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Danışmanlar yükleniyor...</div>';
+        new bootstrap.Modal(document.getElementById('homeAgentModal')).show();
+        try {
+            const res = await fetch('/DigitalHome/GetPropertyRegionConsultants?propertyId=' + propId);
+            const data = await res.json();
+            if (!data.consultants || !data.consultants.length) {
+                listDiv.innerHTML = '<div class="alert alert-light border small mb-0">Bölgede henüz aktif danışman bulunamadı. Dilerseniz kendiniz direkt ilana çıkabilirsiniz.</div>';
+                return;
+            }
+            listDiv.innerHTML = data.consultants.map((c, idx) => `
+                <label class="d-flex align-items-center justify-content-between p-2 border rounded-3 mb-2 bg-white" style="cursor:pointer;">
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="radio" name="consultantUserId" value="${c.consultantUserId}" class="form-check-input mt-0" ${idx === 0 ? 'checked' : ''} required />
+                        <div>
+                            <div class="fw-bold small">${c.fullName}</div>
+                            <div class="text-muted" style="font-size:.75rem;">${c.companyName} • ${c.locationMatchLabel}</div>
+                        </div>
+                    </div>
+                    <span class="badge bg-warning-subtle text-dark">★ ${c.rating || 'Yeni'}</span>
+                </label>`).join('');
+        } catch {
+            listDiv.innerHTML = '<div class="alert alert-danger small mb-0">Danışman listesi alınamadı.</div>';
+        }
+    }
+
+    function openPublishHomeModal(propId, title, price) {
+        document.getElementById('phPropId').value = propId;
+        document.getElementById('phTitle').value = title;
+        document.getElementById('phPrice').value = price > 0 ? price : '';
+        new bootstrap.Modal(document.getElementById('publishHomeModal')).show();
+    }
+</script>
+
+<!-- EVİM360 HIZLI DAİRE KİMLİĞİ MODALI -->
+<div class="modal fade" id="quickHomeProfileModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content rounded-4 border-0 shadow" asp-action="QuickSetupHomeProfile" asp-controller="DigitalHome" method="post">
+            @Html.AntiForgeryToken()
+            <div class="modal-header bg-success text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="ph-fill ph-house-line me-2"></i>Oturduğum Daire / Ev Profili</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 row g-2">
+                <div class="col-md-8">
+                    <label class="form-label small fw-bold">Bina / Apartman Adı</label>
+                    <input type="text" name="buildingName" class="form-control form-control-sm" placeholder="Örn: Çiçek Apartmanı" required />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">Daire No</label>
+                    <input type="text" name="doorNumber" class="form-control form-control-sm" placeholder="Daire 4" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">İl</label>
+                    <select name="cityId" class="form-select form-select-sm" onchange="loadHomeDistricts(this.value)">
+                        <option value="">Seçiniz...</option>
+                        @foreach (var c in (ViewBag.Cities as List<GMK360.Core.Entities.City> ?? new List<GMK360.Core.Entities.City>()))
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">İlçe</label>
+                    <select name="districtId" id="qhDistrictSelect" class="form-select form-select-sm"><option value="">Önce İl Seçiniz</option></select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">Oda Düzeni</label>
+                    <select name="roomLayout" class="form-select form-select-sm"><option value="2+1">2+1</option><option value="3+1" selected>3+1</option><option value="4+1">4+1</option><option value="1+1">1+1</option></select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">Brüt m²</label>
+                    <input type="number" name="grossArea" class="form-control form-control-sm" value="120" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">Net m²</label>
+                    <input type="number" name="netArea" class="form-control form-control-sm" value="100" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Cephe</label>
+                    <input type="text" name="facade" class="form-control form-control-sm" placeholder="Güney - Batı" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Tahmini Değer / Kira (₺)</label>
+                    <input type="number" name="estimatedPrice" class="form-control form-control-sm" placeholder="Opsiyonel" />
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-sm btn-light rounded-pill" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-bold">Ev Profilini Oluştur</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EVİM360 AI DEĞERLEME MODALI -->
+<div class="modal fade" id="homeValuationModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-primary text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="ph-fill ph-sparkle me-2"></i>AI Ev Değeri &amp; Kira Hesabı — <span id="hvTitle"></span></h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" id="hvBody"></div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-sm btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Kapat</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- EVİM360 EMLAKÇI / DANIŞMAN BUL MODALI -->
+<div class="modal fade" id="homeAgentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content rounded-4 border-0 shadow" asp-action="SendPropertyAgentRequest" asp-controller="DigitalHome" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="propertyId" id="haPropId" />
+            <div class="modal-header bg-dark text-white border-0">
+                <h6 class="modal-title fw-bold">Emlakçı / Danışman Bul — <span id="haTitle"></span></h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-2 mb-3">
+                    <div class="col-6"><label class="small fw-bold">Talep Türü</label><select name="mandateType" class="form-select form-select-sm"><option value="Kiralık">Kiraya Vermek İstiyorum</option><option value="Satılık">Satmak İstiyorum</option></select></div>
+                    <div class="col-6"><label class="small fw-bold">Beklenen Fiyat (₺)</label><input type="number" name="targetPrice" id="haTargetPrice" class="form-control form-control-sm" /></div>
+                </div>
+                <label class="small fw-bold mb-1">Bölge Danışmanı Seçin</label>
+                <div id="haList" style="max-height:200px;overflow:auto;"></div>
+                <input type="text" name="note" class="form-control form-control-sm mt-2" placeholder="Not (opsiyonel)" />
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-sm btn-light rounded-pill" data-bs-dismiss="modal">İptal</button>
+                <button type="submit" class="btn btn-sm btn-warning text-dark rounded-pill px-4 fw-bold">Danışmana Gönder</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EVİM360 TEK TIKLA İLAN MODALI -->
+<div class="modal fade" id="publishHomeModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content rounded-4 border-0 shadow" asp-action="PublishOwnHomeListing" asp-controller="DigitalHome" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="propertyId" id="phPropId" />
+            <div class="modal-header bg-warning text-dark border-0">
+                <h6 class="modal-title fw-bold">GMK360 Emlak Portalında Yayınla</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 row g-2">
+                <div class="col-12"><label class="small fw-bold">İlan Başlığı</label><input type="text" name="title" id="phTitle" class="form-control form-control-sm" required /></div>
+                <div class="col-6"><label class="small fw-bold">İlan Türü</label><select name="listingType" class="form-select form-select-sm"><option value="Kiralık">Kiralık</option><option value="Satılık">Satılık</option></select></div>
+                <div class="col-6"><label class="small fw-bold">Fiyat (₺)</label><input type="number" name="price" id="phPrice" class="form-control form-control-sm" required /></div>
+                <div class="col-12"><label class="small fw-bold">Açıklama</label><textarea name="description" class="form-control form-control-sm" rows="2"></textarea></div>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-sm btn-light rounded-pill" data-bs-dismiss="modal">İptal</button>
+                <button type="submit" class="btn btn-sm btn-warning text-dark rounded-pill px-4 fw-bold">Yayınla</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+    .text-purple { color: #7c3aed !important; }
+    .bg-purple { background-color: #7c3aed !important; }
+</style>
 
 <style>
     .text-navy { color: #1a237e !important; }

@@ -44,15 +44,14 @@ namespace GMK360.Web.Controllers
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
-            var userFullName = user.FullName;
 
             var viewModel = new LandlordDashboardViewModel();
 
             // 1. Kullanıcının Emlak Mülkleri (Properties)
             var myProperties = await _context.Properties
-                .Include(p => p.Building)
+                .Include(p => p.Building).ThenInclude(b => b.District)
                 .Include(p => p.Images)
-                .Where(p => p.UserId == user.Id || p.OwnerUserId == user.Id)
+                .Where(p => !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id))
                 .ToListAsync();
 
             viewModel.Properties = myProperties;
@@ -71,6 +70,47 @@ namespace GMK360.Web.Controllers
 
             viewModel.Units = myUnits;
 
+            // Bağlı Property kayıtları, aktif kiracı sözleşmeleri ve bu ayki gerçek kira tahsilatları
+            var allRelevantPropIds = myProperties.Select(p => p.Id)
+                .Concat(myUnits.Where(u => u.PropertyId.HasValue).Select(u => u.PropertyId!.Value))
+                .Distinct()
+                .ToList();
+
+            var linkedPropsMap = allRelevantPropIds.Any()
+                ? await _context.Properties
+                    .Include(p => p.Images)
+                    .Where(p => !p.IsDeleted && allRelevantPropIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id)
+                : new Dictionary<int, Property>();
+
+            var activeContractsMap = allRelevantPropIds.Any()
+                ? (await _context.TenancyContracts
+                    .Where(c => !c.IsDeleted && allRelevantPropIds.Contains(c.PropertyId) && c.IsActive)
+                    .OrderByDescending(c => c.Id)
+                    .ToListAsync())
+                    .GroupBy(c => c.PropertyId)
+                    .ToDictionary(g => g.Key, g => g.First())
+                : new Dictionary<int, TenancyContract>();
+
+            var now = DateTime.Now;
+            var today = now.Date;
+            var startOfMonth = new DateTime(now.Year, now.Month, 1);
+            var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
+            var rentPeriodTag = GMK360.Web.Helpers.PropertyPortfolioHelper.BuildRentPeriodTag(now.Year, now.Month);
+
+            var rentReceiptsMap = allRelevantPropIds.Any()
+                ? (await _context.PropertyFinancialRecords
+                    .Where(r => !r.IsDeleted
+                        && allRelevantPropIds.Contains(r.PropertyId)
+                        && r.ExpenseCategory == "KiraTahsilat"
+                        && r.IsCompleted
+                        && (r.Description.Contains(rentPeriodTag) || (r.DueDate >= startOfMonth && r.DueDate <= endOfMonth)))
+                    .OrderByDescending(r => r.Id)
+                    .ToListAsync())
+                    .GroupBy(r => r.PropertyId)
+                    .ToDictionary(g => g.Key, g => g.First())
+                : new Dictionary<int, PropertyFinancialRecord>();
+
             var unitIds = myUnits.Select(u => u.Id).ToList();
             var unitPhotoDocs = unitIds.Any()
                 ? await _context.DocumentArchives
@@ -85,7 +125,6 @@ namespace GMK360.Web.Controllers
                 .ToListAsync();
             bool isGlobalAdmin = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
 
-            // Kartları Oluştur
             var distinctBuildingIds = new HashSet<int>();
 
             // A) BuildingUnits'ten gelen kartlar
@@ -96,26 +135,52 @@ namespace GMK360.Web.Controllers
                 var unpaidDebts = unitDebts.Where(d => !d.IsPaid && !d.IsArchived).ToList();
                 var paidCapEx = unitDebts.Where(d => d.IsPaid && !d.IsArchived && d.BuildingExpense?.ExpenseType == BuildingExpenseType.CapitalExpenditure).Sum(d => d.Amount);
 
-                bool hasTenant = !unit.IsEmpty && !string.IsNullOrEmpty(unit.TenantName);
-                decimal rent = unit.ListPrice ?? 0m;
-                var fixtures = unit.Spaces?
+                Property? linkedProp = unit.PropertyId.HasValue && linkedPropsMap.TryGetValue(unit.PropertyId.Value, out var lp) ? lp : null;
+                TenancyContract? activeContract = linkedProp != null && activeContractsMap.TryGetValue(linkedProp.Id, out var tc) ? tc : null;
+                PropertyFinancialRecord? paidReceipt = linkedProp != null && rentReceiptsMap.TryGetValue(linkedProp.Id, out var rr) ? rr : null;
+
+                var tenantName = !string.IsNullOrWhiteSpace(activeContract?.TenantName) ? activeContract!.TenantName : unit.TenantName;
+                bool hasTenant = (!unit.IsEmpty && !string.IsNullOrWhiteSpace(tenantName)) || activeContract != null;
+                decimal rent = (activeContract != null && activeContract.MonthlyRentAmount > 0)
+                    ? activeContract.MonthlyRentAmount
+                    : (unit.ListPrice ?? linkedProp?.RentAmount ?? 0m);
+                int dueDay = Math.Clamp(activeContract?.PaymentDay ?? 5, 1, 31);
+                var dueDateThisMonth = GMK360.Web.Helpers.PropertyPortfolioHelper.ComputeDueDateForMonth(now.Year, now.Month, dueDay);
+
+                bool isRentPaid = paidReceipt != null;
+                int overdueDays = (hasTenant && !isRentPaid && today > dueDateThisMonth.Date)
+                    ? (today - dueDateThisMonth.Date).Days
+                    : 0;
+
+                var allUnitFixtures = unit.Spaces?
                     .SelectMany(s => s.Fixtures ?? new List<SpaceFixture>())
                     .Where(f => !f.IsDeleted)
                     .OrderByDescending(f => f.Id)
                     .ToList() ?? new List<SpaceFixture>();
 
-                var photoList = unitPhotoDocs
+                var conditionFixtures = allUnitFixtures.Where(f => f.Category == "TeslimDurumu").ToList();
+                var meterFixtures = allUnitFixtures.Where(f => f.Category == "Sayac").ToList();
+                var fixtures = allUnitFixtures.Where(f => f.Category != "TeslimDurumu").ToList();
+
+                var unitDocPhotos = unitPhotoDocs
                     .Where(d => d.SourceRecordId == unit.Id && !string.IsNullOrWhiteSpace(d.DocumentUrl))
-                    .Select(d => d.DocumentUrl)
-                    .ToList();
-                if (unit.PropertyId.HasValue)
-                {
-                    var linkedProp = myProperties.FirstOrDefault(p => p.Id == unit.PropertyId.Value);
-                    if (linkedProp?.Images != null)
+                    .Select(d => new UnitPhotoItem
                     {
-                        foreach (var img in linkedProp.Images.Where(i => !i.IsDeleted && !string.IsNullOrWhiteSpace(i.ImageUrl)))
+                        Id = d.Id,
+                        Url = d.DocumentUrl,
+                        RoomTag = string.IsNullOrWhiteSpace(d.Category) || d.Category == "DaireFoto" ? "Genel" : d.Category
+                    })
+                    .ToList();
+
+                var photoList = unitDocPhotos.Select(x => x.Url).ToList();
+                if (linkedProp?.Images != null)
+                {
+                    foreach (var img in linkedProp.Images.Where(i => !i.IsDeleted && !string.IsNullOrWhiteSpace(i.ImageUrl)))
+                    {
+                        if (!photoList.Contains(img.ImageUrl))
                         {
-                            if (!photoList.Contains(img.ImageUrl)) photoList.Add(img.ImageUrl);
+                            photoList.Add(img.ImageUrl);
+                            unitDocPhotos.Add(new UnitPhotoItem { Id = 0, Url = img.ImageUrl, RoomTag = img.RoomTag ?? "İlan Görseli" });
                         }
                     }
                 }
@@ -126,13 +191,15 @@ namespace GMK360.Web.Controllers
                     || unit.Building?.CreatedByUserId == user.Id
                     || managedBoardBuildingIds.Contains(rootBid);
 
-                var meterElec = fixtures.FirstOrDefault(f => f.Category == "Sayac" && (f.ItemName.Contains("Elektrik", StringComparison.OrdinalIgnoreCase) || f.ItemName.Contains("Elk", StringComparison.OrdinalIgnoreCase)))?.StandardModel;
-                var meterWater = fixtures.FirstOrDefault(f => f.Category == "Sayac" && f.ItemName.Contains("Su", StringComparison.OrdinalIgnoreCase))?.StandardModel;
-                var meterGas = fixtures.FirstOrDefault(f => f.Category == "Sayac" && (f.ItemName.Contains("Gaz", StringComparison.OrdinalIgnoreCase) || f.ItemName.Contains("Doğalgaz", StringComparison.OrdinalIgnoreCase)))?.StandardModel;
+                var meterElecFx = meterFixtures.FirstOrDefault(f => f.ItemName.Contains("Elektrik", StringComparison.OrdinalIgnoreCase) || f.ItemName.Contains("Elk", StringComparison.OrdinalIgnoreCase));
+                var meterWaterFx = meterFixtures.FirstOrDefault(f => f.ItemName.Contains("Su", StringComparison.OrdinalIgnoreCase));
+                var meterGasFx = meterFixtures.FirstOrDefault(f => f.ItemName.Contains("Gaz", StringComparison.OrdinalIgnoreCase) || f.ItemName.Contains("Doğalgaz", StringComparison.OrdinalIgnoreCase));
+                var paintFx = conditionFixtures.FirstOrDefault(f => f.ItemName.Contains("Boya", StringComparison.OrdinalIgnoreCase));
 
                 var card = new LandlordUnitCardViewModel
                 {
                     UnitId = unit.Id,
+                    PropertyId = linkedProp?.Id ?? unit.PropertyId,
                     BuildingId = unit.BuildingId,
                     Title = $"{unit.Building?.Name ?? "Bina"} - {unit.DoorNumber}",
                     BuildingName = unit.Building?.Name ?? "Bina / Site",
@@ -148,35 +215,64 @@ namespace GMK360.Web.Controllers
                     NeighborhoodName = unit.Building?.Neighborhood?.Name,
                     CanManageBuilding = canManage,
                     PhotoUrls = photoList,
+                    PhotoItems = unitDocPhotos,
                     IsRented = hasTenant,
-                    TenantName = unit.TenantName,
-                    TenantPhone = unit.TenantPhone,
+                    ActiveContractId = activeContract?.Id,
+                    TenantName = tenantName,
+                    TenantPhone = unit.TenantPhone ?? linkedProp?.TenantPhone,
+                    TenantEmail = unit.TenantEmail ?? linkedProp?.TenantEmail,
+                    PayeeIban = activeContract?.PayeeIban,
                     MonthlyRent = rent,
-                    RentDueDay = 5,
-                    IsRentPaidThisMonth = true,
-                    OverdueDays = 0,
+                    CollectedRentThisMonth = paidReceipt?.PaidAmount ?? 0m,
+                    LastRentPaidDate = paidReceipt?.DueDate,
+                    RentDueDay = dueDay,
+                    IsRentPaidThisMonth = isRentPaid,
+                    OverdueDays = overdueDays,
+                    ContractStartDate = activeContract?.StartDate ?? linkedProp?.ContractStartDate,
+                    ContractEndDate = activeContract?.EndDate ?? linkedProp?.ContractEndDate,
+                    IsNotaryApproved = activeContract?.IsNotaryApproved ?? false,
                     BuildingDebtAmount = unpaidDebts.Sum(d => d.Amount),
-                    BuildingDebtDescription = unpaidDebts.Any() ? string.Join(", ", unpaidDebts.Select(d => d.BuildingExpense?.Description ?? "Aidat")) : "Borcu Yok",
+                    BuildingDebtDescription = unpaidDebts.Any()
+                        ? string.Join(", ", unpaidDebts.Select(d => d.BuildingExpense?.Description ?? "Aidat"))
+                        : (paidCapEx > 0 ? $"Ödenen Demirbaş/Yatırım Payı: {paidCapEx:N0} ₺ (GMSİ indirimi)" : "Yönetime bekleyen borç bulunmuyor."),
                     PaidCapExAmount = paidCapEx,
                     PrivateFixtures = fixtures,
-                    MeterElectric = string.IsNullOrWhiteSpace(meterElec) ? "Girilmedi" : meterElec,
-                    MeterWater = string.IsNullOrWhiteSpace(meterWater) ? "Girilmedi" : meterWater,
-                    MeterGas = string.IsNullOrWhiteSpace(meterGas) ? "Girilmedi" : meterGas,
-                    HasActiveListing = unit.PropertyId.HasValue,
-                    LinkedPropertyId = unit.PropertyId
+                    ConditionFixtures = conditionFixtures,
+                    MeterFixtures = meterFixtures,
+                    MeterElectric = meterElecFx != null ? $"{meterElecFx.StandardBrand ?? "-"} ({meterElecFx.StandardModel ?? "Endeks Yok"})" : "Girilmedi",
+                    MeterWater = meterWaterFx != null ? $"{meterWaterFx.StandardBrand ?? "-"} ({meterWaterFx.StandardModel ?? "Endeks Yok"})" : "Girilmedi",
+                    MeterGas = meterGasFx != null ? $"{meterGasFx.StandardBrand ?? "-"} ({meterGasFx.StandardModel ?? "Endeks Yok"})" : "Girilmedi",
+                    PaintConditionSummary = paintFx?.StandardModel,
+                    HasActiveListing = linkedProp != null && linkedProp.State == ListingState.Active,
+                    LinkedPropertyId = linkedProp?.Id ?? unit.PropertyId,
+                    LinkedListingState = linkedProp?.State,
+                    LinkedListingTitle = linkedProp?.Title
                 };
 
                 viewModel.UnitCards.Add(card);
             }
 
-            // B) Properties'ten gelen (eğer Unit'e bağlı değilse)
+            // B) Sadece bağımsız Property olan (Unit'e bağlı olmayan ve kişisel bütçe taslağı olmayan) mülkler
             foreach (var prop in myProperties)
             {
+                if (viewModel.UnitCards.Any(c => c.LinkedPropertyId == prop.Id || c.PropertyId == prop.Id)) continue;
+                if (prop.Title == "Evim / Kişisel Bütçe Takibi") continue;
                 if (prop.BuildingId > 0) distinctBuildingIds.Add(prop.BuildingId);
-                if (viewModel.UnitCards.Any(c => c.LinkedPropertyId == prop.Id)) continue;
 
-                bool hasTenant = !string.IsNullOrEmpty(prop.TenantName);
-                decimal rent = prop.RentAmount ?? prop.Price;
+                activeContractsMap.TryGetValue(prop.Id, out var activeContract);
+                rentReceiptsMap.TryGetValue(prop.Id, out var paidReceipt);
+
+                var tenantName = !string.IsNullOrWhiteSpace(activeContract?.TenantName) ? activeContract!.TenantName : prop.TenantName;
+                bool hasTenant = !string.IsNullOrWhiteSpace(tenantName) || activeContract != null;
+                decimal rent = (activeContract != null && activeContract.MonthlyRentAmount > 0)
+                    ? activeContract.MonthlyRentAmount
+                    : (prop.RentAmount ?? prop.Price);
+                int dueDay = Math.Clamp(activeContract?.PaymentDay ?? 5, 1, 31);
+                var dueDateThisMonth = GMK360.Web.Helpers.PropertyPortfolioHelper.ComputeDueDateForMonth(now.Year, now.Month, dueDay);
+                bool isRentPaid = paidReceipt != null;
+                int overdueDays = (hasTenant && !isRentPaid && today > dueDateThisMonth.Date)
+                    ? (today - dueDateThisMonth.Date).Days
+                    : 0;
 
                 viewModel.UnitCards.Add(new LandlordUnitCardViewModel
                 {
@@ -184,33 +280,70 @@ namespace GMK360.Web.Controllers
                     BuildingId = prop.BuildingId,
                     Title = prop.Title,
                     BuildingName = prop.Building?.Name ?? "Bağımsız Mülk",
-                    BuildingAddress = prop.Building?.Address ?? prop.Description ?? "İstanbul",
-                    BlockAndDoor = prop.BuildingNumber ?? "No: 1",
+                    BuildingAddress = prop.Building?.Address ?? prop.Description ?? "-",
+                    BlockAndDoor = !string.IsNullOrWhiteSpace(prop.DoorNumber) ? prop.DoorNumber : (prop.BuildingNumber ?? "No: 1"),
                     Category = "Daire",
                     Layout = prop.RoomCount ?? "3+1",
                     SquareMeters = prop.GrossArea > 0 ? prop.GrossArea : 110,
+                    NetSquareMeters = prop.NetArea > 0 ? prop.NetArea : 90,
+                    DistrictName = prop.Building?.District?.Name,
+                    PhotoUrls = prop.Images?.Where(i => !i.IsDeleted && !string.IsNullOrWhiteSpace(i.ImageUrl)).Select(i => i.ImageUrl).ToList() ?? new List<string>(),
                     IsRented = hasTenant,
-                    TenantName = prop.TenantName,
+                    ActiveContractId = activeContract?.Id,
+                    TenantName = tenantName,
                     TenantPhone = prop.TenantPhone,
+                    TenantEmail = prop.TenantEmail,
+                    PayeeIban = activeContract?.PayeeIban,
                     MonthlyRent = rent,
-                    RentDueDay = 5,
-                    IsRentPaidThisMonth = true,
-                    ContractStartDate = prop.ContractStartDate,
-                    ContractEndDate = prop.ContractEndDate,
-                    HasActiveListing = true,
-                    LinkedPropertyId = prop.Id
+                    CollectedRentThisMonth = paidReceipt?.PaidAmount ?? 0m,
+                    LastRentPaidDate = paidReceipt?.DueDate,
+                    RentDueDay = dueDay,
+                    IsRentPaidThisMonth = isRentPaid,
+                    OverdueDays = overdueDays,
+                    ContractStartDate = activeContract?.StartDate ?? prop.ContractStartDate,
+                    ContractEndDate = activeContract?.EndDate ?? prop.ContractEndDate,
+                    IsNotaryApproved = activeContract?.IsNotaryApproved ?? false,
+                    BuildingDebtDescription = "Bağımsız mülk kaydı (bina carisi bağlanmadı).",
+                    HasActiveListing = prop.State == ListingState.Active,
+                    LinkedPropertyId = prop.Id,
+                    LinkedListingState = prop.State,
+                    LinkedListingTitle = prop.Title
                 });
             }
+
+            // Kullanıcının mevcut binaları (Yeni daire eklerken mevcut binayı seçebilsin veya yeni bina açsın)
+            var ownBuildingIds = distinctBuildingIds.Concat(
+                await _context.Buildings
+                    .Where(b => b.ManagerUserId == user.Id || b.CreatedByUserId == user.Id)
+                    .Select(b => b.Id)
+                    .ToListAsync())
+                .Distinct()
+                .ToList();
+
+            viewModel.AvailableBuildings = ownBuildingIds.Any()
+                ? await _context.Buildings
+                    .Include(b => b.District)
+                    .Where(b => ownBuildingIds.Contains(b.Id))
+                    .OrderBy(b => b.Name)
+                    .Select(b => new BuildingSelectOption
+                    {
+                        BuildingId = b.Id,
+                        DisplayName = $"{b.Name}{(string.IsNullOrWhiteSpace(b.BlockName) ? "" : " (" + b.BlockName + ")")} — {(b.District != null ? b.District.Name : b.StreetName)}"
+                    })
+                    .ToListAsync()
+                : new List<BuildingSelectOption>();
 
             // İstatistikleri Hesapla
             viewModel.DistinctBuildingsCount = distinctBuildingIds.Count;
             viewModel.RentedUnitsCount = viewModel.UnitCards.Count(c => c.IsRented);
             viewModel.VacantUnitsCount = viewModel.UnitCards.Count(c => !c.IsRented);
             viewModel.TotalExpectedRent = viewModel.UnitCards.Where(c => c.IsRented).Sum(c => c.MonthlyRent);
-            viewModel.TotalCollectedRent = viewModel.UnitCards.Where(c => c.IsRented && c.IsRentPaidThisMonth).Sum(c => c.MonthlyRent);
+            viewModel.TotalCollectedRent = viewModel.UnitCards.Where(c => c.IsRented && c.IsRentPaidThisMonth).Sum(c => c.CollectedRentThisMonth > 0 ? c.CollectedRentThisMonth : c.MonthlyRent);
             viewModel.TotalPendingRent = viewModel.UnitCards.Where(c => c.IsRented && !c.IsRentPaidThisMonth).Sum(c => c.MonthlyRent);
             viewModel.TotalBuildingDebts = viewModel.UnitCards.Sum(c => c.BuildingDebtAmount);
             viewModel.TotalCapExPaidForTaxDeduction = viewModel.UnitCards.Sum(c => c.PaidCapExAmount);
+
+            ViewBag.Cities = await _context.Cities.OrderBy(c => c.Name).ToListAsync();
 
             var quotaSvc = HttpContext.RequestServices.GetService<GMK360.Web.Services.SaasSubscriptionService>();
             if (quotaSvc != null)
@@ -219,6 +352,118 @@ namespace GMK360.Web.Controllers
             }
 
             return View(viewModel);
+        }
+
+        // Gerçek Çoklu Bina & Daire / Dükkan Ekleme
+        [HttpPost("AddUnitOrBuilding")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddUnitOrBuilding(
+            int existingBuildingId,
+            string? buildingName,
+            string? blockName,
+            int? cityId,
+            int? districtId,
+            int? neighborhoodId,
+            string? streetName,
+            string? buildingNumber,
+            string doorNumber,
+            string? floorName,
+            string category,
+            string? roomLayout,
+            double? grossSquareMeters,
+            double? netSquareMeters,
+            string? facadeDirection,
+            decimal? listPrice)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            if (!await CheckPropertyWriteAccessAsync(user))
+            {
+                TempData["ErrorMessage"] = "Yeni bina/daire eklemek için önce '15 Gün Ücretsiz Demo Başlat' butonundan deneme sürenizi başlatın veya paketinizi aktifleştirin.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (string.IsNullOrWhiteSpace(doorNumber))
+            {
+                TempData["ErrorMessage"] = "Lütfen daire / kapı numarasını giriniz.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            Building? targetBuilding = null;
+            if (existingBuildingId > 0)
+            {
+                targetBuilding = await _context.Buildings.FirstOrDefaultAsync(b => b.Id == existingBuildingId);
+                if (targetBuilding == null)
+                {
+                    TempData["ErrorMessage"] = "Seçilen bina bulunamadı.";
+                    return RedirectToAction(nameof(Index));
+                }
+                bool canAttach = User.IsInRole("Admin") || User.IsInRole("SuperAdmin")
+                    || targetBuilding.ManagerUserId == user.Id
+                    || targetBuilding.CreatedByUserId == user.Id
+                    || await _context.BuildingUnits.AnyAsync(u => u.BuildingId == targetBuilding.Id && u.OwnerUserId == user.Id);
+                if (!canAttach) return Forbid();
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(buildingName))
+                {
+                    TempData["ErrorMessage"] = "Yeni bina eklemek için bina/apartman adını yazınız.";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                var (validCityId, validDistrictId, validNeighborhoodId) =
+                    await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureValidLocationAsync(_context, cityId, districtId, neighborhoodId);
+
+                targetBuilding = new Building
+                {
+                    Name = buildingName.Trim(),
+                    BlockName = string.IsNullOrWhiteSpace(blockName) ? "" : blockName.Trim(),
+                    HasBlock = !string.IsNullOrWhiteSpace(blockName),
+                    CityId = validCityId,
+                    DistrictId = validDistrictId,
+                    NeighborhoodId = validNeighborhoodId,
+                    StreetName = string.IsNullOrWhiteSpace(streetName) ? "Merkez Sokak" : streetName.Trim(),
+                    BuildingNumber = string.IsNullOrWhiteSpace(buildingNumber) ? "1" : buildingNumber.Trim(),
+                    TotalUnits = 1,
+                    TotalFloors = 4,
+                    ManagerUserId = user.Id,
+                    CreatedByUserId = user.Id,
+                    CreatedAt = DateTime.UtcNow,
+                    IsApproved = true
+                };
+                _context.Buildings.Add(targetBuilding);
+                await _context.SaveChangesAsync();
+            }
+
+            var unit = new BuildingUnit
+            {
+                BuildingId = targetBuilding.Id,
+                DoorNumber = doorNumber.Trim(),
+                FloorName = string.IsNullOrWhiteSpace(floorName) ? "Normal Kat" : floorName.Trim(),
+                FloorLevel = int.TryParse(new string((floorName ?? "").Where(c => char.IsDigit(c) || c == '-').ToArray()), out var fl) ? fl : 1,
+                Category = string.IsNullOrWhiteSpace(category) ? "Daire" : category.Trim(),
+                RoomLayout = string.IsNullOrWhiteSpace(roomLayout) ? "3+1" : roomLayout.Trim(),
+                GrossSquareMeters = grossSquareMeters,
+                NetSquareMeters = netSquareMeters,
+                FacadeDirection = facadeDirection?.Trim() ?? "",
+                ListPrice = listPrice,
+                OwnerUserId = user.Id,
+                OwnerName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user),
+                OwnerEmail = user.Email,
+                OwnerPhone = user.PhoneNumber,
+                IsEmpty = true
+            };
+
+            _context.BuildingUnits.Add(unit);
+            await _context.SaveChangesAsync();
+
+            unit.Building = targetBuilding;
+            await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureLinkedPrivatePropertyForUnitAsync(_context, unit, user.Id);
+
+            TempData["SuccessMessage"] = $"'{targetBuilding.Name} - {unit.DoorNumber}' portföyünüze eklendi!";
+            return RedirectToAction(nameof(Index));
         }
 
         private async Task<bool> CheckPropertyWriteAccessAsync(ApplicationUser user)
@@ -420,6 +665,7 @@ namespace GMK360.Web.Controllers
             double? netSquareMeters,
             string? facadeDirection,
             decimal? listPrice,
+            string? photoRoomTag,
             List<IFormFile>? unitPhotos)
         {
             var user = await _userManager.GetUserAsync(User);
@@ -439,6 +685,7 @@ namespace GMK360.Web.Controllers
             if (facadeDirection != null) unit!.FacadeDirection = facadeDirection.Trim();
             if (listPrice.HasValue && listPrice.Value >= 0) unit!.ListPrice = listPrice.Value;
 
+            var roomTagClean = string.IsNullOrWhiteSpace(photoRoomTag) ? "Genel" : photoRoomTag.Trim();
             int uploadedCount = 0;
             if (unitPhotos != null && unitPhotos.Any())
             {
@@ -463,12 +710,12 @@ namespace GMK360.Web.Controllers
                     _context.DocumentArchives.Add(new DocumentArchive
                     {
                         BuildingId = unit.BuildingId,
-                        Title = $"{unit.Building?.Name ?? "Daire"} No:{unit.DoorNumber} Fotoğrafı",
+                        Title = $"{unit.Building?.Name ?? "Daire"} No:{unit.DoorNumber} ({roomTagClean})",
                         DocumentUrl = url,
                         UploadDate = DateTime.UtcNow,
                         FileName = file.FileName ?? safeName,
                         FileExtension = ext,
-                        Category = "DaireFoto",
+                        Category = roomTagClean,
                         Year = DateTime.UtcNow.Year,
                         SourceModule = "LandlordUnitPhoto",
                         SourceRecordId = unit.Id,
@@ -480,7 +727,78 @@ namespace GMK360.Web.Controllers
             }
 
             await _context.SaveChangesAsync();
-            TempData["SuccessMessage"] = $"Daire {unit!.DoorNumber} bilgileri güncellendi" + (uploadedCount > 0 ? $" ve {uploadedCount} fotoğraf eklendi." : ".");
+            TempData["SuccessMessage"] = $"Daire {unit!.DoorNumber} bilgileri güncellendi" + (uploadedCount > 0 ? $" ve {uploadedCount} ({roomTagClean}) fotoğrafı eklendi." : ".");
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpPost("DeleteUnitPhoto")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteUnitPhoto(int photoId, int unitId)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var unit = await _context.BuildingUnits.FirstOrDefaultAsync(u => u.Id == unitId);
+            if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
+
+            var doc = await _context.DocumentArchives.FirstOrDefaultAsync(d =>
+                d.Id == photoId && d.SourceModule == "LandlordUnitPhoto" && d.SourceRecordId == unitId && !d.IsDeleted);
+            if (doc != null)
+            {
+                doc.IsDeleted = true;
+                doc.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                TempData["SuccessMessage"] = "Fotoğraf daire albümünden kaldırıldı.";
+            }
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Fiziki Teslim Durumu (Boya, Parke, Tesisat, Anahtar) & Sayaç İlk Endeks Kaydı
+        [HttpPost("SaveUnitConditionAndMeters")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveUnitConditionAndMeters(
+            int unitId,
+            string paintStatus,
+            string floorStatus,
+            string windowDoorStatus,
+            string plumbingElectricStatus,
+            string keysSummary,
+            string? generalConditionNote,
+            string? meterElecNo,
+            string? meterElecIndex,
+            string? meterWaterNo,
+            string? meterWaterIndex,
+            string? meterGasNo,
+            string? meterGasIndex)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var unit = await _context.BuildingUnits.FirstOrDefaultAsync(u => u.Id == unitId);
+            if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
+            if (!await CheckPropertyWriteAccessAsync(user))
+            {
+                TempData["ErrorMessage"] = "Teslim durumu ve sayaç kaydı için önce 15 günlük ücretsiz demonuzu başlatın.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var space = await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureUnitPrimarySpaceAsync(_context, unit!);
+
+            await GMK360.Web.Helpers.PropertyPortfolioHelper.UpsertUnitFixtureByCategoryAsync(_context, space.Id, "TeslimDurumu", "Boya & Badana Durumu", "Duvar / Tavan", paintStatus, generalConditionNote);
+            await GMK360.Web.Helpers.PropertyPortfolioHelper.UpsertUnitFixtureByCategoryAsync(_context, space.Id, "TeslimDurumu", "Zemin, Parke & Seramik", "Yüzey", floorStatus, null);
+            await GMK360.Web.Helpers.PropertyPortfolioHelper.UpsertUnitFixtureByCategoryAsync(_context, space.Id, "TeslimDurumu", "Kapı, Pencere & Kilitler", "Doğrama", windowDoorStatus, null);
+            await GMK360.Web.Helpers.PropertyPortfolioHelper.UpsertUnitFixtureByCategoryAsync(_context, space.Id, "TeslimDurumu", "Elektrik, Priz & Sıhhi Tesisat", "Tesisat", plumbingElectricStatus, null);
+            await GMK360.Web.Helpers.PropertyPortfolioHelper.UpsertUnitFixtureByCategoryAsync(_context, space.Id, "TeslimDurumu", "Anahtar & Kumanda Teslimi", "Teslim Takımı", keysSummary, null);
+
+            if (!string.IsNullOrWhiteSpace(meterElecNo) || !string.IsNullOrWhiteSpace(meterElecIndex))
+                await GMK360.Web.Helpers.PropertyPortfolioHelper.UpsertUnitFixtureByCategoryAsync(_context, space.Id, "Sayac", "Elektrik Sayacı", meterElecNo, meterElecIndex, "Mühürlü & Çalışır");
+            if (!string.IsNullOrWhiteSpace(meterWaterNo) || !string.IsNullOrWhiteSpace(meterWaterIndex))
+                await GMK360.Web.Helpers.PropertyPortfolioHelper.UpsertUnitFixtureByCategoryAsync(_context, space.Id, "Sayac", "Su Sayacı", meterWaterNo, meterWaterIndex, "Sayaç Faal");
+            if (!string.IsNullOrWhiteSpace(meterGasNo) || !string.IsNullOrWhiteSpace(meterGasIndex))
+                await GMK360.Web.Helpers.PropertyPortfolioHelper.UpsertUnitFixtureByCategoryAsync(_context, space.Id, "Sayac", "Doğalgaz Sayacı", meterGasNo, meterGasIndex, "Güvenli & Açık");
+
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"🛡️ '{unit!.DoorNumber}' fiziki teslim hali ve sayaç endeksleri kaydedildi (Tutanağa otomatik işlenir).";
             return RedirectToAction(nameof(Index));
         }
 
@@ -569,7 +887,7 @@ namespace GMK360.Web.Controllers
             return RedirectToAction(nameof(Index));
         }
 
-        // Bölge / Mahalle Emsal Analizi (İlan Öncesi)
+        // Yapay Zekâ Bölge Emsal + m² Kira & Satış Değerleme Analizi
         [HttpGet("GetUnitNeighborhoodAnalysis")]
         public async Task<IActionResult> GetUnitNeighborhoodAnalysis(int unitId)
         {
@@ -580,56 +898,109 @@ namespace GMK360.Web.Controllers
                 .Include(u => u.Building).ThenInclude(b => b.District)
                 .Include(u => u.Building).ThenInclude(b => b.Neighborhood)
                 .Include(u => u.Building).ThenInclude(b => b.City)
+                .Include(u => u.Spaces).ThenInclude(s => s.Fixtures)
                 .FirstOrDefaultAsync(u => u.Id == unitId);
             if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
 
             var b = unit!.Building;
-            string locationTitle = string.Join(" / ", new[] { b?.City?.Name, b?.District?.Name, b?.Neighborhood?.Name }.Where(x => !string.IsNullOrWhiteSpace(x)));
-            if (string.IsNullOrWhiteSpace(locationTitle)) locationTitle = b?.Address ?? "Konum tanımlanmamış";
+            var gemini = HttpContext.RequestServices.GetService<GMK360.Core.Interfaces.IGeminiAiService>();
+            var features = unit.Spaces?
+                .SelectMany(s => s.Fixtures ?? new List<SpaceFixture>())
+                .Where(f => !f.IsDeleted)
+                .Select(f => string.IsNullOrWhiteSpace(f.StandardModel) ? f.ItemName : $"{f.ItemName}: {f.StandardModel}")
+                .ToList() ?? new List<string>();
 
-            string? aiReport = b?.Neighborhood?.AiAnalysisReport;
-            if (string.IsNullOrWhiteSpace(aiReport) && b?.Neighborhood != null && b?.District != null)
-            {
-                var gemini = HttpContext.RequestServices.GetService<GMK360.Core.Interfaces.IGeminiAiService>();
-                if (gemini != null)
-                {
-                    try
-                    {
-                        aiReport = await gemini.AnalyzeNeighborhoodAsync(b.District.Name, b.Neighborhood.Name);
-                        b.Neighborhood.AiAnalysisReport = aiReport;
-                        b.Neighborhood.AiAnalysisUpdatedAt = DateTime.UtcNow;
-                        await _context.SaveChangesAsync();
-                    }
-                    catch { }
-                }
-            }
-
-            var districtProps = b?.DistrictId > 0
-                ? await _context.Properties
-                    .Where(p => !p.IsDeleted && p.State == ListingState.Active && p.Building != null && p.Building.DistrictId == b.DistrictId && p.Price > 0)
-                    .Select(p => new { p.Price, p.GrossArea })
-                    .Take(50)
-                    .ToListAsync()
-                : new();
-
-            decimal? avgPrice = districtProps.Any() ? Math.Round(districtProps.Average(x => x.Price), 0) : null;
-            int buildingUnitCount = b != null ? await _context.BuildingUnits.CountAsync(u => u.BuildingId == b.Id && !(u.Category ?? "").StartsWith("OrtakAlan")) : 0;
+            var val = await GMK360.Web.Helpers.PropertyPortfolioHelper.BuildUnitValuationAsync(
+                _context,
+                gemini,
+                b,
+                $"{b?.Name} • No:{unit.DoorNumber} ({unit.RoomLayout ?? "Belirtilmedi"}, {unit.GrossSquareMeters ?? 0} m²)",
+                unit.RoomLayout,
+                unit.GrossSquareMeters ?? 0,
+                unit.NetSquareMeters ?? 0,
+                unit.FloorLevel,
+                unit.FacadeDirection,
+                features);
 
             return Json(new
             {
                 success = true,
-                location = locationTitle,
-                unitSummary = $"{b?.Name} • No:{unit.DoorNumber} ({unit.RoomLayout ?? "Belirtilmedi"}, {unit.GrossSquareMeters ?? 0} m²)",
-                comparableCount = districtProps.Count,
-                avgListingPrice = avgPrice,
-                buildingUnitCount,
-                reportHtml = !string.IsNullOrWhiteSpace(aiReport)
-                    ? aiReport
-                    : $"Bu bölgede sistemde kayıtlı {districtProps.Count} aktif emsal ilan ve binanızda {buildingUnitCount} bağımsız bölüm bulunuyor. Kiralık/satılık fiyatını belirlerken daire fotoğraflarınızı ve demirbaş listesini tamamlamanız ilanın dönüşümünü artırır."
+                location = val.LocationLabel,
+                unitSummary = val.UnitSummary,
+                rentComparableCount = val.RentComparableCount,
+                saleComparableCount = val.SaleComparableCount,
+                avgRentPerSqm = val.AvgRentPerSqm,
+                avgSalePerSqm = val.AvgSalePerSqm,
+                estimatedMonthlyRent = val.EstimatedMonthlyRent,
+                estimatedSaleValue = val.EstimatedSaleValue,
+                reportHtml = val.AiValuationHtml
             });
         }
 
-        // Daire İçi & Fotoğraf Hazırlığı Sonrası Kontrollü Emlak Portalı İlanı Yayınlama
+        // Bölgedeki Emlak Ofisleri & Danışmanları Bul
+        [HttpGet("GetRegionConsultants")]
+        public async Task<IActionResult> GetRegionConsultants(int unitId)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var unit = await _context.BuildingUnits.Include(u => u.Building).FirstOrDefaultAsync(u => u.Id == unitId);
+            if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
+
+            var consultants = await GMK360.Web.Helpers.PropertyPortfolioHelper.FindRegionConsultantsAsync(
+                _context, unit!.Building?.CityId, unit.Building?.DistrictId);
+            return Json(new { success = true, consultants });
+        }
+
+        // Seçilen Emlakçı / Danışmana Tek Tıkla Kiracı veya Satış Yetki Talebi Gönder
+        [HttpPost("RequestAgentMandate")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RequestAgentMandate(int unitId, string consultantUserId, string mandateType = "Kiralık", decimal? targetPrice = null, string? note = null)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var unit = await _context.BuildingUnits.Include(u => u.Building).ThenInclude(b => b.District).FirstOrDefaultAsync(u => u.Id == unitId);
+            if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
+            if (string.IsNullOrWhiteSpace(consultantUserId))
+            {
+                TempData["ErrorMessage"] = "Lütfen bir emlak danışmanı seçiniz.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var prop = await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureLinkedPrivatePropertyForUnitAsync(_context, unit!, user.Id);
+            var senderName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user);
+            var priceText = (targetPrice ?? unit!.ListPrice ?? 0m) > 0 ? $"{(targetPrice ?? unit!.ListPrice ?? 0m):N0} ₺" : "Belirtilmedi";
+
+            string msgContent = $"[Mülk Sahibi {mandateType} Yetki / Danışmanlık Talebi] {senderName} ({user.PhoneNumber ?? user.Email}) → "
+                + $"{unit!.Building?.Name} {unit.DoorNumber} ({unit.Building?.District?.Name ?? ""}, {unit.RoomLayout ?? "-"}, {unit.GrossSquareMeters ?? 0} m²) için "
+                + $"hedef fiyat {priceText}.{(string.IsNullOrWhiteSpace(note) ? "" : " Not: " + note.Trim())}";
+
+            _context.Messages.Add(new Message
+            {
+                SenderId = user.Id,
+                ReceiverId = consultantUserId,
+                PropertyId = prop.Id,
+                Content = msgContent,
+                IsRead = false,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            _context.UserNotifications.Add(new UserNotification
+            {
+                ApplicationUserId = consultantUserId,
+                Title = $"Yeni {mandateType} Mülk Portföy Talebi",
+                Message = msgContent,
+                LinkUrl = $"/Property/Detail/{prop.Id}",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"🤝 {unit.Building?.Name} - {unit.DoorNumber} için seçtiğiniz emlak danışmanına '{mandateType}' çalışma talebiniz iletildi!";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Daire İçi & Fotoğraf Hazırlığı Sonrası Kontrollü Emlak Portalı İlanı Yayınlama (veya Mevcut Takip Kaydını İlana Açma)
         [HttpPost("ConvertToPropertyListing")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ConvertToPropertyListing(
@@ -676,34 +1047,48 @@ namespace GMK360.Web.Controllers
             var defaultDesc = $"{unit.Building?.Name ?? "Sitede"} {statusKeyword.ToLower()} {effectiveRoom} ({effectiveGross} m²). "
                 + (!string.IsNullOrWhiteSpace(fixtureText) ? $"Daire içi demirbaşlar: {fixtureText}." : "");
 
-            var prop = new Property
-            {
-                Title = !string.IsNullOrWhiteSpace(title) ? title.Trim() : $"{unit.Building?.Name ?? "Merkezi"} - {statusKeyword} {effectiveRoom} ({unit.DoorNumber})",
-                Description = !string.IsNullOrWhiteSpace(description) ? description.Trim() : defaultDesc,
-                Price = effectivePrice,
-                Currency = "TRY",
-                GrossArea = effectiveGross,
-                NetArea = effectiveNet,
-                RoomCount = effectiveRoom,
-                State = ListingState.Active,
-                BuildingId = unit.BuildingId,
-                UserId = user.Id,
-                OwnerUserId = user.Id,
-                StatusId = rentStatus?.Id ?? 1,
-                TypeId = resType?.Id ?? 1,
-                CreatedAt = DateTime.Now
-            };
+            Property? prop = unit.PropertyId.HasValue
+                ? await _context.Properties.Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == unit.PropertyId.Value && !p.IsDeleted)
+                : null;
 
-            _context.Properties.Add(prop);
+            if (prop == null)
+            {
+                prop = new Property
+                {
+                    Currency = "TRY",
+                    BuildingId = unit.BuildingId,
+                    UserId = user.Id,
+                    OwnerUserId = user.Id,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.Properties.Add(prop);
+            }
+
+            prop.Title = !string.IsNullOrWhiteSpace(title) ? title.Trim() : $"{unit.Building?.Name ?? "Merkezi"} - {statusKeyword} {effectiveRoom} ({unit.DoorNumber})";
+            prop.Description = !string.IsNullOrWhiteSpace(description) ? description.Trim() : defaultDesc;
+            prop.Price = effectivePrice;
+            prop.GrossArea = effectiveGross;
+            prop.NetArea = effectiveNet;
+            prop.RoomCount = effectiveRoom;
+            prop.DoorNumber = unit.DoorNumber;
+            prop.FloorNumber = unit.FloorLevel;
+            prop.Facade = unit.FacadeDirection;
+            prop.State = ListingState.Active;
+            prop.StatusId = rentStatus?.Id ?? (prop.StatusId > 0 ? prop.StatusId : 1);
+            prop.TypeId = resType?.Id ?? (prop.TypeId > 0 ? prop.TypeId : 1);
+            prop.UpdatedAt = DateTime.UtcNow;
+
             await _context.SaveChangesAsync();
 
             var photos = await _context.DocumentArchives
                 .Where(d => !d.IsDeleted && d.SourceModule == "LandlordUnitPhoto" && d.SourceRecordId == unit.Id && !string.IsNullOrWhiteSpace(d.DocumentUrl))
                 .OrderBy(d => d.Id)
                 .ToListAsync();
-            int order = 0;
+            var existingImageUrls = prop.Images?.Where(i => !i.IsDeleted).Select(i => i.ImageUrl).ToHashSet() ?? new HashSet<string>();
+            int order = existingImageUrls.Count;
             foreach (var ph in photos)
             {
+                if (existingImageUrls.Contains(ph.DocumentUrl)) continue;
                 _context.PropertyImages.Add(new PropertyImage
                 {
                     PropertyId = prop.Id,
@@ -715,77 +1100,429 @@ namespace GMK360.Web.Controllers
             }
 
             unit.PropertyId = prop.Id;
+            unit.ListingType = statusKeyword;
             unit.RoomLayout = effectiveRoom;
             unit.GrossSquareMeters = effectiveGross;
             unit.NetSquareMeters = effectiveNet;
             unit.ListPrice = effectivePrice;
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = $"🎉 '{unit.DoorNumber}' için Emlak Portalı {statusKeyword} ilanı ({photos.Count} fotoğrafla) oluşturuldu!";
+            TempData["SuccessMessage"] = $"🎉 '{unit.DoorNumber}' için Emlak Portalı {statusKeyword} ilanı ({photos.Count} fotoğrafla) yayına alındı!";
             return RedirectToAction(nameof(Index));
         }
 
-        // Daire İçi Eşya & Demirbaş Zimmet ve Sayaç Teslim-Tesellüm Tutanağı (A4 Baskı)
-        [HttpGet("PrintDeliveryProtocol")]
-        public async Task<IActionResult> PrintDeliveryProtocol(int unitId)
+        // Çift Yönlü İlan Yönetimi: Yayındaki İlanı Tek Tıkla Yayından Kaldır / Pasife Al
+        [HttpPost("UnpublishPropertyListing")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UnpublishPropertyListing(int propertyId, int? unitId = null)
         {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted);
+            if (prop == null) return NotFound();
+
+            bool canAccess = User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || prop.UserId == user.Id || prop.OwnerUserId == user.Id;
+            if (!canAccess && unitId.HasValue)
+            {
+                var u = await _context.BuildingUnits.FirstOrDefaultAsync(x => x.Id == unitId.Value);
+                canAccess = await CanOwnerAccessUnitAsync(u, user);
+            }
+            if (!canAccess) return Forbid();
+
+            prop.State = ListingState.Passive;
+            prop.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = "İlan yayından kaldırıldı (verileriniz ve fotoğraflarınız korundu, dilediğiniz zaman tek tıkla tekrar yayınlayabilirsiniz).";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Daire İçi Eşya, Fiziki Durum, Fotoğraflı Kanıt & Sayaç Teslim-Tesellüm Tutanağı (A4 Baskı)
+        [HttpGet("PrintDeliveryProtocol")]
+        public async Task<IActionResult> PrintDeliveryProtocol(int unitId, string mode = "entry")
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
             var unit = await _context.BuildingUnits
-                .Include(u => u.Building)
+                .Include(u => u.Building).ThenInclude(b => b.City)
+                .Include(u => u.Building).ThenInclude(b => b.District)
+                .Include(u => u.Building).ThenInclude(b => b.Neighborhood)
                 .Include(u => u.Spaces)
                     .ThenInclude(s => s.Fixtures)
                 .FirstOrDefaultAsync(u => u.Id == unitId);
 
-            if (unit == null) return NotFound("Bağımsız bölüm bulunamadı.");
+            if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
 
+            TenancyContract? activeContract = unit!.PropertyId.HasValue
+                ? await _context.TenancyContracts
+                    .Where(c => !c.IsDeleted && c.PropertyId == unit.PropertyId.Value && c.IsActive)
+                    .OrderByDescending(c => c.Id)
+                    .FirstOrDefaultAsync()
+                : null;
+
+            var unitPhotos = await _context.DocumentArchives
+                .Where(d => !d.IsDeleted && d.SourceModule == "LandlordUnitPhoto" && d.SourceRecordId == unit.Id && !string.IsNullOrWhiteSpace(d.DocumentUrl))
+                .OrderBy(d => d.Id)
+                .ToListAsync();
+
+            ViewBag.OwnerDisplayName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user, unit.OwnerName ?? "Mülk Sahibi");
+            ViewBag.OwnerPhone = !string.IsNullOrWhiteSpace(unit.OwnerPhone) ? unit.OwnerPhone : (user.PhoneNumber ?? "-");
+            ViewBag.ActiveContract = activeContract;
+            ViewBag.UnitPhotos = unitPhotos;
+            ViewBag.ProtocolMode = string.Equals(mode, "exit", StringComparison.OrdinalIgnoreCase) ? "exit" : "entry";
+            return View(unit);
+        }
+
+        // 6098 TBK Konut / Çatılı İşyeri Kira Sözleşmesi (A4 Baskı)
+        [HttpGet("PrintLeaseContract")]
+        public async Task<IActionResult> PrintLeaseContract(int unitId)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var unit = await _context.BuildingUnits
+                .Include(u => u.Building).ThenInclude(b => b.City)
+                .Include(u => u.Building).ThenInclude(b => b.District)
+                .Include(u => u.Building).ThenInclude(b => b.Neighborhood)
+                .Include(u => u.Spaces).ThenInclude(s => s.Fixtures)
+                .FirstOrDefaultAsync(u => u.Id == unitId);
+
+            if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
+
+            TenancyContract? activeContract = unit!.PropertyId.HasValue
+                ? await _context.TenancyContracts
+                    .Where(c => !c.IsDeleted && c.PropertyId == unit.PropertyId.Value && c.IsActive)
+                    .OrderByDescending(c => c.Id)
+                    .FirstOrDefaultAsync()
+                : null;
+
+            ViewBag.OwnerUser = user;
+            ViewBag.OwnerDisplayName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user, unit.OwnerName ?? "Kiraya Veren");
+            ViewBag.OwnerTcMasked = GMK360.Web.Helpers.TcknHelper.IsValidTcIdentity(user.TcIdentityNo)
+                ? GMK360.Web.Helpers.TcknHelper.Mask(user.TcIdentityNo)
+                : ".......................";
+            ViewBag.ActiveContract = activeContract;
             return View(unit);
         }
 
         // Mart Ayı Konsolide GMSİ Yıllık Kira Gelir Vergisi Beyannamesi Gerçek Gider Raporu
         [HttpGet("PrintLandlordGmsiTaxReport")]
-        public async Task<IActionResult> PrintLandlordGmsiTaxReport()
+        public async Task<IActionResult> PrintLandlordGmsiTaxReport(int? year = null)
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
 
+            int taxYear = year ?? DateTime.Now.Year;
             var units = await _context.BuildingUnits
                 .Include(u => u.Building)
                 .Include(u => u.Debts)
                     .ThenInclude(d => d.BuildingExpense)
-                .Where(u => u.OwnerUserId == user.Id || (u.OwnerName != null && u.OwnerName.Contains("Murat Akın")))
-                .Where(u => u.Category != "OrtakAlan_Blok")
+                .Where(u => u.OwnerUserId == user.Id
+                    || (!string.IsNullOrEmpty(user.Email) && u.OwnerEmail == user.Email)
+                    || (!string.IsNullOrEmpty(user.PhoneNumber) && u.OwnerPhone == user.PhoneNumber))
+                .Where(u => !(u.Category ?? "").StartsWith("OrtakAlan"))
                 .ToListAsync();
 
+            var unitPropIds = units.Where(u => u.PropertyId.HasValue).Select(u => u.PropertyId!.Value).ToList();
+            var ownPropIds = await _context.Properties
+                .Where(p => !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id))
+                .Select(p => p.Id)
+                .ToListAsync();
+            var allPropIds = unitPropIds.Concat(ownPropIds).Distinct().ToList();
+
+            decimal collectedRentInYear = allPropIds.Any()
+                ? await _context.PropertyFinancialRecords
+                    .Where(r => !r.IsDeleted
+                        && allPropIds.Contains(r.PropertyId)
+                        && r.ExpenseCategory == "KiraTahsilat"
+                        && r.IsCompleted
+                        && r.DueDate.Year == taxYear)
+                    .SumAsync(r => r.PaidAmount)
+                : 0m;
+
+            decimal recordedPropertyExpensesInYear = allPropIds.Any()
+                ? await _context.PropertyExpenses
+                    .Where(e => !e.IsDeleted && allPropIds.Contains(e.PropertyId) && e.TaxYear == taxYear && e.IsTaxDeductible)
+                    .SumAsync(e => e.Amount)
+                : 0m;
+
+            decimal recordedFinancialExpensesInYear = allPropIds.Any()
+                ? await _context.PropertyFinancialRecords
+                    .Where(r => !r.IsDeleted
+                        && allPropIds.Contains(r.PropertyId)
+                        && r.ExpenseCategory != "KiraTahsilat"
+                        && r.ExpenseCategory != "HaneOdeme"
+                        && r.IsCompleted
+                        && r.DueDate.Year == taxYear)
+                    .SumAsync(r => r.PaidAmount > 0 ? r.PaidAmount : r.TotalAmount)
+                : 0m;
+
+            var activeContractsByProp = allPropIds.Any()
+                ? (await _context.TenancyContracts
+                    .Where(c => !c.IsDeleted && allPropIds.Contains(c.PropertyId) && c.IsActive)
+                    .ToListAsync())
+                    .GroupBy(c => c.PropertyId)
+                    .ToDictionary(g => g.Key, g => g.First())
+                : new Dictionary<int, TenancyContract>();
+
             ViewBag.User = user;
-            ViewBag.TaxYear = DateTime.Now.Year;
+            ViewBag.TaxYear = taxYear;
+            ViewBag.CollectedRentInYear = collectedRentInYear;
+            ViewBag.ExtraDeductibleExpensesInYear = recordedPropertyExpensesInYear + recordedFinancialExpensesInYear;
+            ViewBag.ActiveContractsByProp = activeContractsByProp;
             return View(units);
         }
 
-        [HttpPost("SaveTenant")]
-        public async Task<IActionResult> SaveTenant([FromForm] int propertyId, [FromForm] string tenantName, [FromForm] string tenantPhone, [FromForm] decimal rentAmount, [FromForm] DateTime startDate, [FromForm] DateTime endDate)
+        // Kiracı & Sözleşme Kaydet / Güncelle (BuildingUnit + Property + TenancyContract Senkron)
+        [HttpPost("SaveUnitTenantContract")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveUnitTenantContract(
+            int unitId,
+            int? propertyId,
+            string tenantName,
+            string? tenantPhone,
+            string? tenantEmail,
+            decimal rentAmount,
+            int paymentDay,
+            DateTime startDate,
+            DateTime endDate,
+            string? payeeIban = null,
+            bool isNotaryApproved = false,
+            string? notaryName = null,
+            string? notaryNumber = null)
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
 
-            var property = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && (p.UserId == user.Id || p.OwnerUserId == user.Id));
-            if (property == null) return NotFound("Mülk bulunamadı veya yetkiniz yok.");
+            if (string.IsNullOrWhiteSpace(tenantName))
+            {
+                TempData["ErrorMessage"] = "Lütfen kiracı adını ve soyadını giriniz.";
+                return RedirectToAction(nameof(Index));
+            }
 
-            property.TenantName = tenantName;
-            property.TenantPhone = tenantPhone;
+            BuildingUnit? unit = null;
+            Property? property = null;
+
+            if (unitId > 0)
+            {
+                unit = await _context.BuildingUnits.Include(u => u.Building).FirstOrDefaultAsync(u => u.Id == unitId);
+                if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
+                property = await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureLinkedPrivatePropertyForUnitAsync(_context, unit!, user.Id);
+            }
+            else if (propertyId.HasValue && propertyId.Value > 0)
+            {
+                property = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId.Value && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+                if (property == null) return NotFound("Mülk bulunamadı veya yetkiniz yok.");
+            }
+            else
+            {
+                return BadRequest();
+            }
+
+            int safePayDay = Math.Clamp(paymentDay <= 0 ? 5 : paymentDay, 1, 31);
+            var cleanTenant = tenantName.Trim();
+            var cleanPhone = tenantPhone?.Trim();
+            var cleanEmail = tenantEmail?.Trim();
+
+            // Önceki aktif sözleşmeleri kapat
+            var prevContracts = await _context.TenancyContracts
+                .Where(c => c.PropertyId == property.Id && c.IsActive)
+                .ToListAsync();
+            foreach (var oldC in prevContracts)
+            {
+                oldC.IsActive = false;
+                oldC.UpdatedAt = DateTime.UtcNow;
+            }
+
+            // Yeni aktif sözleşme oluştur
+            _context.TenancyContracts.Add(new TenancyContract
+            {
+                PropertyId = property.Id,
+                TenantName = cleanTenant,
+                StartDate = startDate == default ? DateTime.Today : startDate,
+                EndDate = endDate == default ? DateTime.Today.AddYears(1) : endDate,
+                MonthlyRentAmount = rentAmount,
+                PaymentDay = safePayDay,
+                PayeeName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user),
+                PayeeIban = payeeIban?.Trim(),
+                IsNotaryApproved = isNotaryApproved,
+                NotaryName = notaryName?.Trim(),
+                NotaryNumber = notaryNumber?.Trim(),
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            bool listingWasAutoClosed = false;
+            if (property.State == ListingState.Active)
+            {
+                property.State = ListingState.Rented;
+                listingWasAutoClosed = true;
+            }
+
+            property.TenantName = cleanTenant;
+            property.TenantPhone = cleanPhone;
+            property.TenantEmail = cleanEmail;
             property.RentAmount = rentAmount;
-            property.ContractStartDate = startDate;
-            property.ContractEndDate = endDate;
+            property.Price = rentAmount > 0 ? rentAmount : property.Price;
+            property.ContractStartDate = startDate == default ? DateTime.Today : startDate;
+            property.ContractEndDate = endDate == default ? DateTime.Today.AddYears(1) : endDate;
+            property.UpdatedAt = DateTime.UtcNow;
+
+            if (unit != null)
+            {
+                unit.TenantName = cleanTenant;
+                unit.TenantPhone = cleanPhone;
+                unit.TenantEmail = cleanEmail;
+                unit.IsEmpty = false;
+                unit.ListPrice = rentAmount;
+            }
 
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Kiracı bilgileri başarıyla kaydedildi.";
-            return RedirectToAction("Index");
+            TempData["SuccessMessage"] = listingWasAutoClosed
+                ? $"✅ '{cleanTenant}' için kira sözleşmesi kaydedildi ve yayındaki kiralık ilan otomatik olarak 'Kiralandı' durumuna çekilip yayından kaldırıldı!"
+                : $"✅ '{cleanTenant}' için kira sözleşmesi (her ayın {safePayDay}. günü, {rentAmount:N0} ₺) kaydedildi.";
+            return RedirectToAction(nameof(Index));
         }
 
-        [HttpPost("MarkRentPaid")]
-        public async Task<IActionResult> MarkRentPaid([FromForm] int propertyId, [FromForm] string month)
+        // Kiracı Çıkışı / Sözleşmeyi Sonlandır
+        [HttpPost("EndUnitTenancy")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EndUnitTenancy(int unitId, int? propertyId = null)
         {
-            TempData["SuccessMessage"] = $"{month} ayı kirası tahsil edildi olarak işaretlendi.";
-            return RedirectToAction("Index");
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            BuildingUnit? unit = unitId > 0
+                ? await _context.BuildingUnits.FirstOrDefaultAsync(u => u.Id == unitId)
+                : null;
+            if (unit != null && !await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
+
+            int? targetPropId = unit?.PropertyId ?? propertyId;
+            if (targetPropId.HasValue)
+            {
+                var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == targetPropId.Value && !p.IsDeleted);
+                if (prop != null)
+                {
+                    if (unit == null && prop.UserId != user.Id && prop.OwnerUserId != user.Id && !User.IsInRole("Admin") && !User.IsInRole("SuperAdmin"))
+                        return Forbid();
+
+                    var contracts = await _context.TenancyContracts.Where(c => c.PropertyId == prop.Id && c.IsActive).ToListAsync();
+                    foreach (var c in contracts)
+                    {
+                        c.IsActive = false;
+                        c.UpdatedAt = DateTime.UtcNow;
+                    }
+
+                    prop.TenantName = null;
+                    prop.TenantPhone = null;
+                    prop.TenantEmail = null;
+                    if (prop.State == ListingState.Rented) prop.State = ListingState.Passive;
+                    prop.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+
+            if (unit != null)
+            {
+                unit.TenantName = null;
+                unit.TenantPhone = null;
+                unit.TenantEmail = null;
+                unit.IsEmpty = true;
+            }
+
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = "Kiracı sözleşmesi sonlandırıldı; mülk yeniden 'Boş / Müsait' durumuna alındı. Dilerseniz tek tıkla ilana çıkabilirsiniz.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpPost("SaveTenant")]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> SaveTenant([FromForm] int propertyId, [FromForm] string tenantName, [FromForm] string tenantPhone, [FromForm] decimal rentAmount, [FromForm] DateTime startDate, [FromForm] DateTime endDate)
+            => SaveUnitTenantContract(0, propertyId, tenantName, tenantPhone, null, rentAmount, 5, startDate, endDate);
+
+        // Gerçek Aylık Kira Tahsilatı İşaretleme / Geri Alma
+        [HttpPost("MarkRentPaid")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkRentPaid([FromForm] int? unitId, [FromForm] int? propertyId, [FromForm] decimal? amount, [FromForm] string? note, [FromForm] bool undo = false)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            BuildingUnit? unit = unitId.HasValue && unitId.Value > 0
+                ? await _context.BuildingUnits.Include(u => u.Building).FirstOrDefaultAsync(u => u.Id == unitId.Value)
+                : null;
+            if (unit != null && !await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
+
+            Property? prop = null;
+            if (unit != null)
+            {
+                prop = await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureLinkedPrivatePropertyForUnitAsync(_context, unit, user.Id);
+            }
+            else if (propertyId.HasValue && propertyId.Value > 0)
+            {
+                prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId.Value && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            }
+            if (prop == null) return NotFound("Mülk bulunamadı.");
+
+            var now = DateTime.Now;
+            var startOfMonth = new DateTime(now.Year, now.Month, 1);
+            var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
+            var rentPeriodTag = GMK360.Web.Helpers.PropertyPortfolioHelper.BuildRentPeriodTag(now.Year, now.Month);
+
+            var existing = await _context.PropertyFinancialRecords
+                .FirstOrDefaultAsync(r => !r.IsDeleted
+                    && r.PropertyId == prop.Id
+                    && r.ExpenseCategory == "KiraTahsilat"
+                    && (r.Description.Contains(rentPeriodTag) || (r.DueDate >= startOfMonth && r.DueDate <= endOfMonth)));
+
+            if (undo)
+            {
+                if (existing != null)
+                {
+                    existing.IsCompleted = false;
+                    existing.PaidAmount = 0m;
+                    existing.UpdatedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                }
+                TempData["SuccessMessage"] = $"{now:MMMM yyyy} kira tahsilat işareti geri alındı (Bekleyen duruma döndü).";
+                return RedirectToAction(nameof(Index));
+            }
+
+            decimal collected = amount.HasValue && amount.Value > 0
+                ? amount.Value
+                : (unit?.ListPrice ?? prop.RentAmount ?? prop.Price);
+
+            var desc = $"{rentPeriodTag} {now:MMMM yyyy} Kira Tahsilatı{(string.IsNullOrWhiteSpace(note) ? "" : " - " + note.Trim())}";
+            if (existing != null)
+            {
+                existing.IsCompleted = true;
+                existing.Description = desc;
+                existing.TotalAmount = collected;
+                existing.PaidAmount = collected;
+                existing.DueDate = DateTime.Now;
+                existing.UpdatedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                _context.PropertyFinancialRecords.Add(new PropertyFinancialRecord
+                {
+                    PropertyId = prop.Id,
+                    ExpenseCategory = "KiraTahsilat",
+                    Description = desc,
+                    TotalAmount = collected,
+                    PaidAmount = collected,
+                    DueDate = DateTime.Now,
+                    IsCompleted = true,
+                    DocumentUrl = "",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"✅ {now:MMMM yyyy} kirası ({collected:N0} ₺) veritabanına tahsil edildi olarak işlendi.";
+            return RedirectToAction(nameof(Index));
         }
     }
 }

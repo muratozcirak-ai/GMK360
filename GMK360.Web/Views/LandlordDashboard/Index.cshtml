@@ -1,12 +1,12 @@
 @model GMK360.Web.Models.LandlordDashboardViewModel
 @{
-    ViewData["Title"] = "Ultra Pro Mülk Sahibi & Portföy Kokpiti";
-    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Çoklu Bina, Daire & Kiracı Kokpiti";
+    Layout = "~/Views/Shared/_LandlordLayout.cshtml";
     string currentMonth = DateTime.Now.ToString("MMMM yyyy");
     var quota = ViewBag.QuotaSummary as GMK360.Web.Services.SingleUnitQuotaResult;
 }
 
-<div class="container-fluid py-4 px-lg-4" style="margin-top: 72px;">
+<div class="py-1">
     <!-- ÜST BAŞLIK VE HIZLI AKSİYONLAR -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3 bg-white p-4 rounded-4 shadow-sm">
         <div>
@@ -29,11 +29,14 @@
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary fw-bold rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#addBuildingUnitModal">
+                <i class="bi bi-building-add me-1"></i> + Yeni Bina / Daire Ekle
+            </button>
             @if (!Model.UnitCards.Any())
             {
                 <form asp-action="AddSamplePortfolio" asp-controller="LandlordDashboard" method="post" class="d-inline">
                     <button type="submit" class="btn btn-warning fw-bold rounded-pill px-4 shadow-sm text-dark">
-                        <i class="bi bi-magic me-1"></i> + Örnek Portföy Yükle (3 Farklı Binada Mülkler)
+                        <i class="bi bi-magic me-1"></i> + Örnek Portföy Yükle
                     </button>
                 </form>
             }
@@ -42,9 +45,6 @@
             </button>
             <a href="/Landlord/PrintLandlordGmsiTaxReport" target="_blank" class="btn btn-dark fw-bold rounded-pill px-3 shadow-sm">
                 <i class="bi bi-file-earmark-spreadsheet me-1 text-warning"></i> Konsolide GMSİ Vergi Raporu (PDF)
-            </a>
-            <a href="/FacilityPortal/Index" class="btn btn-success fw-bold rounded-pill px-3 shadow-sm">
-                <i class="bi bi-wrench-adjustable-circle me-1"></i> Daire / Bina Portalı (Arıza &amp; Toplantı)
             </a>
             @if (Model.UnitCards.Any(c => c.CanManageBuilding))
             {
@@ -158,7 +158,7 @@
                         <span class="text-muted small fw-bold text-uppercase">Portföy Büyüklüğü</span>
                         <h4 class="fw-bold mb-0 text-primary">@Model.TotalAssetsCount <span class="fs-6 text-muted fw-normal">Bağımsız Bölüm</span></h4>
                         <small class="text-muted" style="font-size: 0.75rem;">
-                            <b class="text-dark">@(Model.DistinctBuildingsCount > 0 ? Model.DistinctBuildingsCount : 2) Farklı Bina / Sitede</b> (@Model.RentedUnitsCount Kiracılı, @Model.VacantUnitsCount Boş)
+                            <b class="text-dark">@Model.DistinctBuildingsCount Farklı Bina / Sitede</b> (@Model.RentedUnitsCount Kiracılı, @Model.VacantUnitsCount Boş)
                         </small>
                     </div>
                 </div>
@@ -214,7 +214,7 @@
                     </div>
                     <div>
                         <span class="text-muted small fw-bold text-uppercase">GMSİ Vergi İndirimi</span>
-                        <h4 class="fw-bold mb-0 text-dark">@((Model.TotalCapExPaidForTaxDeduction > 0 ? Model.TotalCapExPaidForTaxDeduction : 6000m).ToString("N0")) ₺</h4>
+                        <h4 class="fw-bold mb-0 text-dark">@Model.TotalCapExPaidForTaxDeduction.ToString("N0") ₺</h4>
                         <small class="text-success fw-bold" style="font-size: 0.75rem;">
                             <i class="bi bi-check-all me-1"></i>Mart ayında vergiden düşülecek
                         </small>
@@ -242,10 +242,13 @@
             <p class="text-muted mx-auto" style="max-width: 600px;">
                 Farklı binalardaki daire ve dükkanlarınızı tek tıkla yükleyerek kiracı takibini, TÜFE kira artışlarını ve bina yönetimi carilerini buradan anında görebilirsiniz.
             </p>
-            <div class="mt-3">
+            <div class="mt-3 d-flex justify-content-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-primary btn-lg fw-bold rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#addBuildingUnitModal">
+                    <i class="bi bi-building-add me-2"></i> İlk Bina / Dairemi Ekle
+                </button>
                 <form asp-action="AddSamplePortfolio" asp-controller="LandlordDashboard" method="post" class="d-inline">
                     <button type="submit" class="btn btn-warning btn-lg fw-bold rounded-pill px-4 shadow-sm text-dark">
-                        <i class="bi bi-magic me-2"></i> Tek Tıkla Örnek Yatırımcı Portföyünü Yükle (3 Farklı Bina)
+                        <i class="bi bi-magic me-2"></i> Örnek Yatırımcı Portföyü Yükle
                     </button>
                 </form>
             </div>
@@ -283,58 +286,107 @@
                         </div>
 
                         <div class="card-body p-4">
-                            <!-- 1. KİRACI VE KİRA BİLGİSİ -->
+                            <!-- 1. KİRACI, SÖZLEŞME VE GERÇEK KİRA TAHSİLAT DURUMU -->
                             <div class="p-3 bg-light rounded-4 mb-3 border">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <div class="small fw-bold text-muted text-uppercase">Kiracı & Tahsilat Durumu</div>
+                                    <div class="small fw-bold text-muted text-uppercase">Kiracı &amp; Sözleşme Takibi</div>
                                     <span class="fs-5 fw-bold text-dark">@card.MonthlyRent.ToString("N0") ₺ <small class="text-muted fs-6 fw-normal">/ ay</small></span>
                                 </div>
 
                                 @if (card.IsRented)
                                 {
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                         <div>
                                             <i class="bi bi-person-circle text-primary me-1"></i>
                                             <strong class="text-dark">@card.TenantName</strong>
-                                            <span class="text-muted small">(@card.TenantPhone)</span>
+                                            @if (!string.IsNullOrWhiteSpace(card.TenantPhone))
+                                            {
+                                                <span class="text-muted small">(@card.TenantPhone)</span>
+                                            }
                                         </div>
                                         <div>
                                             @if (card.IsRentPaidThisMonth)
                                             {
                                                 <span class="badge bg-success"><i class="bi bi-check2 me-1"></i>@currentMonth Ödendi</span>
                                             }
-                                            else
+                                            else if (card.OverdueDays > 0)
                                             {
                                                 <span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>@card.OverdueDays Gün Gecikti</span>
                                             }
+                                            else
+                                            {
+                                                <span class="badge bg-warning text-dark"><i class="bi bi-clock me-1"></i>Ödeme Bekliyor</span>
+                                            }
                                         </div>
                                     </div>
-                                    <div class="d-flex justify-content-between align-items-center small text-muted">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center small text-muted gap-2">
                                         <span>Ödeme Günü: Her ayın <b>@card.RentDueDay. günü</b></span>
-                                        <span>Sözleşme Bitiş: <b>@(card.ContractEndDate?.ToString("dd.MM.yyyy") ?? "Ağustos 2027")</b></span>
+                                        <span>
+                                            Sözleşme: <b>@(card.ContractStartDate?.ToString("dd.MM.yyyy") ?? "-")</b> – <b>@(card.ContractEndDate?.ToString("dd.MM.yyyy") ?? "Belirtilmedi")</b>
+                                            @if (card.IsNotaryApproved)
+                                            {
+                                                <span class="badge bg-dark ms-1">Noter</span>
+                                            }
+                                        </span>
                                     </div>
-                                    <div class="d-flex gap-2 mt-2 pt-2 border-top">
-                                        <button class="btn btn-sm btn-outline-success rounded-pill px-3" onclick="alert('@card.TenantName (@card.TenantPhone) için kira hatırlatma SMS/WhatsApp mesajı hazırlandı.')">
-                                            <i class="bi bi-whatsapp me-1"></i> Hatırlat
+                                    <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
+                                        @if (!card.IsRentPaidThisMonth)
+                                        {
+                                            <form asp-action="MarkRentPaid" asp-controller="LandlordDashboard" method="post" class="d-inline m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="unitId" value="@(card.UnitId ?? 0)" />
+                                                <input type="hidden" name="propertyId" value="@(card.PropertyId ?? 0)" />
+                                                <input type="hidden" name="amount" value="@card.MonthlyRent.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                                <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold">
+                                                    <i class="bi bi-check-lg me-1"></i> Tahsil Edildi İşaretle
+                                                </button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <form asp-action="MarkRentPaid" asp-controller="LandlordDashboard" method="post" class="d-inline m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="unitId" value="@(card.UnitId ?? 0)" />
+                                                <input type="hidden" name="propertyId" value="@(card.PropertyId ?? 0)" />
+                                                <input type="hidden" name="undo" value="true" />
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                                                    <i class="bi bi-arrow-counterclockwise me-1"></i> Ödemeyi Geri Al
+                                                </button>
+                                            </form>
+                                        }
+                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3"
+                                                onclick="openTenantContractModal(@(card.UnitId ?? 0), @(card.PropertyId ?? 0), '@System.Web.HttpUtility.JavaScriptStringEncode(card.BuildingName + " - " + card.BlockAndDoor)', '@System.Web.HttpUtility.JavaScriptStringEncode(card.TenantName ?? "")', '@System.Web.HttpUtility.JavaScriptStringEncode(card.TenantPhone ?? "")', '@System.Web.HttpUtility.JavaScriptStringEncode(card.TenantEmail ?? "")', @card.MonthlyRent.ToString(System.Globalization.CultureInfo.InvariantCulture), @card.RentDueDay, '@(card.ContractStartDate?.ToString("yyyy-MM-dd") ?? DateTime.Today.ToString("yyyy-MM-dd"))', '@(card.ContractEndDate?.ToString("yyyy-MM-dd") ?? DateTime.Today.AddYears(1).ToString("yyyy-MM-dd"))', '@System.Web.HttpUtility.JavaScriptStringEncode(card.PayeeIban ?? "")')">
+                                            <i class="bi bi-file-earmark-text me-1"></i> Sözleşme
                                         </button>
-                                        <button class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="alert('Kira tahsil edildi olarak işaretlendi ve dijital makbuz kesildi.')">
-                                            <i class="bi bi-check-lg me-1"></i> Tahsil Edildi İşaretle
-                                        </button>
+                                        <form asp-action="EndUnitTenancy" asp-controller="LandlordDashboard" method="post" class="d-inline m-0" onsubmit="return confirm('Kiracı sözleşmesini sonlandırıp daireyi Boş/Müsait duruma almak istiyor musunuz?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="unitId" value="@(card.UnitId ?? 0)" />
+                                            <input type="hidden" name="propertyId" value="@(card.PropertyId ?? 0)" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Kiracı Çıkışı / Sözleşmeyi Sonlandır">
+                                                <i class="bi bi-box-arrow-right"></i> Tahliye
+                                            </button>
+                                        </form>
                                     </div>
                                 }
                                 else
                                 {
                                     <div class="text-muted small py-2">
-                                        Bu mülk şu anda boş. Yeni kiracı ekleyebilir veya tek tıkla emlak ilanına dönüştürebilirsiniz.
+                                        Bu bölüm şu anda boş. Kiracı sözleşmesi tanımlayabilir veya tek tıkla kiralık/satılık ilana çıkabilirsiniz.
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2 mt-1">
+                                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold"
+                                                onclick="openTenantContractModal(@(card.UnitId ?? 0), @(card.PropertyId ?? 0), '@System.Web.HttpUtility.JavaScriptStringEncode(card.BuildingName + " - " + card.BlockAndDoor)', '', '', '', @card.MonthlyRent.ToString(System.Globalization.CultureInfo.InvariantCulture), 5, '@DateTime.Today.ToString("yyyy-MM-dd")', '@DateTime.Today.AddYears(1).ToString("yyyy-MM-dd")', '')">
+                                            <i class="bi bi-person-plus me-1"></i> Kiracı &amp; Sözleşme Ekle
+                                        </button>
                                     </div>
                                 }
                             </div>
 
-                            <!-- 2. BİNA YÖNETİMİ CARİSİ (DEMİRBAŞ / AİDAT KÖPRÜSÜ) -->
+                            <!-- 2. BİNA YÖNETİMİ CARİSİ (OPSİYONEL KÖPRÜ) -->
                             <div class="p-3 border rounded-4 mb-3" style="background-color: #fdfaf3;">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <div class="small fw-bold text-dark">
-                                        <i class="bi bi-building-gear text-warning me-1"></i> Bina Yönetiminden Gelen Cariler:
+                                        <i class="bi bi-building-gear text-warning me-1"></i> Bina Aidat / Demirbaş Carisi:
                                     </div>
                                     @if (card.BuildingDebtAmount > 0)
                                     {
@@ -342,62 +394,82 @@
                                     }
                                     else
                                     {
-                                        <span class="badge bg-success">Yönetime Borcu Yok</span>
+                                        <span class="badge bg-success">Borcu Yok</span>
                                     }
                                 </div>
                                 <div class="small text-muted mb-2">
-                                    @(card.BuildingDebtDescription ?? "Çatı İzolasyon Payı: 3.000 TL ödendi (GMSİ Gerçek Gider İndirimine dahil edildi)")
+                                    @(card.BuildingDebtDescription ?? "Yönetime bekleyen borç bulunmuyor.")
                                 </div>
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
                                     <span class="text-success fw-bold">
-                                        <i class="bi bi-shield-check me-1"></i> GMSİ Vergi İndirimi Kaydı: Hazır
+                                        <i class="bi bi-shield-check me-1"></i> GMSİ Vergi Dökümüne Dahil
                                     </span>
-                                    <div class="d-flex gap-2">
-                                        <a href="/FacilityPortal/Index?buildingId=@card.BuildingId" class="btn btn-xs btn-outline-success rounded-pill px-2 fw-bold">
-                                            @card.BuildingName: Arıza &amp; Toplantılar &rarr;
+                                    @if (card.CanManageBuilding)
+                                    {
+                                        <a href="/BuildingManager/Detail/@card.BuildingId" class="btn btn-xs btn-outline-primary rounded-pill px-2 fw-bold">
+                                            Yönetici Masası
                                         </a>
-                                        @if (card.CanManageBuilding)
-                                        {
-                                            <a href="/BuildingManager/Detail/@card.BuildingId" class="btn btn-xs btn-outline-primary rounded-pill px-2 fw-bold">
-                                                Yönetici Masası
-                                            </a>
-                                        }
-                                    </div>
+                                    }
                                 </div>
                             </div>
 
-                            <!-- 3. DAİRE İÇİ FOTOĞRAFLAR, ÖZELLİK & DEMİRBAŞ ZİMMETİ -->
+                            <!-- 3. DAİRE DİJİTAL KİMLİĞİ: FOTOĞRAF, FİZİKİ HAL, DEMİRBAŞ & SAYAÇLAR -->
                             <div class="p-3 border rounded-4 bg-white mb-3">
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                     <div class="small fw-bold text-dark">
-                                        <i class="bi bi-shield-lock-fill text-secondary me-1"></i> Daire İçi Fotoğraflar, Demirbaş &amp; Sayaçlar
+                                        <i class="bi bi-shield-lock-fill text-primary me-1"></i> Daire İçi Fotoğraflar, Fiziki Hal &amp; Demirbaş
                                     </div>
                                     @if (card.UnitId.HasValue)
                                     {
-                                        <div class="d-flex gap-1">
+                                        <div class="d-flex flex-wrap gap-1">
                                             <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 fw-semibold"
                                                     onclick="openUnitEditModal(@card.UnitId.Value, '@System.Web.HttpUtility.JavaScriptStringEncode(card.BuildingName + " - " + card.BlockAndDoor)', '@System.Web.HttpUtility.JavaScriptStringEncode(card.Layout)', @card.SquareMeters.ToString(System.Globalization.CultureInfo.InvariantCulture), @card.NetSquareMeters.ToString(System.Globalization.CultureInfo.InvariantCulture), '@System.Web.HttpUtility.JavaScriptStringEncode(card.FacadeDirection ?? "")', @card.MonthlyRent.ToString(System.Globalization.CultureInfo.InvariantCulture))">
-                                                ✏️ Daire / Foto Düzenle
+                                                📷 Daire / Oda Foto
+                                            </button>
+                                            <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 fw-semibold"
+                                                    onclick="openConditionMetersModal(@card.UnitId.Value, '@System.Web.HttpUtility.JavaScriptStringEncode(card.BlockAndDoor)')">
+                                                🛡️ Boya / Fiziki Hal &amp; Sayaç
                                             </button>
                                             <button type="button" class="btn btn-xs btn-outline-dark rounded-pill px-2 fw-semibold"
                                                     onclick="openAddFixtureModal(@card.UnitId.Value, '@System.Web.HttpUtility.JavaScriptStringEncode(card.BlockAndDoor)')">
-                                                + Demirbaş / Sayaç
+                                                + Demirbaş
                                             </button>
                                         </div>
                                     }
                                 </div>
 
-                                @if (card.PhotoUrls.Any())
+                                @if (card.PhotoItems.Any())
                                 {
                                     <div class="d-flex gap-2 overflow-auto pb-2 mb-2">
-                                        @foreach (var pUrl in card.PhotoUrls)
+                                        @foreach (var pItem in card.PhotoItems)
                                         {
-                                            <a href="@pUrl" target="_blank">
-                                                <img src="@pUrl" alt="Daire Fotoğrafı" class="rounded-3 border" style="width:78px;height:58px;object-fit:cover;" />
-                                            </a>
+                                            <div class="position-relative flex-shrink-0 text-center">
+                                                <a href="@pItem.Url" target="_blank">
+                                                    <img src="@pItem.Url" alt="@pItem.RoomTag" class="rounded-3 border" style="width:84px;height:62px;object-fit:cover;" />
+                                                </a>
+                                                <span class="badge bg-dark bg-opacity-75 position-absolute bottom-0 start-0 m-1" style="font-size:0.62rem;">@pItem.RoomTag</span>
+                                                @if (pItem.Id > 0 && card.UnitId.HasValue)
+                                                {
+                                                    <form asp-action="DeleteUnitPhoto" asp-controller="LandlordDashboard" method="post" class="position-absolute top-0 end-0 m-1">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="photoId" value="@pItem.Id" />
+                                                        <input type="hidden" name="unitId" value="@card.UnitId.Value" />
+                                                        <button type="submit" class="btn btn-danger btn-xs rounded-circle p-0" style="width:18px;height:18px;line-height:1;" title="Fotoğrafı Sil">&times;</button>
+                                                    </form>
+                                                }
+                                            </div>
                                         }
                                     </div>
                                 }
+
+                                <div class="d-flex flex-wrap gap-1 mb-2 small">
+                                    <span class="badge @(string.IsNullOrWhiteSpace(card.PaintConditionSummary) ? "bg-light text-muted border" : "bg-success-subtle text-success border border-success-subtle")">
+                                        🎨 Boya/Hal: @(card.PaintConditionSummary ?? "Girilmedi")
+                                    </span>
+                                    <span class="badge bg-light text-dark border" title="Elektrik Sayacı">⚡ @card.MeterElectric</span>
+                                    <span class="badge bg-light text-dark border" title="Su Sayacı">💧 @card.MeterWater</span>
+                                    <span class="badge bg-light text-dark border" title="Doğalgaz Sayacı">🔥 @card.MeterGas</span>
+                                </div>
 
                                 @if (card.PrivateFixtures.Any())
                                 {
@@ -429,37 +501,61 @@
                                 else
                                 {
                                     <div class="small text-muted fst-italic bg-light rounded-3 p-2 mb-2">
-                                        Henüz kombi, klima, ankastre, sayaç veya fotoğraf girilmedi. Yukarıdaki butonlarla kendi dairenizi doldurabilirsiniz.
+                                        Henüz demirbaş, sayaç veya teslim fotoğrafı girilmedi. Üstteki butonlarla daire envanterini ve boya durumunu kaydedebilirsiniz.
                                     </div>
                                 }
 
                                 @if (card.UnitId.HasValue)
                                 {
-                                    <a href="/Landlord/PrintDeliveryProtocol?unitId=@card.UnitId.Value" target="_blank" class="btn btn-outline-dark btn-sm rounded-pill w-100 fw-bold">
-                                        <i class="bi bi-printer me-1"></i> Teslim-Tesellüm &amp; Sayaç Protokolü Yazdır (A4)
-                                    </a>
+                                    <div class="d-flex flex-wrap gap-1 mt-2">
+                                        <a href="/Landlord/PrintLeaseContract?unitId=@card.UnitId.Value" target="_blank" class="btn btn-outline-primary btn-sm rounded-pill flex-fill fw-bold">
+                                            <i class="bi bi-file-earmark-text me-1"></i> Kira Sözleşmesi (A4)
+                                        </a>
+                                        <a href="/Landlord/PrintDeliveryProtocol?unitId=@card.UnitId.Value&mode=entry" target="_blank" class="btn btn-outline-dark btn-sm rounded-pill flex-fill fw-bold">
+                                            <i class="bi bi-shield-check me-1"></i> Teslim Tutanağı (Giriş)
+                                        </a>
+                                        <a href="/Landlord/PrintDeliveryProtocol?unitId=@card.UnitId.Value&mode=exit" target="_blank" class="btn btn-outline-danger btn-sm rounded-pill fw-bold" title="Kiracı çıkışı kontrol tutanağı">
+                                            <i class="bi bi-box-arrow-right"></i> Çıkış
+                                        </a>
+                                    </div>
                                 }
                             </div>
 
-                            <!-- 4. BÖLGE ANALİZİ & İLAN ÖN HAZIRLIK KÖPRÜSÜ -->
+                            <!-- 4. DAİRE PROFİLİ, AI DEĞERLEME, EMLAKÇI BUL & İLAN ÇIKIŞI -->
                             @if (card.UnitId.HasValue)
                             {
                                 <div class="pt-2 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                    <button type="button" class="btn btn-outline-info text-dark btn-sm fw-bold rounded-pill px-3"
-                                            onclick="loadUnitAnalysis(@card.UnitId.Value, '@System.Web.HttpUtility.JavaScriptStringEncode(card.BuildingName + " • " + card.BlockAndDoor)')">
-                                        <i class="bi bi-graph-up-arrow me-1"></i> Bölge &amp; Emsal Analizi
-                                    </button>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <button type="button" class="btn btn-outline-info text-dark btn-sm fw-bold rounded-pill px-3"
+                                                onclick="loadUnitAnalysis(@card.UnitId.Value, '@System.Web.HttpUtility.JavaScriptStringEncode(card.BuildingName + " • " + card.BlockAndDoor)')">
+                                            <i class="bi bi-sparkles me-1 text-primary"></i> AI Değerleme &amp; m² Hesap
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary text-dark btn-sm fw-bold rounded-pill px-3"
+                                                onclick="openFindConsultantModal(@card.UnitId.Value, '@System.Web.HttpUtility.JavaScriptStringEncode(card.BuildingName + " • " + card.BlockAndDoor)', @card.MonthlyRent.ToString(System.Globalization.CultureInfo.InvariantCulture))">
+                                            <i class="bi bi-person-badge me-1 text-success"></i> Emlakçı / Danışman Bul
+                                        </button>
+                                    </div>
                                     @if (card.HasActiveListing && card.LinkedPropertyId.HasValue)
                                     {
-                                        <a href="/Property/Detail/@card.LinkedPropertyId.Value" class="btn btn-success btn-sm fw-bold rounded-pill px-3">
-                                            <i class="bi bi-check-circle me-1"></i> İlan Yayında (Görüntüle)
-                                        </a>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <a href="/Property/Detail/@card.LinkedPropertyId.Value" class="btn btn-success btn-sm fw-bold rounded-pill px-3">
+                                                <i class="bi bi-check-circle me-1"></i> İlan Yayında
+                                            </a>
+                                            <form asp-action="UnpublishPropertyListing" asp-controller="LandlordDashboard" method="post" class="d-inline m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="propertyId" value="@card.LinkedPropertyId.Value" />
+                                                <input type="hidden" name="unitId" value="@card.UnitId.Value" />
+                                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold rounded-pill px-3">
+                                                    <i class="bi bi-pause-circle me-1"></i> Yayından İndir
+                                                </button>
+                                            </form>
+                                        </div>
                                     }
                                     else
                                     {
                                         <button type="button" class="btn btn-warning text-dark btn-sm fw-bold rounded-pill px-3 shadow-sm"
                                                 onclick="openPrepareListingModal(@card.UnitId.Value, '@System.Web.HttpUtility.JavaScriptStringEncode(card.BuildingName + " - " + card.BlockAndDoor)', '@System.Web.HttpUtility.JavaScriptStringEncode(card.Layout)', @card.SquareMeters.ToString(System.Globalization.CultureInfo.InvariantCulture), @card.NetSquareMeters.ToString(System.Globalization.CultureInfo.InvariantCulture), @card.MonthlyRent.ToString(System.Globalization.CultureInfo.InvariantCulture), @card.PhotoUrls.Count, @card.PrivateFixtures.Count)">
-                                            <i class="bi bi-megaphone me-1"></i> İlanı Hazırla &amp; Yayınla
+                                            <i class="bi bi-megaphone me-1"></i> @(card.LinkedListingState == GMK360.Core.Entities.ListingState.Passive || card.LinkedListingState == GMK360.Core.Entities.ListingState.Rented ? "Tekrar Yayına Al" : "Kiracı Ara / İlana Çık")
                                         </button>
                                     }
                                 </div>
@@ -562,7 +658,7 @@
     async function loadUnitAnalysis(unitId, title) {
         const modal = new bootstrap.Modal(document.getElementById('neighborhoodAnalysisModal'));
         document.getElementById('naTitle').innerText = title;
-        document.getElementById('naBody').innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Bölge ve emsal verileri yükleniyor...</div>';
+        document.getElementById('naBody').innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Yapay zekâ m² değerleme ve bölge emsalleri hazırlanıyor...</div>';
         modal.show();
         try {
             const res = await fetch('/Landlord/GetUnitNeighborhoodAnalysis?unitId=' + unitId);
@@ -571,16 +667,72 @@
                 document.getElementById('naBody').innerHTML = '<div class="alert alert-warning mb-0">Bölge analizi alınamadı.</div>';
                 return;
             }
-            const avgText = data.avgListingPrice ? Number(data.avgListingPrice).toLocaleString('tr-TR') + ' ₺' : 'Yeterli emsal yok';
+            const rentText = data.estimatedMonthlyRent ? Number(data.estimatedMonthlyRent).toLocaleString('tr-TR') + ' ₺ / ay' : 'Emsal verisi az';
+            const saleText = data.estimatedSaleValue ? Number(data.estimatedSaleValue).toLocaleString('tr-TR') + ' ₺' : 'Emsal verisi az';
+            const sqmRent = data.avgRentPerSqm ? Number(data.avgRentPerSqm).toLocaleString('tr-TR') + ' ₺/m²' : '-';
+            const sqmSale = data.avgSalePerSqm ? Number(data.avgSalePerSqm).toLocaleString('tr-TR') + ' ₺/m²' : '-';
             document.getElementById('naBody').innerHTML = `
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <div class="p-3 bg-success bg-opacity-10 border border-success border-opacity-25 rounded-3">
+                            <div class="small text-success fw-bold">Tahmini Aylık Kira</div>
+                            <div class="fs-5 fw-bold text-dark">${rentText}</div>
+                            <div class="text-muted" style="font-size:.74rem;">Bölge Ort: ${sqmRent} (${data.rentComparableCount} ilan)</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-3 bg-primary bg-opacity-10 border border-primary border-opacity-25 rounded-3">
+                            <div class="small text-primary fw-bold">Tahmini Satış Değeri</div>
+                            <div class="fs-5 fw-bold text-dark">${saleText}</div>
+                            <div class="text-muted" style="font-size:.74rem;">Bölge Ort: ${sqmSale} (${data.saleComparableCount} ilan)</div>
+                        </div>
+                    </div>
+                </div>
                 <div class="p-3 bg-light rounded-3 border mb-3 small">
                     <div><strong>Konum:</strong> ${data.location}</div>
-                    <div><strong>Bağımsız Bölüm:</strong> ${data.unitSummary}</div>
-                    <div><strong>İlçe Aktif İlan:</strong> ${data.comparableCount} adet • <strong>Ortalama Emsal:</strong> ${avgText}</div>
+                    <div><strong>Bölüm:</strong> ${data.unitSummary}</div>
                 </div>
-                <div class="small text-dark" style="white-space: pre-line;">${data.reportHtml}</div>`;
+                <div class="small text-dark bg-white p-3 rounded-3 border" style="white-space: pre-line;">${data.reportHtml}</div>`;
         } catch (e) {
             document.getElementById('naBody').innerHTML = '<div class="alert alert-danger mb-0">Analiz sırasında bağlantı hatası oluştu.</div>';
+        }
+    }
+
+    function openConditionMetersModal(unitId, doorLabel) {
+        document.getElementById('cmUnitId').value = unitId;
+        document.getElementById('cmDoorLabel').innerText = doorLabel;
+        new bootstrap.Modal(document.getElementById('conditionMetersModal')).show();
+    }
+
+    async function openFindConsultantModal(unitId, title, rentPrice) {
+        document.getElementById('fcUnitId').value = unitId;
+        document.getElementById('fcUnitTitle').innerText = title;
+        document.getElementById('fcTargetPrice').value = rentPrice > 0 ? rentPrice : '';
+        const listDiv = document.getElementById('fcConsultantsList');
+        listDiv.innerHTML = '<div class="text-center py-3 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Bölgedeki yetkili danışmanlar getiriliyor...</div>';
+        new bootstrap.Modal(document.getElementById('findConsultantModal')).show();
+        try {
+            const res = await fetch('/Landlord/GetRegionConsultants?unitId=' + unitId);
+            const data = await res.json();
+            if (!data.consultants || data.consultants.length === 0) {
+                listDiv.innerHTML = '<div class="alert alert-light border small mb-0">Şu an sistemde kayıtlı aktif danışman bulunamadı. Dilerseniz kendiniz direkt ilana çıkabilirsiniz.</div>';
+                return;
+            }
+            listDiv.innerHTML = data.consultants.map((c, idx) => `
+                <label class="d-flex align-items-center justify-content-between p-2 border rounded-3 mb-2 bg-white" style="cursor:pointer;">
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="radio" name="consultantUserId" value="${c.consultantUserId}" class="form-check-input mt-0" ${idx === 0 ? 'checked' : ''} required />
+                        <div>
+                            <div class="fw-bold small text-dark">${c.fullName} ${c.isMinistryVerified ? '<span class="badge bg-success ms-1">Yetkili</span>' : ''}</div>
+                            <div class="text-muted" style="font-size:.75rem;">${c.companyName} • ${c.locationMatchLabel}</div>
+                        </div>
+                    </div>
+                    <div class="text-end small">
+                        <span class="badge bg-warning-subtle text-dark">★ ${c.rating || 'Yeni'}</span>
+                    </div>
+                </label>`).join('');
+        } catch {
+            listDiv.innerHTML = '<div class="alert alert-danger small mb-0">Danışman listesi alınamadı.</div>';
         }
     }
 
@@ -635,10 +787,24 @@
                     <label class="form-label small fw-bold">Aylık Kira / Değer (₺)</label>
                     <input type="number" step="100" min="0" name="listPrice" id="ueListPrice" class="form-control form-control-sm" placeholder="Örn: 25000" />
                 </div>
-                <div class="col-12">
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold">Oda / Alan Etiketi (Fotoğraflar İçin)</label>
+                    <select name="photoRoomTag" class="form-select form-select-sm">
+                        <option value="Salon">Salon</option>
+                        <option value="Mutfak">Mutfak</option>
+                        <option value="Yatak Odası">Yatak Odası</option>
+                        <option value="Banyo / WC">Banyo / WC</option>
+                        <option value="Balkon / Teras">Balkon / Teras</option>
+                        <option value="Teslim / Boya Hali">Teslim / Boya Hali</option>
+                        <option value="Dış Cephe">Dış Cephe / Bina</option>
+                    </select>
+                </div>
+                <div class="col-md-7">
                     <label class="form-label small fw-bold">Daire İçi Fotoğraflar Ekle (JPG/PNG/WEBP)</label>
                     <input type="file" name="unitPhotos" class="form-control form-control-sm" accept="image/*" multiple />
-                    <small class="text-muted">İlan vermeden önce daire içi, salon, mutfak, banyo fotoğraflarını yükleyebilirsiniz.</small>
+                </div>
+                <div class="col-12">
+                    <small class="text-muted">Yüklenen görseller oda etiketiyle kaydedilir ve hem ilana hem fotoğraflı Teslim-Tesellüm Tutanağına otomatik eklenir.</small>
                 </div>
             </div>
             <div class="modal-footer border-0 bg-light">
@@ -771,5 +937,341 @@
     </div>
 </div>
 
-@{ ViewData["FeedbackModule"] = "SakinPortal"; }
-<partial name="_FeedbackWidgetPartial" />
+<!-- YENİ BİNA & DAİRE / DÜKKAN EKLEME MODALI -->
+<div class="modal fade" id="addBuildingUnitModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <form class="modal-content rounded-4 border-0 shadow" asp-action="AddUnitOrBuilding" asp-controller="LandlordDashboard" method="post">
+            @Html.AntiForgeryToken()
+            <div class="modal-header bg-primary text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="bi bi-building-add me-2"></i>Yeni Bina / Daire / Dükkan Ekle</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 row g-3">
+                <div class="col-12">
+                    <label class="form-label small fw-bold">Hangi Binada?</label>
+                    <select name="existingBuildingId" id="abExistingBuilding" class="form-select form-select-sm" onchange="toggleNewBuildingFields(this.value)">
+                        <option value="0">+ Yeni Bir Bina / Apartman Tanımla</option>
+                        @foreach (var bOpt in Model.AvailableBuildings)
+                        {
+                            <option value="@bOpt.BuildingId">@bOpt.DisplayName</option>
+                        }
+                    </select>
+                </div>
+
+                <div id="newBuildingSection" class="col-12">
+                    <div class="p-3 bg-light rounded-4 border row g-2">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold">Bina / Site Adı <span class="text-danger">*</span></label>
+                            <input type="text" name="buildingName" id="abBuildingName" class="form-control form-control-sm" placeholder="Örn: Çamlık Apartmanı" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Blok (Varsa)</label>
+                            <input type="text" name="blockName" class="form-control form-control-sm" placeholder="Örn: A Blok" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">İl</label>
+                            <select name="cityId" id="abCitySelect" class="form-select form-select-sm" onchange="loadLandlordDistricts(this.value)">
+                                <option value="">Seçiniz...</option>
+                                @foreach (var city in (ViewBag.Cities as List<GMK360.Core.Entities.City> ?? new List<GMK360.Core.Entities.City>()))
+                                {
+                                    <option value="@city.Id">@city.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">İlçe</label>
+                            <select name="districtId" id="abDistrictSelect" class="form-select form-select-sm" onchange="loadLandlordNeighborhoods(this.value)">
+                                <option value="">Önce İl Seçiniz</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Mahalle</label>
+                            <select name="neighborhoodId" id="abNeighborhoodSelect" class="form-select form-select-sm">
+                                <option value="">Önce İlçe Seçiniz</option>
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold">Cadde / Sokak</label>
+                            <input type="text" name="streetName" class="form-control form-control-sm" placeholder="Örn: Bağdat Caddesi" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Bina Dış Kapı No</label>
+                            <input type="text" name="buildingNumber" class="form-control form-control-sm" placeholder="Örn: 42" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Tür</label>
+                    <select name="category" class="form-select form-select-sm">
+                        <option value="Daire">Konut / Daire</option>
+                        <option value="Dukkan">Dükkan / Ticari</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Daire / Kapı No <span class="text-danger">*</span></label>
+                    <input type="text" name="doorNumber" class="form-control form-control-sm" placeholder="Örn: Daire 4" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Bulunduğu Kat</label>
+                    <input type="text" name="floorName" class="form-control form-control-sm" placeholder="Örn: 2. Kat" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Oda Düzeni</label>
+                    <select name="roomLayout" class="form-select form-select-sm">
+                        <option value="1+1">1+1</option>
+                        <option value="2+1">2+1</option>
+                        <option value="3+1" selected>3+1</option>
+                        <option value="4+1">4+1</option>
+                        <option value="Dubleks">Dubleks</option>
+                        <option value="Ticari">Dükkan / Ofis</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Brüt m²</label>
+                    <input type="number" step="0.5" min="0" name="grossSquareMeters" class="form-control form-control-sm" placeholder="120" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Net m²</label>
+                    <input type="number" step="0.5" min="0" name="netSquareMeters" class="form-control form-control-sm" placeholder="100" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Cephe</label>
+                    <input type="text" name="facadeDirection" class="form-control form-control-sm" placeholder="Güney - Doğu" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Hedef Kira / Değer (₺)</label>
+                    <input type="number" step="100" min="0" name="listPrice" class="form-control form-control-sm" placeholder="25000" />
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-sm btn-light rounded-pill" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 fw-bold">Portföye Ekle</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- KİRACI & SÖZLEŞME MODALI -->
+<div class="modal fade" id="tenantContractModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content rounded-4 border-0 shadow" asp-action="SaveUnitTenantContract" asp-controller="LandlordDashboard" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="unitId" id="tcUnitId" value="0" />
+            <input type="hidden" name="propertyId" id="tcPropertyId" value="0" />
+            <div class="modal-header bg-dark text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="bi bi-file-earmark-check me-2 text-warning"></i>Kiracı &amp; Sözleşme — <span id="tcTitle"></span></h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 row g-3">
+                <div class="col-12">
+                    <label class="form-label small fw-bold">Kiracı Adı Soyadı <span class="text-danger">*</span></label>
+                    <input type="text" name="tenantName" id="tcTenantName" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Telefon</label>
+                    <input type="text" name="tenantPhone" id="tcTenantPhone" class="form-control form-control-sm" placeholder="05XX XXX XX XX" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">E-Posta</label>
+                    <input type="email" name="tenantEmail" id="tcTenantEmail" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Aylık Kira Bedeli (₺) <span class="text-danger">*</span></label>
+                    <input type="number" step="100" min="1" name="rentAmount" id="tcRentAmount" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Ödeme Günü (Ayın Kaçı?)</label>
+                    <input type="number" min="1" max="31" name="paymentDay" id="tcPaymentDay" class="form-control form-control-sm" value="5" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Sözleşme Başlangıç</label>
+                    <input type="date" name="startDate" id="tcStartDate" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Sözleşme Bitiş</label>
+                    <input type="date" name="endDate" id="tcEndDate" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">Alıcı IBAN (Opsiyonel)</label>
+                    <input type="text" name="payeeIban" id="tcPayeeIban" class="form-control form-control-sm" placeholder="TR..." />
+                </div>
+                <div class="col-12">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="isNotaryApproved" value="true" id="tcNotaryCheck" />
+                        <label class="form-check-label small fw-semibold" for="tcNotaryCheck">Noter onaylı kira sözleşmesi / tahliye taahhütnamesi var</label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-sm btn-light rounded-pill" data-bs-dismiss="modal">İptal</button>
+                <button type="submit" class="btn btn-sm btn-dark rounded-pill px-4 fw-bold">Sözleşmeyi Kaydet</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function toggleNewBuildingFields(val) {
+        const sec = document.getElementById('newBuildingSection');
+        const nameInp = document.getElementById('abBuildingName');
+        const isNew = (val === '0' || !val);
+        sec.style.display = isNew ? 'block' : 'none';
+        nameInp.required = isNew;
+    }
+
+    async function loadLandlordDistricts(cityId) {
+        const dSel = document.getElementById('abDistrictSelect');
+        const nSel = document.getElementById('abNeighborhoodSelect');
+        dSel.innerHTML = '<option value="">Yükleniyor...</option>';
+        nSel.innerHTML = '<option value="">Önce İlçe Seçiniz</option>';
+        if (!cityId) {
+            dSel.innerHTML = '<option value="">Önce İl Seçiniz</option>';
+            return;
+        }
+        try {
+            const res = await fetch('/api/LocationApi/districts/' + cityId);
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.data || []);
+            dSel.innerHTML = '<option value="">İlçe Seçiniz...</option>' + list.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+        } catch {
+            dSel.innerHTML = '<option value="">Merkez</option>';
+        }
+    }
+
+    async function loadLandlordNeighborhoods(districtId) {
+        const nSel = document.getElementById('abNeighborhoodSelect');
+        nSel.innerHTML = '<option value="">Yükleniyor...</option>';
+        if (!districtId) {
+            nSel.innerHTML = '<option value="">Önce İlçe Seçiniz</option>';
+            return;
+        }
+        try {
+            const res = await fetch('/api/LocationApi/neighborhoods/' + districtId);
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (json.data || []);
+            nSel.innerHTML = '<option value="">Mahalle Seçiniz...</option>' + list.map(n => `<option value="${n.id}">${n.name}</option>`).join('');
+        } catch {
+            nSel.innerHTML = '<option value="">Merkez Mahallesi</option>';
+        }
+    }
+
+    function openTenantContractModal(unitId, propId, title, tName, tPhone, tEmail, rent, payDay, startDt, endDt, iban) {
+        document.getElementById('tcUnitId').value = unitId || 0;
+        document.getElementById('tcPropertyId').value = propId || 0;
+        document.getElementById('tcTitle').innerText = title || '';
+        document.getElementById('tcTenantName').value = tName || '';
+        document.getElementById('tcTenantPhone').value = tPhone || '';
+        document.getElementById('tcTenantEmail').value = tEmail || '';
+        document.getElementById('tcRentAmount').value = rent > 0 ? rent : '';
+        document.getElementById('tcPaymentDay').value = payDay || 5;
+        document.getElementById('tcStartDate').value = startDt || '';
+        document.getElementById('tcEndDate').value = endDt || '';
+        document.getElementById('tcPayeeIban').value = iban || '';
+        new bootstrap.Modal(document.getElementById('tenantContractModal')).show();
+    }
+</script>
+
+<!-- FİZİKİ TESLİM HALİ (BOYA, PARKE, TESİSAT) & SAYAÇ İLK ENDEKS MODALI -->
+<div class="modal fade" id="conditionMetersModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <form class="modal-content rounded-4 border-0 shadow" asp-action="SaveUnitConditionAndMeters" asp-controller="LandlordDashboard" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="unitId" id="cmUnitId" />
+            <div class="modal-header bg-success text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="bi bi-shield-check me-2"></i>Mal Sahibi Koruma: Boya, Fiziki Hal &amp; Sayaç Endeksleri — <span id="cmDoorLabel"></span></h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 row g-3">
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Boya &amp; Badana Durumu</label>
+                    <select name="paintStatus" class="form-select form-select-sm">
+                        <option value="Yeni Boyalı / Temiz">Yeni Boyalı / Temiz</option>
+                        <option value="Temiz Kullanılmış (Lekesiz)">Temiz Kullanılmış (Lekesiz)</option>
+                        <option value="Kısmi Rötuş Gerektirir">Kısmi Rötuş Gerektirir</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Zemin, Parke &amp; Seramikler</label>
+                    <input type="text" name="floorStatus" class="form-control form-control-sm" value="Çiziksiz, şişmesiz ve sağlam" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Kapı, Pencere &amp; Kilitler</label>
+                    <input type="text" name="windowDoorStatus" class="form-control form-control-sm" value="Tüm doğrama ve kilitler sağlam" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Elektrik, Priz &amp; Sıhhi Tesisat</label>
+                    <input type="text" name="plumbingElectricStatus" class="form-control form-control-sm" value="Tamamı çalışır ve sızıntısız" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Teslim Edilen Anahtar &amp; Kumanda</label>
+                    <input type="text" name="keysSummary" class="form-control form-control-sm" value="3 Daire Anahtarı, 1 Bina/Otopark Kumandası" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Özel Tespit Notu</label>
+                    <input type="text" name="generalConditionNote" class="form-control form-control-sm" placeholder="Örn: Kombi bakımı yapıldı, tüm petekler aktif" />
+                </div>
+
+                <div class="col-12"><hr class="my-1" /><div class="small fw-bold text-primary">Sayaç Seri No &amp; Giriş İlk Endeksleri</div></div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">⚡ Elektrik Abone / Seri No</label>
+                    <input type="text" name="meterElecNo" class="form-control form-control-sm mb-1" placeholder="Seri / Tesisat No" />
+                    <input type="text" name="meterElecIndex" class="form-control form-control-sm" placeholder="İlk Endeks (Örn: 1.450 kWh)" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">💧 Su Sayaç / Abone No</label>
+                    <input type="text" name="meterWaterNo" class="form-control form-control-sm mb-1" placeholder="Seri / Abone No" />
+                    <input type="text" name="meterWaterIndex" class="form-control form-control-sm" placeholder="İlk Endeks (Örn: 320 m³)" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">🔥 Doğalgaz Tesisat No</label>
+                    <input type="text" name="meterGasNo" class="form-control form-control-sm mb-1" placeholder="Tesisat No" />
+                    <input type="text" name="meterGasIndex" class="form-control form-control-sm" placeholder="İlk Endeks (Örn: 850 m³)" />
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-sm btn-light rounded-pill" data-bs-dismiss="modal">İptal</button>
+                <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-bold">Fiziki Hali &amp; Sayaçları Kaydet</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- BÖLGEDEN EMLAKÇI / DANIŞMAN BUL MODALI -->
+<div class="modal fade" id="findConsultantModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content rounded-4 border-0 shadow" asp-action="RequestAgentMandate" asp-controller="LandlordDashboard" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="unitId" id="fcUnitId" />
+            <div class="modal-header bg-dark text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="bi bi-person-badge me-2 text-warning"></i>Bölgeden Emlakçı / Danışman Bul — <span id="fcUnitTitle"></span></h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Talep Türü</label>
+                        <select name="mandateType" class="form-select form-select-sm">
+                            <option value="Kiralık">Kiracı Bul (Kiralama)</option>
+                            <option value="Satılık">Satış Yetkisi / Alıcı Bul</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Hedef Fiyat (₺)</label>
+                        <input type="number" step="100" name="targetPrice" id="fcTargetPrice" class="form-control form-control-sm" />
+                    </div>
+                </div>
+                <label class="form-label small fw-bold">Danışman Seçin</label>
+                <div id="fcConsultantsList" style="max-height:220px;overflow:auto;"></div>
+                <div class="mt-3">
+                    <label class="form-label small fw-bold">Danışmana Notunuz</label>
+                    <input type="text" name="note" class="form-control form-control-sm" placeholder="Örn: Daire yeni boyalıdır, hafta içi görülebilir." />
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-sm btn-light rounded-pill" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="submit" class="btn btn-sm btn-warning text-dark rounded-pill px-4 fw-bold">Tek Tıkla Talep Gönder</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,23 +1,52 @@
 @model List<GMK360.Core.Entities.BuildingUnit>
 @{
     Layout = null;
-    int taxYear = ViewBag.TaxYear ?? DateTime.Now.Year;
+    int taxYear = ViewBag.TaxYear is int y ? y : DateTime.Now.Year;
     var user = ViewBag.User as GMK360.Core.Entities.Identity.ApplicationUser;
+    decimal collectedRentInYear = ViewBag.CollectedRentInYear is decimal cr ? cr : 0m;
+    decimal extraDeductibleExpenses = ViewBag.ExtraDeductibleExpensesInYear is decimal ex ? ex : 0m;
+    var activeContractsByProp = ViewBag.ActiveContractsByProp as Dictionary<int, GMK360.Core.Entities.TenancyContract>
+        ?? new Dictionary<int, GMK360.Core.Entities.TenancyContract>();
 
-    decimal totalGrossRent = 0;
+    decimal projectedAnnualGrossRent = 0;
     decimal totalCapExExpenses = 0;
+    var deductibleDebtItems = new List<(string BuildingAndDoor, string Description, decimal Amount)>();
 
     foreach (var unit in Model)
     {
-        decimal rent = unit.ListPrice ?? (unit.Category == "Dukkan" ? 60000m : 25000m);
-        totalGrossRent += rent * 12; // Yıllık hasılat
+        GMK360.Core.Entities.TenancyContract? contract = unit.PropertyId.HasValue && activeContractsByProp.TryGetValue(unit.PropertyId.Value, out var tc) ? tc : null;
+        bool hasTenant = !unit.IsEmpty && (!string.IsNullOrWhiteSpace(unit.TenantName) || contract != null);
+        decimal monthlyRent = (contract != null && contract.MonthlyRentAmount > 0) ? contract.MonthlyRentAmount : (unit.ListPrice ?? 0m);
+        if (hasTenant && monthlyRent > 0)
+        {
+            projectedAnnualGrossRent += monthlyRent * 12;
+        }
 
-        var debts = unit.Debts?.Where(d => d.IsPaid && d.BuildingExpense?.ExpenseType == GMK360.Core.Entities.BuildingExpenseType.CapitalExpenditure).ToList() ?? new List<GMK360.Core.Entities.UnitDebt>();
-        totalCapExExpenses += debts.Sum(d => d.Amount);
+        var debts = unit.Debts?
+            .Where(d => d.IsPaid && !d.IsArchived
+                && d.BuildingExpense != null
+                && d.BuildingExpense.Date.Year == taxYear
+                && d.BuildingExpense.ExpenseType == GMK360.Core.Entities.BuildingExpenseType.CapitalExpenditure)
+            .ToList() ?? new List<GMK360.Core.Entities.UnitDebt>();
+
+        foreach (var d in debts)
+        {
+            totalCapExExpenses += d.Amount;
+            deductibleDebtItems.Add((
+                $"{unit.Building?.Name ?? "Bina"} - {unit.DoorNumber}",
+                d.BuildingExpense?.Description ?? "Ortak Alan / Demirbaş Payı",
+                d.Amount
+            ));
+        }
     }
 
-    if (totalCapExExpenses == 0) totalCapExExpenses = 6000m; // Örnek 2 daire çatı demirbaşı (3.000 + 3.000)
-    decimal netTaxBase = Math.Max(0, totalGrossRent - totalCapExExpenses);
+    decimal effectiveGrossRent = collectedRentInYear > 0 ? collectedRentInYear : projectedAnnualGrossRent;
+    decimal totalRealDeductibleExpenses = totalCapExExpenses + extraDeductibleExpenses;
+    decimal netTaxBase = Math.Max(0, effectiveGrossRent - totalRealDeductibleExpenses);
+    string ownerFullName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user, "Mülk Sahibi");
+    string ownerTcDisplay = GMK360.Web.Helpers.TcknHelper.IsValidTcIdentity(user?.TcIdentityNo)
+        ? GMK360.Web.Helpers.TcknHelper.Mask(user!.TcIdentityNo)
+        : "Profilde Tanımlı Değil";
 }
 <!DOCTYPE html>
 <html lang="tr">
@@ -109,7 +138,7 @@
 <body>
 
     <!-- Yazdırma Kontrol Çubuğu -->
-    <div class="no-print-bar d-flex justify-content-between align-items-center">
+    <div class="no-print-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex align-items-center gap-3">
             <a href="/Landlord/Dashboard" class="btn btn-sm btn-outline-light rounded-pill px-3">
                 <i class="bi bi-arrow-left me-1"></i> Mülk Portföyüne Dön
@@ -118,9 +147,27 @@
                 <i class="bi bi-file-earmark-spreadsheet me-1 text-primary"></i> GVK 74 Konsolide GMSİ Vergi Beyannamesi Gerçek Gider Raporu
             </span>
         </div>
-        <button onclick="window.print()" class="btn btn-primary btn-sm fw-bold rounded-pill px-4">
-            <i class="bi bi-printer-fill me-1"></i> Raporu Yazdır (Ctrl+P)
-        </button>
+        <div class="d-flex align-items-center gap-2">
+            <form method="get" action="/Landlord/PrintLandlordGmsiTaxReport" class="d-flex align-items-center gap-2 m-0">
+                <label class="small text-light mb-0">Vergi Yılı:</label>
+                <select name="year" class="form-select form-select-sm bg-dark text-light border-secondary" onchange="this.form.submit()">
+                    @for (int yOpt = DateTime.Now.Year - 1; yOpt <= DateTime.Now.Year + 1; yOpt++)
+                    {
+                        if (yOpt == taxYear)
+                        {
+                            <option value="@yOpt" selected>@yOpt</option>
+                        }
+                        else
+                        {
+                            <option value="@yOpt">@yOpt</option>
+                        }
+                    }
+                </select>
+            </form>
+            <button onclick="window.print()" class="btn btn-primary btn-sm fw-bold rounded-pill px-4">
+                <i class="bi bi-printer-fill me-1"></i> Raporu Yazdır (Ctrl+P)
+            </button>
+        </div>
     </div>
 
     <!-- A4 RAPOR ALANI -->
@@ -129,96 +176,132 @@
         <div class="header-title">
             <h4>T.C. HAZİNE VE MALİYE BAKANLIĞI GELİR İDARESİ BAŞKANLIĞI</h4>
             <div class="fw-bold fs-6 mt-1 text-dark">@taxYear VERGİLENDİRME DÖNEMİ GAYRİMENKUL SERMAYE İRADI (GMSİ)</div>
-            <div class="text-primary fw-bold" style="font-size:12px;">GERÇEK GİDER YÖNTEMİ KONSOLİDE MASRAF & VERGİ İNDİRİM CETVELİ</div>
+            <div class="text-primary fw-bold" style="font-size:12px;">GERÇEK GİDER YÖNTEMİ KONSOLİDE MASRAF &amp; VERGİ İNDİRİM CETVELİ</div>
         </div>
 
         <div class="p-3 bg-light border rounded-3 mb-3 small">
             <div class="row">
                 <div class="col-7">
-                    <strong>Mükellef (Mülk Sahibi):</strong> @(user?.FullName ?? "Murat Akın")<br />
-                    <strong>T.C. Kimlik No:</strong> 28194018291<br />
-                    <strong>Vergi Dairesi:</strong> Kadıköy Vergi Dairesi Müdürlüğü
+                    <strong>Mükellef (Mülk Sahibi):</strong> @ownerFullName<br />
+                    <strong>T.C. Kimlik No:</strong> @ownerTcDisplay<br />
+                    <strong>E-Posta / Telefon:</strong> @(user?.Email ?? "-") @(!string.IsNullOrWhiteSpace(user?.PhoneNumber) ? $"• {user.PhoneNumber}" : "")
                 </div>
                 <div class="col-5">
-                    <strong>Portföydeki Toplam Mülk:</strong> @Model.Count Adet (Farklı Sitelerde)<br />
+                    <strong>Portföydeki Toplam Mülk:</strong> @Model.Count Adet (@Model.Select(u => u.BuildingId).Distinct().Count() Bina)<br />
                     <strong>Dönem:</strong> 01.01.@taxYear - 31.12.@taxYear<br />
-                    <strong>Seçilen Yöntem:</strong> GVK Md. 74 Gerçek Gider Yöntemi
+                    <strong>Gelir Esası:</strong> @(collectedRentInYear > 0 ? "Gerçek Tahsil Edilen Kira" : "Sözleşme / Yıllık Öngörü")
                 </div>
             </div>
         </div>
 
         <div class="highlight-box">
-            <strong>GVK Madde 74/4 Gerçek Gider Avantajı:</strong><br />
-            Sahibi olduğunuz binaların yöneticileri tarafından alınan genel kurul kararları doğrultusunda ödediğiniz 
-            <strong>çatı izolasyonu, asansör makine yenilemesi, bina mantolaması ve ortak demirbaş payları</strong>, 
-            yıllık brüt kira hasılatınızdan doğrudan düşülerek ödeyeceğiniz gelir vergisini yasal olarak ciddi oranda azaltır.
+            <strong>GVK Madde 74 Gerçek Gider Bilgilendirmesi:</strong><br />
+            Sahibi olduğunuz binalarda ödenen <strong>ortak demirbaş/yatırım payları</strong> ile mülkünüze ait belgeli tadilat, sigorta ve bakım giderleri yıllık kira hasılatınızdan gerçek gider yöntemi kapsamında indirilebilir.
         </div>
 
-        <div class="fw-bold mb-2">1. PORTFÖY MÜLK DAĞILIMI VE KİRA GELİRLERİ (HASILAT)</div>
+        <div class="fw-bold mb-2">1. PORTFÖY MÜLK DAĞILIMI VE YILLIK KİRA GELİRLERİ (HASILAT)</div>
         <table class="report-table">
             <thead>
                 <tr>
                     <th style="width: 5%;">No</th>
-                    <th style="width: 25%;">Bina & Site Adı</th>
+                    <th style="width: 27%;">Bina &amp; Adres</th>
                     <th style="width: 15%;">Bölüm No</th>
-                    <th style="width: 25%;">Kiracı Adı Soyadı</th>
+                    <th style="width: 23%;">Kiracı Adı Soyadı</th>
                     <th style="width: 15%; text-align: right;">Aylık Kira</th>
-                    <th style="width: 15%; text-align: right;">Yıllık Hasılat</th>
+                    <th style="width: 15%; text-align: right;">Yıllık Projeksiyon</th>
                 </tr>
             </thead>
             <tbody>
                 @{
                     int rIdx = 1;
                 }
-                @foreach (var unit in Model)
+                @if (!Model.Any())
                 {
-                    decimal mRent = unit.ListPrice ?? (unit.Category == "Dukkan" ? 60000m : 25000m);
                     <tr>
-                        <td style="text-align: center;">@(rIdx++)</td>
-                        <td class="fw-bold">@(unit.Building?.Name ?? "Kardelen Konutları")</td>
-                        <td>@unit.DoorNumber (@unit.RoomLayout)</td>
-                        <td>@(unit.TenantName ?? "Boş / Müsait")</td>
-                        <td style="text-align: right;">@mRent.ToString("N0") ₺</td>
-                        <td style="text-align: right; font-weight: bold;">@((mRent * 12).ToString("N0")) ₺</td>
+                        <td colspan="6" class="text-center text-muted py-3">Portföyünüzde henüz kayıtlı bağımsız bölüm bulunmamaktadır.</td>
                     </tr>
+                }
+                else
+                {
+                    @foreach (var unit in Model)
+                    {
+                        GMK360.Core.Entities.TenancyContract? contract = unit.PropertyId.HasValue && activeContractsByProp.TryGetValue(unit.PropertyId.Value, out var tc) ? tc : null;
+                        bool hasTenant = !unit.IsEmpty && (!string.IsNullOrWhiteSpace(unit.TenantName) || contract != null);
+                        decimal mRent = (contract != null && contract.MonthlyRentAmount > 0) ? contract.MonthlyRentAmount : (unit.ListPrice ?? 0m);
+                        decimal annualProj = (hasTenant && mRent > 0) ? mRent * 12 : 0m;
+                        <tr>
+                            <td style="text-align: center;">@(rIdx++)</td>
+                            <td class="fw-bold">@(unit.Building?.Name ?? "Bina")</td>
+                            <td>@unit.DoorNumber (@(unit.RoomLayout ?? "-"))</td>
+                            <td>@(hasTenant ? (contract?.TenantName ?? unit.TenantName) : "Boş / Müsait")</td>
+                            <td style="text-align: right;">@(hasTenant && mRent > 0 ? mRent.ToString("N0") + " ₺" : "-")</td>
+                            <td style="text-align: right; font-weight: bold;">@(annualProj > 0 ? annualProj.ToString("N0") + " ₺" : "0 ₺")</td>
+                        </tr>
+                    }
                 }
             </tbody>
             <tfoot>
-                <tr class="table-light fw-bold">
-                    <td colspan="5" class="text-end">TOPLAM BRÜT KİRA GELİRİ (A):</td>
-                    <td style="text-align: right; color: #1e3a8a;">@totalGrossRent.ToString("N0") ₺</td>
-                </tr>
+                @if (collectedRentInYear > 0)
+                {
+                    <tr class="table-light fw-bold">
+                        <td colspan="5" class="text-end">SİSTEMDE TAHSİL EDİLEN @taxYear TOPLAM KİRA GELİRİ (A):</td>
+                        <td style="text-align: right; color: #15803d;">@collectedRentInYear.ToString("N0") ₺</td>
+                    </tr>
+                }
+                else
+                {
+                    <tr class="table-light fw-bold">
+                        <td colspan="5" class="text-end">YILLIK SÖZLEŞME PROJEKSİYONU TOPLAMI (A):</td>
+                        <td style="text-align: right; color: #1e3a8a;">@projectedAnnualGrossRent.ToString("N0") ₺</td>
+                    </tr>
+                }
             </tfoot>
         </table>
 
-        <div class="fw-bold mb-2 mt-4">2. BİNA YÖNETİMLERİNDEN GELEN İNDİRİLEBİLİR DEMİRBAŞ ÖDEMELERİ (GERÇEK GİDER)</div>
+        <div class="fw-bold mb-2 mt-4">2. İNDİRİLEBİLİR GERÇEK GİDER VE DEMİRBAŞ PAYLARI (@taxYear)</div>
         <table class="report-table">
             <thead>
                 <tr>
                     <th style="width: 5%;">No</th>
-                    <th style="width: 25%;">Bina / Yönetim</th>
-                    <th style="width: 45%;">Gider / Demirbaş Açıklaması</th>
-                    <th style="width: 25%; text-align: right;">İndirilebilir Tutar</th>
+                    <th style="width: 28%;">Mülk / Bina</th>
+                    <th style="width: 47%;">Gider / Demirbaş Açıklaması</th>
+                    <th style="width: 20%; text-align: right;">Ödenen Tutar</th>
                 </tr>
             </thead>
             <tbody>
-                <tr>
-                    <td style="text-align: center;">1</td>
-                    <td class="fw-bold">Kardelen Konutları - Daire 5</td>
-                    <td>Çatı İzolasyon ve Kiremit Aktarma Demirbaş Payı (Fatura: #2026-091)</td>
-                    <td style="text-align: right; font-weight: bold; color: #dc2626;">3.000,00 ₺</td>
-                </tr>
-                <tr>
-                    <td style="text-align: center;">2</td>
-                    <td class="fw-bold">Kardelen Konutları - Daire 6</td>
-                    <td>Çatı İzolasyon ve Kiremit Aktarma Demirbaş Payı (Fatura: #2026-091)</td>
-                    <td style="text-align: right; font-weight: bold; color: #dc2626;">3.000,00 ₺</td>
-                </tr>
+                @if (!deductibleDebtItems.Any() && extraDeductibleExpenses <= 0)
+                {
+                    <tr>
+                        <td colspan="4" class="text-center text-muted py-3">@taxYear yılı için sisteme işlenmiş ödenmiş demirbaş veya vergiden düşülebilir gider kaydı bulunmamaktadır.</td>
+                    </tr>
+                }
+                else
+                {
+                    int eIdx = 1;
+                    foreach (var dItem in deductibleDebtItems)
+                    {
+                        <tr>
+                            <td style="text-align: center;">@(eIdx++)</td>
+                            <td class="fw-bold">@dItem.BuildingAndDoor</td>
+                            <td>@dItem.Description</td>
+                            <td style="text-align: right; font-weight: bold; color: #dc2626;">@dItem.Amount.ToString("N2") ₺</td>
+                        </tr>
+                    }
+                    if (extraDeductibleExpenses > 0)
+                    {
+                        <tr>
+                            <td style="text-align: center;">@(eIdx++)</td>
+                            <td class="fw-bold">Portföy Mülkleri</td>
+                            <td>Belgelendirilen Yıllık Tadilat / Bakım / Diğer Gerçek Giderler</td>
+                            <td style="text-align: right; font-weight: bold; color: #dc2626;">@extraDeductibleExpenses.ToString("N2") ₺</td>
+                        </tr>
+                    }
+                }
             </tbody>
             <tfoot>
                 <tr class="table-light fw-bold">
                     <td colspan="3" class="text-end">TOPLAM GERÇEK GİDER İNDİRİMİ (B):</td>
-                    <td style="text-align: right; color: #dc2626;">@totalCapExExpenses.ToString("N2") ₺</td>
+                    <td style="text-align: right; color: #dc2626;">@totalRealDeductibleExpenses.ToString("N2") ₺</td>
                 </tr>
             </tfoot>
         </table>
@@ -226,16 +309,16 @@
         <!-- MATRAH HESAP TABLOSU -->
         <div class="card border border-2 border-primary rounded-3 p-3 bg-light mb-3">
             <div class="d-flex justify-content-between align-items-center mb-1">
-                <span>(A) Toplam Yıllık Kira Geliri:</span>
-                <span class="fw-bold">@totalGrossRent.ToString("N2") ₺</span>
+                <span>(A) @taxYear Yılı Esas Alınan Kira Hasılatı:</span>
+                <span class="fw-bold">@effectiveGrossRent.ToString("N2") ₺</span>
             </div>
             <div class="d-flex justify-content-between align-items-center mb-1 text-danger">
-                <span>(B) Düşülen Yıllık Demirbaş ve Ortak Alan Harcamaları:</span>
-                <span class="fw-bold">- @totalCapExExpenses.ToString("N2") ₺</span>
+                <span>(B) Düşülen Yıllık Demirbaş ve Gerçek Gider Harcamaları:</span>
+                <span class="fw-bold">- @totalRealDeductibleExpenses.ToString("N2") ₺</span>
             </div>
             <hr class="my-2" />
             <div class="d-flex justify-content-between align-items-center fs-6">
-                <span class="fw-bold text-dark">(A - B) VERGİYE TABİ NET MATRAH:</span>
+                <span class="fw-bold text-dark">(A - B) VERGİYE TABİ NET MATRAH (İstisna Öncesi):</span>
                 <span class="fw-bold text-success fs-5">@netTaxBase.ToString("N2") ₺</span>
             </div>
         </div>
@@ -245,7 +328,7 @@
             <div class="fw-bold">MÜKELLEF (MÜLK SAHİBİ) BEYANI</div>
             <div class="small text-muted">Yukarıdaki gelir ve gider dökümünün doğruluğunu beyan ederim.</div>
             <div style="margin-top: 35px; font-weight: bold;">
-                @(user?.FullName ?? "Murat Akın")<br />
+                @ownerFullName<br />
                 <small class="text-muted">Islak İmza</small>
             </div>
         </div>

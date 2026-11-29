@@ -28,16 +28,24 @@ namespace GMK360.Web.Models
     public class HouseholdBillItem
     {
         public int Id { get; set; }
-        public string Category { get; set; } = string.Empty; // Elektrik, Doğalgaz, Su, Aidat, İnternet, TV, GSM
-        public string Title { get; set; } = string.Empty; // Örn: Mutfak Doğalgaz (İGDAŞ), Kızın Telefonu
+        public int PropertyId { get; set; }
+        public string PropertyTitle { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty; // Kira, Aidat, Elektrik, Doğalgaz, Su, İnternet / TV, Cep Telefonu, Çocuk Eğitim / Kurs, Kredi / Sigorta, Diğer Sabit Gider
+        public string Title { get; set; } = string.Empty; // Örn: Mutfak Doğalgaz (İGDAŞ), Kızımın Kursu, GSM
         public string SubscriberNo { get; set; } = string.Empty;
         public int DueDayOfMonth { get; set; } = 15;
+        public DateTime DueDateThisMonth { get; set; }
+        public int DaysUntilDue { get; set; }
         public decimal EstimatedMonthlyAmount { get; set; }
         public decimal? LastPaidAmount { get; set; }
         public bool IsPaidThisMonth { get; set; }
+        public DateTime? PaidDateThisMonth { get; set; }
+        public string UrgencyStatus { get; set; } = "Planlandı"; // Gecikti, Bugün Son Gün, Yaklaşıyor, Planlandı, Ödendi
+        public string UrgencyBadgeClass { get; set; } = "bg-primary bg-opacity-10 text-primary";
         public string IconClass { get; set; } = "ph-receipt";
         public string BadgeColor { get; set; } = "primary";
         public string ProviderName { get; set; } = string.Empty;
+        public bool IsFromTenancyContract { get; set; }
     }
 
     public class HouseholdRepairItem
@@ -53,9 +61,14 @@ namespace GMK360.Web.Models
     {
         public bool IsSingleApartmentFreeUser { get; set; } = true;
         public string ApartmentName { get; set; } = "Evim";
+        public int? SelectedPropertyId { get; set; }
+        public string CurrentPeriodLabel { get; set; } = string.Empty;
+        public bool HasSavedItems { get; set; }
         public decimal TotalMonthlyBills => Bills.Sum(b => b.EstimatedMonthlyAmount);
-        public decimal PaidBillsThisMonth => Bills.Where(b => b.IsPaidThisMonth).Sum(b => b.EstimatedMonthlyAmount);
-        public decimal RemainingBillsThisMonth => TotalMonthlyBills - PaidBillsThisMonth;
+        public decimal PaidBillsThisMonth => Bills.Where(b => b.IsPaidThisMonth).Sum(b => b.LastPaidAmount ?? b.EstimatedMonthlyAmount);
+        public decimal RemainingBillsThisMonth => Bills.Where(b => !b.IsPaidThisMonth).Sum(b => b.EstimatedMonthlyAmount);
+        public int OverdueCount => Bills.Count(b => !b.IsPaidThisMonth && b.DaysUntilDue < 0);
+        public int DueSoonCount => Bills.Count(b => !b.IsPaidThisMonth && b.DaysUntilDue >= 0 && b.DaysUntilDue <= 5);
         public decimal WinterHeatingForecast => Bills.Where(b => b.Category == "Doğalgaz" || b.Category == "Elektrik").Sum(b => b.EstimatedMonthlyAmount) * 1.65m;
         public string SeasonalAdvice { get; set; } = "Kış sezonu yaklaşıyor: Kombi ve petek temizliği ile faturanızda %20-25 tasarruf sağlayabilirsiniz.";
 

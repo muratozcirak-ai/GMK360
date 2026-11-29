@@ -78,54 +78,61 @@ namespace GMK360.Web.Controllers
             }
         }
 
-        // GET: Dijital Evim (Mülklerim)
-        public async Task<IActionResult> Index()
+        // GET: Dijital Evim (Mülklerim & Gün Odaklı Plan Bütçe Ajandası)
+        public async Task<IActionResult> Index(string? tab = null, int? propertyId = null)
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Challenge();
 
             var properties = await _context.Properties
-                .Include(p => p.Building)
-                    .ThenInclude(b => b.District)
-                .Where(p => p.UserId == user.Id && p.State == ListingState.PrivateTracking)
+                .Include(p => p.Building).ThenInclude(b => b.City)
+                .Include(p => p.Building).ThenInclude(b => b.District)
+                .Include(p => p.Building).ThenInclude(b => b.Neighborhood)
+                .Include(p => p.Images)
+                .Where(p => !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id)
+                    && (p.State == ListingState.PrivateTracking || p.State == ListingState.Active || p.State == ListingState.Passive || p.State == ListingState.Rented))
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync();
 
-            // Eğer kullanıcının henüz hiçbir dijital evi yoksa DOĞRUDAN SİHİRBAZA yönlendir
-            if (!properties.Any())
-            {
-                return RedirectToAction("SetupWizard");
-            }
-
             var propertyIds = properties.Select(p => p.Id).ToList();
+            var filteredPropertyIds = propertyId.HasValue && propertyIds.Contains(propertyId.Value)
+                ? new List<int> { propertyId.Value }
+                : propertyIds;
 
             // Finansal Ajanda Verilerini Topla (Bu Ay İçin)
-            var now = DateTime.UtcNow;
+            var now = DateTime.Now;
+            var today = now.Date;
             var startOfMonth = new DateTime(now.Year, now.Month, 1);
             var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
 
             // 1. Beklenen Kiralar (Aktif sözleşmeler üzerinden)
-            var activeContracts = await _context.Set<TenancyContract>()
-                .Where(c => propertyIds.Contains(c.PropertyId) && c.IsActive)
-                .ToListAsync();
+            var activeContracts = filteredPropertyIds.Any()
+                ? await _context.Set<TenancyContract>()
+                    .Where(c => filteredPropertyIds.Contains(c.PropertyId) && c.IsActive)
+                    .ToListAsync()
+                : new List<TenancyContract>();
 
             decimal totalExpectedRent = activeContracts.Sum(c => c.MonthlyRentAmount);
 
             // 2. Bu Ayki Giderler
-            var totalExpenses = await _context.Set<PropertyExpense>()
-                .Where(e => propertyIds.Contains(e.PropertyId) && e.ExpenseDate >= startOfMonth && e.ExpenseDate <= endOfMonth)
-                .SumAsync(e => e.Amount);
+            decimal totalExpenses = filteredPropertyIds.Any()
+                ? await _context.Set<PropertyExpense>()
+                    .Where(e => filteredPropertyIds.Contains(e.PropertyId) && e.ExpenseDate >= startOfMonth && e.ExpenseDate <= endOfMonth)
+                    .SumAsync(e => e.Amount)
+                : 0m;
 
             // 3. Yaklaşan Etkinlikler (Önümüzdeki 30 gün)
             var upcomingEvents = new List<AgendaEvent>();
             var next30Days = now.AddDays(30);
 
-            // 3.a Yaklaşan Kiralar
-            foreach(var contract in activeContracts)
+            foreach (var contract in activeContracts)
             {
-                // Basit bir yaklaşım: Bu ayki ödeme günü gelmediyse veya önümüzdeki aya sarkıyorsa
-                var paymentDate = new DateTime(now.Year, now.Month, contract.PaymentDay);
-                if (paymentDate < now) paymentDate = paymentDate.AddMonths(1);
+                var paymentDate = GMK360.Web.Helpers.PropertyPortfolioHelper.ComputeDueDateForMonth(now.Year, now.Month, contract.PaymentDay);
+                if (paymentDate < today)
+                {
+                    var nextMonth = startOfMonth.AddMonths(1);
+                    paymentDate = GMK360.Web.Helpers.PropertyPortfolioHelper.ComputeDueDateForMonth(nextMonth.Year, nextMonth.Month, contract.PaymentDay);
+                }
 
                 if (paymentDate <= next30Days)
                 {
@@ -143,13 +150,14 @@ namespace GMK360.Web.Controllers
                 }
             }
 
-            // 3.b Yaklaşan Faturalar / Yükümlülükler (Örn: PropertyPayment tablosundan)
-            var upcomingPayments = await _context.Set<PropertyPayment>()
-                .Include(p => p.LiabilityType)
-                .Where(p => propertyIds.Contains(p.PropertyId) && !p.IsPaid && p.DueDate >= now && p.DueDate <= next30Days)
-                .ToListAsync();
+            var upcomingPayments = filteredPropertyIds.Any()
+                ? await _context.Set<PropertyPayment>()
+                    .Include(p => p.LiabilityType)
+                    .Where(p => filteredPropertyIds.Contains(p.PropertyId) && !p.IsPaid && p.DueDate >= now && p.DueDate <= next30Days)
+                    .ToListAsync()
+                : new List<PropertyPayment>();
 
-            foreach(var pay in upcomingPayments)
+            foreach (var pay in upcomingPayments)
             {
                 upcomingEvents.Add(new AgendaEvent
                 {
@@ -164,67 +172,123 @@ namespace GMK360.Web.Controllers
                 });
             }
 
-            // Tarihe göre sırala
-            upcomingEvents = upcomingEvents.OrderBy(e => e.Date).ToList();
+            // 4. Hane Bütçesi & Gün Odaklı Ödeme Ajandası (Kira, Aidat, Faturalar, Cep Tel, İnternet, Çocuk Kursu)
+            var liabilities = filteredPropertyIds.Any()
+                ? await _context.PropertyLiabilities
+                    .Include(l => l.UtilityCompany)
+                    .Include(l => l.LiabilityType)
+                    .Where(l => !l.IsDeleted && filteredPropertyIds.Contains(l.PropertyId))
+                    .ToListAsync()
+                : new List<PropertyLiability>();
 
-            // 4. Hane Bütçesi & Fatura Çetelesi (Tek Daire / Aile Reisi Freemium Masası)
-            var liabilities = await _context.PropertyLiabilities
-                .Include(l => l.UtilityCompany)
-                .Include(l => l.LiabilityType)
-                .Where(l => propertyIds.Contains(l.PropertyId))
-                .ToListAsync();
+            var monthBillRecords = filteredPropertyIds.Any()
+                ? await _context.PropertyFinancialRecords
+                    .Where(r => !r.IsDeleted
+                        && filteredPropertyIds.Contains(r.PropertyId)
+                        && r.ExpenseCategory == "HaneOdeme"
+                        && r.DueDate >= startOfMonth
+                        && r.DueDate <= endOfMonth)
+                    .OrderByDescending(r => r.Id)
+                    .ToListAsync()
+                : new List<PropertyFinancialRecord>();
 
-            var primaryProperty = properties.FirstOrDefault();
-            var householdBills = new System.Collections.Generic.List<HouseholdBillItem>();
+            var primaryProperty = propertyId.HasValue
+                ? properties.FirstOrDefault(p => p.Id == propertyId.Value) ?? properties.FirstOrDefault()
+                : properties.FirstOrDefault();
 
-            if (liabilities.Any())
+            var householdBills = new List<HouseholdBillItem>();
+            foreach (var l in liabilities)
             {
-                foreach (var l in liabilities)
-                {
-                    string cat = "Fatura";
-                    string icon = "ph-receipt";
-                    string badge = "primary";
-                    var lowerTitle = (l.Title ?? "").ToLower();
-                    
-                    if (lowerTitle.Contains("elektrik")) { cat = "Elektrik"; icon = "ph-lightning"; badge = "warning"; }
-                    else if (lowerTitle.Contains("gaz") || lowerTitle.Contains("doğalgaz") || lowerTitle.Contains("kombi")) { cat = "Doğalgaz"; icon = "ph-flame"; badge = "danger"; }
-                    else if (lowerTitle.Contains("su")) { cat = "Su"; icon = "ph-drop"; badge = "info"; }
-                    else if (lowerTitle.Contains("aidat")) { cat = "Aidat"; icon = "ph-buildings"; badge = "secondary"; }
-                    else if (lowerTitle.Contains("internet") || lowerTitle.Contains("wifi") || lowerTitle.Contains("fiber")) { cat = "İnternet"; icon = "ph-wifi-high"; badge = "primary"; }
-                    else if (lowerTitle.Contains("tv") || lowerTitle.Contains("digitürk") || lowerTitle.Contains("netflix") || lowerTitle.Contains("d-smart")) { cat = "TV/Yayın"; icon = "ph-television"; badge = "dark"; }
-                    else if (lowerTitle.Contains("telefon") || lowerTitle.Contains("gsm") || lowerTitle.Contains("turkcell") || lowerTitle.Contains("vodafone") || lowerTitle.Contains("türk telekom")) { cat = "GSM"; icon = "ph-device-mobile"; badge = "success"; }
+                var (cat, cleanTitle, icon, badge) = GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveBillCategoryMeta(l.Title);
+                int dueDay = Math.Clamp(l.DueDayOfMonth ?? 15, 1, 31);
+                var dueDate = GMK360.Web.Helpers.PropertyPortfolioHelper.ComputeDueDateForMonth(now.Year, now.Month, dueDay);
+                int daysUntilDue = (dueDate.Date - today).Days;
 
-                    householdBills.Add(new HouseholdBillItem
+                var periodTag = GMK360.Web.Helpers.PropertyPortfolioHelper.BuildBillPeriodTag(l.Id, now.Year, now.Month);
+                var paidRecord = monthBillRecords.FirstOrDefault(r =>
+                    r.PropertyId == l.PropertyId
+                    && r.IsCompleted
+                    && (r.Description ?? "").Contains(periodTag, StringComparison.OrdinalIgnoreCase));
+
+                bool isPaid = paidRecord != null;
+                string urgencyStatus;
+                string urgencyBadgeClass;
+                if (isPaid)
+                {
+                    urgencyStatus = "Bu Ay Ödendi";
+                    urgencyBadgeClass = "bg-success bg-opacity-10 text-success border border-success border-opacity-25";
+                }
+                else if (daysUntilDue < 0)
+                {
+                    urgencyStatus = $"{Math.Abs(daysUntilDue)} Gün Gecikti";
+                    urgencyBadgeClass = "bg-danger text-white";
+                }
+                else if (daysUntilDue == 0)
+                {
+                    urgencyStatus = "Bugün Son Gün!";
+                    urgencyBadgeClass = "bg-danger bg-opacity-10 text-danger border border-danger";
+                }
+                else if (daysUntilDue <= 5)
+                {
+                    urgencyStatus = $"{daysUntilDue} Gün Kaldı";
+                    urgencyBadgeClass = "bg-warning text-dark";
+                }
+                else
+                {
+                    urgencyStatus = $"{daysUntilDue} Gün Kaldı";
+                    urgencyBadgeClass = "bg-light text-secondary border";
+                }
+
+                var propTitle = properties.FirstOrDefault(p => p.Id == l.PropertyId)?.Title ?? "Evim";
+
+                householdBills.Add(new HouseholdBillItem
+                {
+                    Id = l.Id,
+                    PropertyId = l.PropertyId,
+                    PropertyTitle = propTitle,
+                    Category = cat,
+                    Title = cleanTitle,
+                    SubscriberNo = string.IsNullOrWhiteSpace(l.ReferenceNumber) ? "-" : l.ReferenceNumber,
+                    DueDayOfMonth = dueDay,
+                    DueDateThisMonth = dueDate,
+                    DaysUntilDue = daysUntilDue,
+                    EstimatedMonthlyAmount = l.RecurringAmount ?? 0m,
+                    LastPaidAmount = paidRecord?.PaidAmount,
+                    IsPaidThisMonth = isPaid,
+                    PaidDateThisMonth = paidRecord?.DueDate,
+                    UrgencyStatus = urgencyStatus,
+                    UrgencyBadgeClass = urgencyBadgeClass,
+                    IconClass = icon,
+                    BadgeColor = badge,
+                    ProviderName = l.UtilityCompany?.Name ?? (cat == "Çocuk Eğitim / Kurs" ? "Kurs / Eğitim Kurumu" : cat == "Cep Telefonu" ? "GSM Operatörü" : cat == "Kira" ? "Kira Ödemesi" : cat == "Aidat" ? "Bina / Site Yönetimi" : "Sabit Ödeme")
+                });
+
+                if (!isPaid && dueDate >= today && dueDate <= next30Days)
+                {
+                    upcomingEvents.Add(new AgendaEvent
                     {
-                        Id = l.Id,
-                        Category = cat,
-                        Title = l.Title ?? "Fatura",
-                        SubscriberNo = l.ReferenceNumber ?? "-",
-                        DueDayOfMonth = l.DueDayOfMonth ?? 15,
-                        EstimatedMonthlyAmount = l.RecurringAmount ?? 0,
-                        LastPaidAmount = l.RecurringAmount,
-                        IsPaidThisMonth = (l.DueDayOfMonth.HasValue && l.DueDayOfMonth.Value > DateTime.UtcNow.Day) ? false : true,
+                        Date = dueDate,
+                        Title = $"{cleanTitle} ({cat})",
+                        PropertyName = propTitle,
+                        Amount = l.RecurringAmount ?? 0m,
+                        IsIncome = false,
                         IconClass = icon,
-                        BadgeColor = badge,
-                        ProviderName = l.UtilityCompany?.Name ?? "Hizmet Kurumu"
+                        ColorClass = daysUntilDue <= 3 ? "text-danger" : "text-warning",
+                        StatusText = urgencyStatus
                     });
                 }
             }
-            else
-            {
-                // Örnek hane bütçesi kalıpları (Kullanıcı sıfırdan gelince yol gösterici)
-                householdBills.AddRange(new[]
-                {
-                    new HouseholdBillItem { Id = 101, Category = "Elektrik", Title = "Ev Elektrik Faturası", SubscriberNo = "10482910", DueDayOfMonth = 12, EstimatedMonthlyAmount = 780, IconClass = "ph-lightning", BadgeColor = "warning", ProviderName = "Elektrik Dağıtım A.Ş." },
-                    new HouseholdBillItem { Id = 102, Category = "Doğalgaz", Title = "Doğalgaz & Isınma", SubscriberNo = "59201948", DueDayOfMonth = 18, EstimatedMonthlyAmount = 1450, IconClass = "ph-flame", BadgeColor = "danger", ProviderName = "Doğalgaz Dağıtım A.Ş." },
-                    new HouseholdBillItem { Id = 103, Category = "Su", Title = "Şebeke Su Faturası", SubscriberNo = "3829104", DueDayOfMonth = 20, EstimatedMonthlyAmount = 390, IconClass = "ph-drop", BadgeColor = "info", ProviderName = "Su ve Kanalizasyon İdaresi" },
-                    new HouseholdBillItem { Id = 104, Category = "Aidat", Title = "Apartman / Site Aidatı", SubscriberNo = "Daire No", DueDayOfMonth = 5, EstimatedMonthlyAmount = 650, IconClass = "ph-buildings", BadgeColor = "secondary", ProviderName = "Apartman Yönetimi" },
-                    new HouseholdBillItem { Id = 105, Category = "İnternet", Title = "Ev Fiber İnternet", SubscriberNo = "88291039", DueDayOfMonth = 22, EstimatedMonthlyAmount = 450, IconClass = "ph-wifi-high", BadgeColor = "primary", ProviderName = "Fiber İnternet" },
-                    new HouseholdBillItem { Id = 106, Category = "GSM", Title = "Aile Cep Telefonu Faturaları", SubscriberNo = "3 Hat", DueDayOfMonth = 25, EstimatedMonthlyAmount = 950, IconClass = "ph-device-mobile", BadgeColor = "success", ProviderName = "Mobil Operatör" }
-                });
-            }
 
-            var repairNeeds = new System.Collections.Generic.List<HouseholdRepairItem>
+            // Gün odaklı ajanda sıralaması: Önce geciken ve yaklaşan günler, en altta ödenenler
+            householdBills = householdBills
+                .OrderBy(b => b.IsPaidThisMonth ? 1 : 0)
+                .ThenBy(b => b.DaysUntilDue)
+                .ThenBy(b => b.DueDayOfMonth)
+                .ToList();
+
+            upcomingEvents = upcomingEvents.OrderBy(e => e.Date).ToList();
+
+            var repairNeeds = new List<HouseholdRepairItem>
             {
                 new HouseholdRepairItem { IssueTitle = "Kombi & Petek Yıllık Bakımı", Category = "Isıtma / Kombi", UrgencyLevel = "Sezonluk İhtiyaç", SuggestedActionUrl = "/Usta", ActionButtonText = "Kombi Ustası Çağır" },
                 new HouseholdRepairItem { IssueTitle = "Banyo & Mutfak Tesisat Kontrolü", Category = "Sıhhi Tesisat", UrgencyLevel = "Önleyici Bakım", SuggestedActionUrl = "/Usta", ActionButtonText = "Tesisatçı Bul" },
@@ -234,13 +298,22 @@ namespace GMK360.Web.Controllers
             var householdBudget = new HouseholdBudgetCockpitViewModel
             {
                 IsSingleApartmentFreeUser = properties.Count <= 1,
-                ApartmentName = primaryProperty?.Title ?? "Evim (Dairem)",
+                ApartmentName = primaryProperty?.Title ?? "Kişisel Daire & Hane Bütçem",
+                SelectedPropertyId = propertyId,
+                CurrentPeriodLabel = now.ToString("MMMM yyyy", new System.Globalization.CultureInfo("tr-TR")),
+                HasSavedItems = householdBills.Any(),
                 Bills = householdBills,
                 ActiveRepairNeeds = repairNeeds,
-                SeasonalAdvice = DateTime.UtcNow.Month >= 10 || DateTime.UtcNow.Month <= 3
+                SeasonalAdvice = now.Month >= 10 || now.Month <= 3
                     ? "Kış sezonu yaklaşıyor: Kombi ve petek temizliği ile faturanızda %20-25 tasarruf sağlayabilirsiniz."
                     : "İlkbahar / Yaz sezonu: Balkon su yalıtımı ve klima filtre kontrollerinizi tamamlamanızı öneririz."
             };
+
+            ViewBag.ActiveTab = string.IsNullOrWhiteSpace(tab)
+                ? (properties.Any() ? "household" : "household")
+                : tab.Trim().ToLowerInvariant();
+            ViewBag.UtilityCompanies = await _context.UtilityCompanies.Where(u => u.IsActive).OrderBy(u => u.Name).ToListAsync();
+            ViewBag.Cities = await _context.Cities.OrderBy(c => c.Name).ToListAsync();
 
             var vm = new DigitalHomeDashboardViewModel
             {
@@ -847,27 +920,260 @@ namespace GMK360.Web.Controllers
             return RedirectToAction(nameof(Details), new { id = propertyId });
         }
 
+        private async Task<Property> EnsureDefaultTrackingPropertyAsync(ApplicationUser user)
+        {
+            var prop = await _context.Properties
+                .Where(p => !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id))
+                .OrderByDescending(p => p.State == ListingState.PrivateTracking)
+                .ThenBy(p => p.Id)
+                .FirstOrDefaultAsync();
+            if (prop != null) return prop;
+
+            var (cityId, districtId, neighborhoodId) = await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureValidLocationAsync(_context, null, null, null);
+            var building = new Building
+            {
+                Name = $"{GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user, "Kişisel")} - Evim",
+                BlockName = "Müstakil / Daire",
+                StreetName = "Adres Belirtilmedi",
+                BuildingNumber = "1",
+                TotalUnits = 1,
+                TotalFloors = 1,
+                CityId = cityId,
+                DistrictId = districtId,
+                NeighborhoodId = neighborhoodId,
+                ManagerUserId = user.Id,
+                CreatedByUserId = user.Id,
+                CreatedAt = DateTime.UtcNow,
+                IsApproved = true
+            };
+            _context.Buildings.Add(building);
+            await _context.SaveChangesAsync();
+
+            var statusDef = await _context.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RENT")
+                         ?? await _context.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
+            var typeDef = await _context.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RESIDENTIAL")
+                       ?? await _context.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
+
+            prop = new Property
+            {
+                Title = "Evim / Kişisel Bütçe Takibi",
+                Description = "Daire içi sabit giderler, faturalar ve aile bütçe ajandası",
+                Price = 0m,
+                Currency = "TRY",
+                GrossArea = 100,
+                NetArea = 85,
+                RoomCount = "3+1",
+                State = ListingState.PrivateTracking,
+                ManagementRole = ManagementRole.Owner,
+                IsResident = true,
+                BuildingId = building.Id,
+                UserId = user.Id,
+                OwnerUserId = user.Id,
+                StatusId = statusDef?.Id ?? 1,
+                TypeId = typeDef?.Id ?? 1,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.Properties.Add(prop);
+            await _context.SaveChangesAsync();
+            return prop;
+        }
+
         [HttpPost]
-        public async Task<IActionResult> SaveSubscription(int propertyId, string title, int? utilityCompanyId, string referenceNumber, decimal? amount, int? dueDayOfMonth)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveSubscription(
+            int id,
+            int propertyId,
+            string? category,
+            string title,
+            int? utilityCompanyId,
+            string? referenceNumber,
+            decimal? amount,
+            int? dueDayOfMonth,
+            bool returnToIndex = false)
         {
             var user = await _userManager.GetUserAsync(User);
-            var property = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && p.UserId == user.Id);
-            if (property == null) return NotFound();
+            if (user == null) return Unauthorized();
 
-            var liability = new GMK360.Core.Entities.PropertyLiability
+            Property? property = null;
+            if (propertyId > 0)
             {
-                PropertyId = propertyId,
+                property = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+                if (property == null) return NotFound();
+            }
+            else
+            {
+                property = await EnsureDefaultTrackingPropertyAsync(user);
+            }
+
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                TempData["ErrorMessage"] = "Lütfen ödeme / fatura başlığını yazınız.";
+                return RedirectToAction(nameof(Index), new { tab = "household" });
+            }
+
+            var encodedTitle = GMK360.Web.Helpers.PropertyPortfolioHelper.EncodeCategorizedTitle(category, title);
+            var safeDueDay = dueDayOfMonth.HasValue ? Math.Clamp(dueDayOfMonth.Value, 1, 31) : 15;
+            var safeRef = string.IsNullOrWhiteSpace(referenceNumber) ? "-" : referenceNumber.Trim();
+
+            if (id > 0)
+            {
+                var existing = await _context.PropertyLiabilities
+                    .Include(l => l.Property)
+                    .FirstOrDefaultAsync(l => l.Id == id && !l.IsDeleted && (l.Property.UserId == user.Id || l.Property.OwnerUserId == user.Id));
+                if (existing == null) return NotFound();
+
+                existing.Title = encodedTitle;
+                existing.UtilityCompanyId = utilityCompanyId;
+                existing.ReferenceNumber = safeRef;
+                existing.RecurringAmount = amount ?? 0m;
+                existing.DueDayOfMonth = safeDueDay;
+                existing.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                TempData["SuccessMessage"] = $"'{title.Trim()}' kalemi güncellendi.";
+                return returnToIndex || propertyId <= 0
+                    ? RedirectToAction(nameof(Index), new { tab = "household" })
+                    : RedirectToAction(nameof(Details), new { id = existing.PropertyId });
+            }
+
+            var liability = new PropertyLiability
+            {
+                PropertyId = property.Id,
                 UtilityCompanyId = utilityCompanyId,
-                ReferenceNumber = referenceNumber,
-                Title = title,
-                RecurringAmount = amount,
-                DueDayOfMonth = dueDayOfMonth
+                ReferenceNumber = safeRef,
+                Title = encodedTitle,
+                RecurringAmount = amount ?? 0m,
+                DueDayOfMonth = safeDueDay,
+                CreatedAt = DateTime.UtcNow
             };
 
             _context.PropertyLiabilities.Add(liability);
             await _context.SaveChangesAsync();
 
-            return RedirectToAction(nameof(Details), new { id = propertyId });
+            TempData["SuccessMessage"] = $"'{title.Trim()}' her ayın {safeDueDay}. günü için bütçe ajandanıza eklendi.";
+            return returnToIndex || propertyId <= 0
+                ? RedirectToAction(nameof(Index), new { tab = "household" })
+                : RedirectToAction(nameof(Details), new { id = property.Id });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ToggleHouseholdBillPaid(int liabilityId, decimal? paidAmount = null)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var liability = await _context.PropertyLiabilities
+                .Include(l => l.Property)
+                .FirstOrDefaultAsync(l => l.Id == liabilityId && !l.IsDeleted && (l.Property.UserId == user.Id || l.Property.OwnerUserId == user.Id));
+            if (liability == null) return NotFound();
+
+            var now = DateTime.Now;
+            var startOfMonth = new DateTime(now.Year, now.Month, 1);
+            var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
+            var tag = GMK360.Web.Helpers.PropertyPortfolioHelper.BuildBillPeriodTag(liability.Id, now.Year, now.Month);
+            var (_, cleanTitle, _, _) = GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveBillCategoryMeta(liability.Title);
+
+            var existing = await _context.PropertyFinancialRecords
+                .FirstOrDefaultAsync(r => !r.IsDeleted
+                    && r.PropertyId == liability.PropertyId
+                    && r.ExpenseCategory == "HaneOdeme"
+                    && r.DueDate >= startOfMonth
+                    && r.DueDate <= endOfMonth
+                    && r.Description.Contains(tag));
+
+            if (existing != null && existing.IsCompleted)
+            {
+                existing.IsCompleted = false;
+                existing.PaidAmount = 0m;
+                existing.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                TempData["SuccessMessage"] = $"'{cleanTitle}' ödeme işareti geri alındı (Bekliyor).";
+            }
+            else
+            {
+                decimal amt = paidAmount.HasValue && paidAmount.Value > 0
+                    ? paidAmount.Value
+                    : (liability.RecurringAmount ?? 0m);
+
+                if (existing != null)
+                {
+                    existing.IsCompleted = true;
+                    existing.TotalAmount = amt;
+                    existing.PaidAmount = amt;
+                    existing.DueDate = DateTime.Now;
+                    existing.UpdatedAt = DateTime.UtcNow;
+                }
+                else
+                {
+                    _context.PropertyFinancialRecords.Add(new PropertyFinancialRecord
+                    {
+                        PropertyId = liability.PropertyId,
+                        ExpenseCategory = "HaneOdeme",
+                        Description = $"{tag} {cleanTitle}",
+                        TotalAmount = amt,
+                        PaidAmount = amt,
+                        DueDate = DateTime.Now,
+                        IsCompleted = true,
+                        DocumentUrl = "",
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await _context.SaveChangesAsync();
+                TempData["SuccessMessage"] = $"'{cleanTitle}' bu ay ({amt:N0} ₺) ödendi olarak işaretlendi.";
+            }
+
+            return RedirectToAction(nameof(Index), new { tab = "household" });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteHouseholdBill(int liabilityId)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var liability = await _context.PropertyLiabilities
+                .Include(l => l.Property)
+                .FirstOrDefaultAsync(l => l.Id == liabilityId && !l.IsDeleted && (l.Property.UserId == user.Id || l.Property.OwnerUserId == user.Id));
+            if (liability == null) return NotFound();
+
+            var (_, cleanTitle, _, _) = GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveBillCategoryMeta(liability.Title);
+            liability.IsDeleted = true;
+            liability.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = $"'{cleanTitle}' bütçe ajandanızdan silindi.";
+            return RedirectToAction(nameof(Index), new { tab = "household" });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> LoadSampleHouseholdTemplate()
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var prop = await EnsureDefaultTrackingPropertyAsync(user);
+            var existingCount = await _context.PropertyLiabilities.CountAsync(l => !l.IsDeleted && l.PropertyId == prop.Id);
+            if (existingCount == 0)
+            {
+                var samples = new[]
+                {
+                    new PropertyLiability { PropertyId = prop.Id, Title = "[CAT:Aidat] Apartman / Site Aidatı", ReferenceNumber = "Daire Aidatı", DueDayOfMonth = 5, RecurringAmount = 850m, CreatedAt = DateTime.UtcNow },
+                    new PropertyLiability { PropertyId = prop.Id, Title = "[CAT:Çocuk Eğitim / Kurs] Çocuk Yabancı Dil / Spor Kursu", ReferenceNumber = "Aylık Taksit", DueDayOfMonth = 10, RecurringAmount = 3200m, CreatedAt = DateTime.UtcNow },
+                    new PropertyLiability { PropertyId = prop.Id, Title = "[CAT:Elektrik] Ev Elektrik Faturası", ReferenceNumber = "Tesisat 10482910", DueDayOfMonth = 12, RecurringAmount = 780m, CreatedAt = DateTime.UtcNow },
+                    new PropertyLiability { PropertyId = prop.Id, Title = "[CAT:Doğalgaz] Doğalgaz & Kombi Faturası", ReferenceNumber = "Abone 59201948", DueDayOfMonth = 18, RecurringAmount = 1450m, CreatedAt = DateTime.UtcNow },
+                    new PropertyLiability { PropertyId = prop.Id, Title = "[CAT:Su] Şebeke Su Faturası", ReferenceNumber = "Sayaç 3829104", DueDayOfMonth = 20, RecurringAmount = 390m, CreatedAt = DateTime.UtcNow },
+                    new PropertyLiability { PropertyId = prop.Id, Title = "[CAT:İnternet / TV] Ev Fiber İnternet & Yayın", ReferenceNumber = "88291039", DueDayOfMonth = 22, RecurringAmount = 520m, CreatedAt = DateTime.UtcNow },
+                    new PropertyLiability { PropertyId = prop.Id, Title = "[CAT:Cep Telefonu] Aile Cep Telefonu Faturaları", ReferenceNumber = "3 Hat", DueDayOfMonth = 25, RecurringAmount = 1100m, CreatedAt = DateTime.UtcNow }
+                };
+                _context.PropertyLiabilities.AddRange(samples);
+                await _context.SaveChangesAsync();
+                TempData["SuccessMessage"] = "Örnek aylık hane & sabit ödeme ajandası eklendi! Tutarları veya günleri istediğiniz gibi düzenleyip silebilirsiniz.";
+            }
+
+            return RedirectToAction(nameof(Index), new { tab = "household" });
         }
 
 
@@ -1158,6 +1464,212 @@ namespace GMK360.Web.Controllers
             if (request == null) return NotFound();
             
             return View(request);
+        }
+
+        // --- EVİM360 ORTAK DAİRE KİMLİĞİ: AI DEĞERLEME, EMLAKÇI BUL VE TEK TIKLA İLAN ---
+
+        [HttpGet]
+        public async Task<IActionResult> GetPropertyValuationAndComparables(int propertyId)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var prop = await _context.Properties
+                .Include(p => p.Building).ThenInclude(b => b.City)
+                .Include(p => p.Building).ThenInclude(b => b.District)
+                .Include(p => p.Building).ThenInclude(b => b.Neighborhood)
+                .FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            if (prop == null) return NotFound();
+
+            var gemini = HttpContext.RequestServices.GetService<GMK360.Core.Interfaces.IGeminiAiService>();
+            var features = new List<string>();
+            if (!string.IsNullOrWhiteSpace(prop.FurnitureDetails)) features.Add(prop.FurnitureDetails);
+            var val = await GMK360.Web.Helpers.PropertyPortfolioHelper.BuildUnitValuationAsync(
+                _context,
+                gemini,
+                prop.Building,
+                $"{prop.Title} ({prop.RoomCount ?? "3+1"}, {prop.GrossArea} m²)",
+                prop.RoomCount,
+                prop.GrossArea,
+                prop.NetArea,
+                prop.FloorNumber ?? 1,
+                prop.Facade,
+                features);
+
+            return Json(new
+            {
+                success = true,
+                location = val.LocationLabel,
+                unitSummary = val.UnitSummary,
+                rentComparableCount = val.RentComparableCount,
+                saleComparableCount = val.SaleComparableCount,
+                avgRentPerSqm = val.AvgRentPerSqm,
+                avgSalePerSqm = val.AvgSalePerSqm,
+                estimatedMonthlyRent = val.EstimatedMonthlyRent,
+                estimatedSaleValue = val.EstimatedSaleValue,
+                reportHtml = val.AiValuationHtml
+            });
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetPropertyRegionConsultants(int propertyId)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var prop = await _context.Properties
+                .Include(p => p.Building)
+                .FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            if (prop == null) return NotFound();
+
+            var consultants = await GMK360.Web.Helpers.PropertyPortfolioHelper.FindRegionConsultantsAsync(
+                _context, prop.Building?.CityId, prop.Building?.DistrictId);
+            return Json(new { success = true, consultants });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SendPropertyAgentRequest(int propertyId, string consultantUserId, string mandateType = "Kiralık", decimal? targetPrice = null, string? note = null)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var prop = await _context.Properties
+                .Include(p => p.Building).ThenInclude(b => b.District)
+                .FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            if (prop == null) return NotFound();
+            if (string.IsNullOrWhiteSpace(consultantUserId))
+            {
+                TempData["ErrorMessage"] = "Lütfen bir emlak danışmanı seçiniz.";
+                return RedirectToAction(nameof(Index), new { tab = "properties" });
+            }
+
+            var senderName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user);
+            var priceText = (targetPrice ?? prop.Price) > 0 ? $"{(targetPrice ?? prop.Price):N0} ₺" : "Belirtilmedi";
+
+            string msgContent = $"[Evim360 - Mülk Sahibi {mandateType} Yetki Talebi] {senderName} ({user.PhoneNumber ?? user.Email}) → "
+                + $"{prop.Title} ({prop.Building?.District?.Name ?? ""}, {prop.RoomCount ?? "-"}, {prop.GrossArea} m²) için "
+                + $"hedef fiyat {priceText}.{(string.IsNullOrWhiteSpace(note) ? "" : " Not: " + note.Trim())}";
+
+            _context.Messages.Add(new Message
+            {
+                SenderId = user.Id,
+                ReceiverId = consultantUserId,
+                PropertyId = prop.Id,
+                Content = msgContent,
+                IsRead = false,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            _context.UserNotifications.Add(new UserNotification
+            {
+                ApplicationUserId = consultantUserId,
+                Title = $"Yeni {mandateType} Daire Danışmanlık Talebi",
+                Message = msgContent,
+                LinkUrl = $"/Property/Detail/{prop.Id}",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"🤝 '{prop.Title}' için seçtiğiniz emlak danışmanına '{mandateType}' çalışma talebi gönderildi!";
+            return RedirectToAction(nameof(Index), new { tab = "properties" });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PublishOwnHomeListing(int propertyId, string listingType = "Kiralık", decimal price = 0, string? title = null, string? description = null)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            if (prop == null) return NotFound();
+
+            bool isSale = string.Equals(listingType, "Satılık", StringComparison.OrdinalIgnoreCase);
+            var statusKeyword = isSale ? "Satılık" : "Kiralık";
+            var statusDef = await _context.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == (isSale ? "SALE" : "RENT"))
+                         ?? await _context.DefinitionValues.FirstOrDefaultAsync(v => v.Name.Contains(statusKeyword));
+            if (statusDef != null) prop.StatusId = statusDef.Id;
+
+            if (!string.IsNullOrWhiteSpace(title)) prop.Title = title.Trim();
+            if (!string.IsNullOrWhiteSpace(description)) prop.Description = description.Trim();
+            if (price > 0) prop.Price = price;
+            prop.State = ListingState.Active;
+            prop.UpdatedAt = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"🎉 '{prop.Title}' GMK360 Emlak Portalında '{statusKeyword}' ilan olarak yayına alındı!";
+            return RedirectToAction(nameof(Index), new { tab = "properties" });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> QuickSetupHomeProfile(
+            string buildingName,
+            int? cityId,
+            int? districtId,
+            string doorNumber,
+            string roomLayout,
+            int grossArea,
+            int netArea,
+            string? facade,
+            decimal? estimatedPrice)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var (validCityId, validDistrictId, validNeighborhoodId) =
+                await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureValidLocationAsync(_context, cityId, districtId, null);
+
+            var building = new Building
+            {
+                Name = string.IsNullOrWhiteSpace(buildingName) ? "Apartmanım" : buildingName.Trim(),
+                BlockName = "",
+                StreetName = "Adres Bilgisi",
+                BuildingNumber = "1",
+                TotalUnits = 1,
+                CityId = validCityId,
+                DistrictId = validDistrictId,
+                NeighborhoodId = validNeighborhoodId,
+                ManagerUserId = user.Id,
+                CreatedByUserId = user.Id,
+                CreatedAt = DateTime.UtcNow,
+                IsApproved = true
+            };
+            _context.Buildings.Add(building);
+            await _context.SaveChangesAsync();
+
+            var statusDef = await _context.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RENT")
+                         ?? await _context.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
+            var typeDef = await _context.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RESIDENTIAL")
+                       ?? await _context.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
+
+            var prop = new Property
+            {
+                Title = $"{building.Name} - {doorNumber?.Trim() ?? "Dairem"}",
+                Description = "Evim360 Daire Dijital Kimliği",
+                Price = estimatedPrice ?? 0m,
+                Currency = "TRY",
+                GrossArea = grossArea > 0 ? grossArea : 110,
+                NetArea = netArea > 0 ? netArea : 95,
+                RoomCount = string.IsNullOrWhiteSpace(roomLayout) ? "3+1" : roomLayout.Trim(),
+                DoorNumber = doorNumber?.Trim() ?? "Daire 1",
+                Facade = facade?.Trim(),
+                State = ListingState.PrivateTracking,
+                ManagementRole = ManagementRole.Owner,
+                IsResident = true,
+                BuildingId = building.Id,
+                UserId = user.Id,
+                OwnerUserId = user.Id,
+                StatusId = statusDef?.Id ?? 1,
+                TypeId = typeDef?.Id ?? 1,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.Properties.Add(prop);
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = $"🏠 '{prop.Title}' daire profiliniz oluşturuldu!";
+            return RedirectToAction(nameof(Index), new { tab = "properties" });
         }
     }
 }
