@@ -1103,8 +1103,8 @@ namespace GMK360.Web.Controllers
 
                 string productLabel = (moduleRole ?? "").Trim().ToLowerInvariant() switch
                 {
-                    "evim360" => "Evim360 — Hane Bütçesi & Dairem",
-                    "mulkum360" => "Mülküm360 — Mülk & Kiracı Kokpiti",
+                    "evim360" => "Evim360 - Hane Bütçesi ve Dairem",
+                    "mulkum360" => "Mülküm360 - Mülk ve Kiracı Kokpiti",
                     _ => "GMK360"
                 };
                 string displayName = !string.IsNullOrWhiteSpace(user.DisplayName) ? user.DisplayName : user.Email;
