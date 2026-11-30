@@ -92,13 +92,16 @@ namespace GMK360.Web.Controllers
                 : new List<BuildingManager>();
 
             // Yönetici olduğu siteler / binalar: Site (HousingComplex) veya bağımsız bina bazında TEKİL grupla (bloklara bölme)
+            bool allowFacilityFallback = user != null
+                && GMK360.Web.Helpers.PropertyPortfolioHelper.HasFacilityManagementAccess(User, user.ActiveModules);
+
             var managedBuildingsQuery = user != null
                 ? await _context.Buildings
                     .AsNoTracking()
                     .Include(b => b.HousingComplex)
                     .Where(b => b.ParentBuildingId == null && (
                         b.BuildingManagers.Any(m => m.UserId == user.Id && m.IsActive && m.Role == BuildingManagerRole.HeadManager)
-                        || (!b.BuildingManagers.Any(m => m.IsActive) && (b.ManagerUserId == user.Id || b.CreatedByUserId == user.Id))))
+                        || (allowFacilityFallback && !b.BuildingManagers.Any(m => m.IsActive) && (b.ManagerUserId == user.Id || b.CreatedByUserId == user.Id))))
                     .ToListAsync()
                 : new List<Building>();
 

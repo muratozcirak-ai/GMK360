@@ -252,11 +252,15 @@ namespace GMK360.Web.Controllers
                 viewModel.UnitCards.Add(card);
             }
 
-            // B) Sadece bağımsız Property olan (Unit'e bağlı olmayan ve kişisel bütçe taslağı olmayan) mülkler
+            // B) Sadece bağımsız Property olan (Unit'e bağlı olmayan ve Evim360 kişisel konut kaydı olmayan) mülkler
+            viewModel.Properties = myProperties
+                .Where(p => !GMK360.Web.Helpers.PropertyPortfolioHelper.IsPersonalHouseholdOnlyProperty(p, activeContractsMap.ContainsKey(p.Id)))
+                .ToList();
+
             foreach (var prop in myProperties)
             {
                 if (viewModel.UnitCards.Any(c => c.LinkedPropertyId == prop.Id || c.PropertyId == prop.Id)) continue;
-                if (prop.Title == "Evim / Kişisel Bütçe Takibi") continue;
+                if (GMK360.Web.Helpers.PropertyPortfolioHelper.IsPersonalHouseholdOnlyProperty(prop, activeContractsMap.ContainsKey(prop.Id))) continue;
                 if (prop.BuildingId > 0) distinctBuildingIds.Add(prop.BuildingId);
 
                 activeContractsMap.TryGetValue(prop.Id, out var activeContract);
@@ -1237,10 +1241,23 @@ namespace GMK360.Web.Controllers
                 .ToListAsync();
 
             var unitPropIds = units.Where(u => u.PropertyId.HasValue).Select(u => u.PropertyId!.Value).ToList();
-            var ownPropIds = await _context.Properties
+            var rawOwnProps = await _context.Properties.AsNoTracking()
                 .Where(p => !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id))
-                .Select(p => p.Id)
+                .Select(p => new { p.Id, p.Title, p.ManagementRole, p.IsResident, p.TenantName })
                 .ToListAsync();
+            var rawOwnPropIds = rawOwnProps.Select(p => p.Id).ToList();
+            var activeContractPropSet = rawOwnPropIds.Any()
+                ? (await _context.TenancyContracts.AsNoTracking()
+                    .Where(c => !c.IsDeleted && rawOwnPropIds.Contains(c.PropertyId) && c.IsActive)
+                    .Select(c => c.PropertyId)
+                    .Distinct()
+                    .ToListAsync()).ToHashSet()
+                : new HashSet<int>();
+            var ownPropIds = rawOwnProps
+                .Where(p => !GMK360.Web.Helpers.PropertyPortfolioHelper.IsPersonalHouseholdOnlyProperty(
+                    p.Title, p.ManagementRole, p.IsResident, p.TenantName, activeContractPropSet.Contains(p.Id)))
+                .Select(p => p.Id)
+                .ToList();
             var allPropIds = unitPropIds.Concat(ownPropIds).Distinct().ToList();
 
             decimal collectedRentInYear = allPropIds.Any()

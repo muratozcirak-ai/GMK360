@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using GMK360.Core.DTOs;
 using GMK360.Core.Entities;
@@ -552,6 +553,51 @@ namespace GMK360.Web.Helpers
                 .ThenByDescending(x => x.Rating)
                 .Take(12)
                 .ToList();
+        }
+
+        /// <summary>
+        /// Evim360 üzerinden girilen kişisel ikamet/kiracı konutlarını (üzerinde kiracı veya kira sözleşmesi yoksa)
+        /// Mülküm360 mülk sahibi portföyü, GMSİ vergi dökümü ve kota hesaplarından ayrıştırır.
+        /// </summary>
+        public static bool IsPersonalHouseholdOnlyProperty(Property? property, bool hasActiveContract)
+        {
+            if (property == null) return false;
+            return IsPersonalHouseholdOnlyProperty(
+                property.Title,
+                property.ManagementRole,
+                property.IsResident,
+                property.TenantName,
+                hasActiveContract);
+        }
+
+        public static bool IsPersonalHouseholdOnlyProperty(
+            string? title,
+            ManagementRole? managementRole,
+            bool isResident,
+            string? tenantName,
+            bool hasActiveContract)
+        {
+            if (string.Equals(title, "Evim / Kişisel Bütçe Takibi", StringComparison.Ordinal)) return true;
+            if (managementRole == ManagementRole.Tenant) return true;
+            return isResident && string.IsNullOrWhiteSpace(tenantName) && !hasActiveContract;
+        }
+
+        /// <summary>
+        /// Bina/Site Yönetimi atanmamış binalarda yalnızca ManagerUserId/CreatedByUserId üzerinden
+        /// yönetim erişimi (BuildingManager) hakkının yalnızca yetkili modül veya role sahip hesaplara verilmesini sağlar.
+        /// </summary>
+        public static bool HasFacilityManagementAccess(ClaimsPrincipal? principal, string? activeModules)
+        {
+            if (principal != null && (principal.IsInRole("Admin")
+                || principal.IsInRole("SuperAdmin")
+                || principal.IsInRole("BinaYoneticisi")
+                || principal.IsInRole("InsaatFirmasi")))
+            {
+                return true;
+            }
+
+            var modules = RoleLandingHelper.ParseModules(activeModules);
+            return modules.Contains("facility") || RoleLandingHelper.HasConstructionModule(activeModules);
         }
     }
 }

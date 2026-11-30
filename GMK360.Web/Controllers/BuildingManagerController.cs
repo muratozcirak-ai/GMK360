@@ -42,6 +42,22 @@ namespace GMK360.Web.Controllers
             return User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
         }
 
+        private bool HasFacilityFallbackAccess(string? userId)
+        {
+            if (IsAdminOrSuperAdmin() || User.IsInRole("BinaYoneticisi") || User.IsInRole("InsaatFirmasi"))
+            {
+                return true;
+            }
+
+            if (string.IsNullOrEmpty(userId)) return false;
+            var activeModules = _context.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.ActiveModules)
+                .FirstOrDefault();
+
+            return GMK360.Web.Helpers.PropertyPortfolioHelper.HasFacilityManagementAccess(User, activeModules);
+        }
+
         private bool CanAccessBuilding(Building? building, string? userId)
         {
             if (building == null) return false;
@@ -61,7 +77,8 @@ namespace GMK360.Web.Controllers
                     && (!m.TermEndDate.HasValue || m.TermEndDate.Value.Date >= today));
             }
 
-            return building.ManagerUserId == userId || building.CreatedByUserId == userId;
+            return HasFacilityFallbackAccess(userId)
+                && (building.ManagerUserId == userId || building.CreatedByUserId == userId);
         }
 
         private async Task<bool> CanEditGovernanceRecordsAsync(Building? building)
@@ -75,7 +92,8 @@ namespace GMK360.Web.Controllers
             bool hasRoster = await _context.BuildingManagers.AnyAsync(m => m.BuildingId == rootId);
             if (!hasRoster)
             {
-                return building.ManagerUserId == userId || building.CreatedByUserId == userId;
+                return HasFacilityFallbackAccess(userId)
+                    && (building.ManagerUserId == userId || building.CreatedByUserId == userId);
             }
 
             var today = DateTime.Today;
@@ -105,6 +123,7 @@ namespace GMK360.Web.Controllers
             if (!IsAdminOrSuperAdmin())
             {
                 var today = DateTime.Today;
+                bool allowFacilityFallback = HasFacilityFallbackAccess(userId);
                 query = query.Where(b =>
                     b.BuildingManagers.Any(m => m.IsActive)
                         ? b.BuildingManagers.Any(m =>
@@ -112,7 +131,7 @@ namespace GMK360.Web.Controllers
                             && m.IsActive
                             && m.Role != BuildingManagerRole.ReserveMember
                             && (!m.TermEndDate.HasValue || m.TermEndDate.Value.Date >= today))
-                        : (b.ManagerUserId == userId || b.CreatedByUserId == userId));
+                        : (allowFacilityFallback && (b.ManagerUserId == userId || b.CreatedByUserId == userId)));
             }
 
             return await query.OrderBy(b => b.Id).ToListAsync();
@@ -150,6 +169,7 @@ namespace GMK360.Web.Controllers
                 .Where(b => b.ParentBuildingId == null)
                 .AsQueryable();
 
+            bool allowFacilityFallback = HasFacilityFallbackAccess(userId);
             if (!User.IsInRole("Admin") && !User.IsInRole("SuperAdmin"))
             {
                 var today = DateTime.Today;
@@ -160,12 +180,18 @@ namespace GMK360.Web.Controllers
                             && m.IsActive
                             && m.Role != BuildingManagerRole.ReserveMember
                             && (!m.TermEndDate.HasValue || m.TermEndDate.Value.Date >= today))
-                        : (b.ManagerUserId == userId || b.CreatedByUserId == userId));
+                        : (allowFacilityFallback && (b.ManagerUserId == userId || b.CreatedByUserId == userId)));
             }
 
             var buildings = await query
                 .OrderBy(b => b.Id)
                 .ToListAsync();
+
+            if (!buildings.Any() && !allowFacilityFallback)
+            {
+                TempData["ErrorMessage"] = "Bina & Site Yönetimi paneline erişim yetkiniz bulunmamaktadır. Kişisel haneniz için Evim360 ajandanızı kullanabilirsiniz.";
+                return RedirectToAction("Hub", "Dashboard");
+            }
 
             // Yalnizca tohum/ornek verilerden kalan birebir ayni isimli coklu ornek kayit varsa koru (gercek bloklara dokunma)
             buildings = buildings
@@ -3187,8 +3213,8 @@ namespace GMK360.Web.Controllers
             string? meetingEndTime = null)
         {
             var userId = GetUserId();
-            var building = await _context.Buildings.Include(b => b.HousingComplex).FirstOrDefaultAsync(b => b.Id == buildingId && (b.ManagerUserId == userId || b.CreatedByUserId == userId || User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || _context.BuildingManagers.Any(m => m.BuildingId == (b.ParentBuildingId ?? b.Id) && m.UserId == userId && m.IsActive)));
-            if (building == null) return Unauthorized();
+            var building = await _context.Buildings.Include(b => b.HousingComplex).FirstOrDefaultAsync(b => b.Id == buildingId);
+            if (!CanAccessBuilding(building, userId)) return Unauthorized();
 
             DateTime effectiveDate = meetingDate;
             if (!string.IsNullOrWhiteSpace(meetingTime) && TimeSpan.TryParse(meetingTime, out var parsedTime))
@@ -3847,8 +3873,7 @@ namespace GMK360.Web.Controllers
         [HttpPost]
         public async Task<IActionResult> AddCommonFixture(int buildingId, string spaceName, string category, string itemName, string brand, string supplierName, string serviceName, string notes, DateTime? nextMaintenanceDate, double quantity = 1, string unit = "Adet")
         {
-            var userId = GetUserId();
-            var building = await _context.Buildings.FirstOrDefaultAsync(b => b.Id == buildingId && (b.ManagerUserId == userId || b.CreatedByUserId == userId || User.IsInRole("Admin") || User.IsInRole("SuperAdmin")));
+            var building = await GetManagedBuildingAsync(buildingId);
             if (building == null) return Unauthorized();
 
             var commonUnit = await _context.BuildingUnits.FirstOrDefaultAsync(u => u.BuildingId == buildingId && u.Category == "OrtakAlan_Blok");

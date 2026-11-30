@@ -301,10 +301,23 @@ namespace GMK360.Web.Services
                     || (string.Equals(s.PaymentStatus, "Trial", StringComparison.OrdinalIgnoreCase) && (!s.EndDate.HasValue || s.EndDate >= now)))
                 && (!s.EndDate.HasValue || s.EndDate >= now));
 
-            var ownedProps = await _context.Properties.AsNoTracking()
+            var rawOwnedProps = await _context.Properties.AsNoTracking()
                 .Where(p => !p.IsDeleted && (relatedUserIds.Contains(p.UserId) || (p.OwnerUserId != null && relatedUserIds.Contains(p.OwnerUserId))))
-                .Select(p => new { p.Id, p.BuildingId })
+                .Select(p => new { p.Id, p.BuildingId, p.Title, p.ManagementRole, p.IsResident, p.TenantName })
                 .ToListAsync();
+            var rawOwnedIds = rawOwnedProps.Select(p => p.Id).ToList();
+            var activeContractPropSet = rawOwnedIds.Any()
+                ? (await _context.TenancyContracts.AsNoTracking()
+                    .Where(c => !c.IsDeleted && rawOwnedIds.Contains(c.PropertyId) && c.IsActive)
+                    .Select(c => c.PropertyId)
+                    .Distinct()
+                    .ToListAsync()).ToHashSet()
+                : new HashSet<int>();
+            var ownedProps = rawOwnedProps
+                .Where(p => !GMK360.Web.Helpers.PropertyPortfolioHelper.IsPersonalHouseholdOnlyProperty(
+                    p.Title, p.ManagementRole, p.IsResident, p.TenantName, activeContractPropSet.Contains(p.Id)))
+                .Select(p => new { p.Id, p.BuildingId })
+                .ToList();
 
             var ownedUnitLinks = await _context.BuildingUnits.AsNoTracking()
                 .Where(u => !(u.Category ?? "").StartsWith("OrtakAlan")

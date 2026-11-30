@@ -188,46 +188,79 @@
             </div>
         }
 
-        <!-- 4. KİŞİSEL EVİM & MÜLK KOKPİTİ (Tüm kullanıcılar için standart; isteğe bağlı 15 gün demo -> Tek/Çoklu Mülk) -->
-        <div class="col-md-6 col-lg-4">
-            <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hub-card border-top border-4 border-dark">
-                <div class="bg-dark text-white p-4 text-center"><i class="bi bi-person-workspace display-5 text-warning"></i></div>
-                <div class="card-body p-4 text-center d-flex flex-column justify-content-between">
-                    <div>
-                        <span class="badge @(quotaSummary.HasPaidPropertyPlan ? "bg-success" : (quotaSummary.IsPropertyDemoActive ? "bg-primary" : (quotaSummary.IsPropertyDemoExpired ? "bg-danger" : "bg-warning text-dark"))) rounded-pill mb-2">
-                            @quotaSummary.PropertyPlanStatusLabel
-                        </span>
-                        <h5 class="fw-bold text-dark mb-1">Evim &amp; Mülk Kokpiti</h5>
-                        <p class="text-muted small mb-3">
-                            Sabit faturalar, daire içi foto/demirbaş, bölge analizi ve ilan.
-                            @if (!quotaSummary.HasPropertySubscriptionStarted)
-                            {
-                                <span class="d-block text-dark fw-semibold mt-1">Sunucu kotası için 15 günlük demoyu istediğiniz zaman başlatabilirsiniz.</span>
-                            }
-                        </p>
-                    </div>
-                    <div class="d-flex flex-column gap-2">
-                        @if (!quotaSummary.HasPropertySubscriptionStarted)
-                        {
-                            <form asp-action="StartPropertyDemo" asp-controller="Dashboard" method="post" class="m-0">
-                                @Html.AntiForgeryToken()
-                                <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill w-100">
-                                    ⏳ 15 Gün Ücretsiz Demo Başlat
-                                </button>
-                            </form>
-                        }
-                        <div class="d-flex gap-2">
-                            <a href="/DigitalHome/Index" class="btn btn-sm btn-outline-success rounded-pill flex-fill fw-semibold">
-                                <i class="bi bi-calendar2-check me-1"></i> Hane Bütçe Ajandam
+        <!-- 4. KİŞİSEL EVİM360 & MÜLKÜM360 KOKPİTİ -->
+        @{
+            bool isEvim360Primary = activeModules.Contains("individual") && !activeModules.Contains("owner") && ownerUnitCount == 0;
+        }
+        @if (isEvim360Primary)
+        {
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hub-card border-top border-4 border-success">
+                    <div class="bg-success text-white p-4 text-center"><i class="bi bi-house-check-fill display-5"></i></div>
+                    <div class="card-body p-4 text-center d-flex flex-column justify-content-between">
+                        <div>
+                            <span class="badge bg-success-subtle text-success rounded-pill mb-2">
+                                Evim360 • Hane &amp; Bütçe Takibi
+                            </span>
+                            <h5 class="fw-bold text-dark mb-1">Evim360 (Hane Bütçem)</h5>
+                            <p class="text-muted small mb-3">
+                                Faturalar, aidat, gelir/maaş ve sabit gider ajandanız.
+                            </p>
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            <a href="/DigitalHome/Index" class="btn btn-sm btn-success rounded-pill fw-semibold">
+                                <i class="bi bi-calendar2-check me-1"></i> Hane Bütçe Ajandama Git &rarr;
                             </a>
-                            <a href="/Landlord/Dashboard" class="btn btn-sm btn-dark rounded-pill flex-fill fw-semibold">
-                                <i class="bi bi-buildings me-1"></i> Kiracı &amp; Mülk Takibi
+                            <a href="/Landlord/Dashboard" class="btn btn-sm btn-outline-secondary rounded-pill fw-semibold">
+                                <i class="bi bi-buildings me-1"></i> Kiraya Verdiğim Mülkler (Mülküm360)
                             </a>
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
+        }
+        else
+        {
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hub-card border-top border-4 border-dark">
+                    <div class="bg-dark text-white p-4 text-center"><i class="bi bi-person-workspace display-5 text-warning"></i></div>
+                    <div class="card-body p-4 text-center d-flex flex-column justify-content-between">
+                        <div>
+                            <span class="badge @(quotaSummary.HasPaidPropertyPlan ? "bg-success" : (quotaSummary.IsPropertyDemoActive ? "bg-primary" : (quotaSummary.IsPropertyDemoExpired ? "bg-danger" : "bg-warning text-dark"))) rounded-pill mb-2">
+                                @quotaSummary.PropertyPlanStatusLabel
+                            </span>
+                            <h5 class="fw-bold text-dark mb-1">Mülküm360 &amp; Evim Kokpiti</h5>
+                            <p class="text-muted small mb-3">
+                                Sabit faturalar, daire içi foto/demirbaş, kiracı sözleşmeleri ve GMSİ takibi.
+                                @if (!quotaSummary.HasPropertySubscriptionStarted)
+                                {
+                                    <span class="d-block text-dark fw-semibold mt-1">Sunucu kotası için 15 günlük demoyu istediğiniz zaman başlatabilirsiniz.</span>
+                                }
+                            </p>
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            @if (!quotaSummary.HasPropertySubscriptionStarted)
+                            {
+                                <form asp-action="StartPropertyDemo" asp-controller="Dashboard" method="post" class="m-0">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill w-100">
+                                        ⏳ 15 Gün Ücretsiz Demo Başlat
+                                    </button>
+                                </form>
+                            }
+                            <div class="d-flex gap-2">
+                                <a href="/DigitalHome/Index" class="btn btn-sm btn-outline-success rounded-pill flex-fill fw-semibold">
+                                    <i class="bi bi-calendar2-check me-1"></i> Hane Bütçe Ajandam
+                                </a>
+                                <a href="/Landlord/Dashboard" class="btn btn-sm btn-dark rounded-pill flex-fill fw-semibold">
+                                    <i class="bi bi-buildings me-1"></i> Kiracı &amp; Mülk Takibi
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
 
         <!-- 5. DİĞER AKTİF İŞ MODÜLLERİ -->
         @if (activeModules.Contains("realestate"))
