@@ -186,6 +186,96 @@ namespace GMK360.Web.Helpers
             return (city.Id, district.Id, neighborhood.Id);
         }
 
+        private static string NormalizeBuildingNameToken(string? input)
+        {
+            if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+            var s = input.Trim().ToUpper(new System.Globalization.CultureInfo("tr-TR"));
+            s = s.Replace("APARTMANI", "").Replace("APT.", "").Replace("APT", "")
+                 .Replace("SİTESİ", "").Replace("SITESI", "").Replace("BLOK", "");
+            return string.Concat(s.Where(char.IsLetterOrDigit));
+        }
+
+        private static string NormalizeDoorNoToken(string? input)
+        {
+            if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+            var s = input.Trim().ToUpper(new System.Globalization.CultureInfo("tr-TR"))
+                .Replace("NO:", "").Replace("NO.", "").Replace("NO", "");
+            return string.Concat(s.Where(char.IsLetterOrDigit));
+        }
+
+        public static string FormatBuildingChoiceLabel(Building b)
+        {
+            var label = string.IsNullOrWhiteSpace(b.Name) ? "Kayıtlı Bina" : b.Name.Trim();
+            if (!string.IsNullOrWhiteSpace(b.BuildingNumber)) label += $" (No: {b.BuildingNumber.Trim()})";
+            if (b.HasBlock && !string.IsNullOrWhiteSpace(b.BlockName)) label += $" ({b.BlockName.Trim()} Blok)";
+            return label;
+        }
+
+        /// <summary>
+        /// Aynı sokak veya mahallede aynı kapı numarası / isimle açılmış mükerrer bina var mı kontrol eder.
+        /// Mevcut eski kayıtları etkilemeden yeni kayıtlarda tekil bina bağlantısı sağlar.
+        /// </summary>
+        public static async Task<Building?> FindDuplicateBuildingAsync(
+            ApplicationDbContext db,
+            int? streetId,
+            int? neighborhoodId,
+            string? buildingName,
+            string? buildingNumber,
+            string? blockName = null)
+        {
+            var normNo = NormalizeDoorNoToken(buildingNumber);
+            var normName = NormalizeBuildingNameToken(buildingName);
+            var normBlock = NormalizeBuildingNameToken(blockName);
+
+            List<Building> candidates;
+            if (streetId.HasValue && streetId.Value > 0)
+            {
+                candidates = await db.Buildings
+                    .AsNoTracking()
+                    .Where(b => b.StreetId == streetId.Value)
+                    .OrderBy(b => b.Id)
+                    .ToListAsync();
+            }
+            else if (neighborhoodId.HasValue && neighborhoodId.Value > 0)
+            {
+                candidates = await db.Buildings
+                    .AsNoTracking()
+                    .Where(b => b.NeighborhoodId == neighborhoodId.Value)
+                    .OrderBy(b => b.Id)
+                    .ToListAsync();
+            }
+            else
+            {
+                return null;
+            }
+
+            foreach (var b in candidates)
+            {
+                var cNo = NormalizeDoorNoToken(b.BuildingNumber);
+                var cName = NormalizeBuildingNameToken(b.Name);
+                var cBlock = NormalizeBuildingNameToken(b.BlockName);
+
+                bool blockCompatible = string.IsNullOrEmpty(normBlock) && string.IsNullOrEmpty(cBlock)
+                    || string.Equals(normBlock, cBlock, StringComparison.Ordinal);
+
+                // Sokak biliniyorsa: aynı kapı numarası (ve blok uyumu) tek başına aynı binayı işaret eder
+                if (streetId.HasValue && streetId.Value > 0 && !string.IsNullOrEmpty(normNo) && !string.IsNullOrEmpty(cNo)
+                    && string.Equals(normNo, cNo, StringComparison.Ordinal) && blockCompatible)
+                {
+                    return b;
+                }
+
+                // İsim ve blok birebir aynıysa (kapı no aynı veya biri boşsa)
+                if (!string.IsNullOrEmpty(normName) && string.Equals(normName, cName, StringComparison.Ordinal) && blockCompatible
+                    && (string.IsNullOrEmpty(normNo) || string.IsNullOrEmpty(cNo) || string.Equals(normNo, cNo, StringComparison.Ordinal)))
+                {
+                    return b;
+                }
+            }
+
+            return null;
+        }
+
         public static async Task<Property> EnsureLinkedPrivatePropertyForUnitAsync(
             ApplicationDbContext db,
             BuildingUnit unit,

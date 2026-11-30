@@ -416,25 +416,36 @@ namespace GMK360.Web.Controllers
                 var (validCityId, validDistrictId, validNeighborhoodId) =
                     await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureValidLocationAsync(_context, cityId, districtId, neighborhoodId);
 
-                targetBuilding = new Building
+                var cleanBldNo = string.IsNullOrWhiteSpace(buildingNumber) ? "1" : buildingNumber.Trim();
+                var existingDup = await GMK360.Web.Helpers.PropertyPortfolioHelper.FindDuplicateBuildingAsync(
+                    _context, null, validNeighborhoodId, buildingName, cleanBldNo, blockName);
+
+                if (existingDup != null)
                 {
-                    Name = buildingName.Trim(),
-                    BlockName = string.IsNullOrWhiteSpace(blockName) ? "" : blockName.Trim(),
-                    HasBlock = !string.IsNullOrWhiteSpace(blockName),
-                    CityId = validCityId,
-                    DistrictId = validDistrictId,
-                    NeighborhoodId = validNeighborhoodId,
-                    StreetName = string.IsNullOrWhiteSpace(streetName) ? "Merkez Sokak" : streetName.Trim(),
-                    BuildingNumber = string.IsNullOrWhiteSpace(buildingNumber) ? "1" : buildingNumber.Trim(),
-                    TotalUnits = 1,
-                    TotalFloors = 4,
-                    ManagerUserId = user.Id,
-                    CreatedByUserId = user.Id,
-                    CreatedAt = DateTime.UtcNow,
-                    IsApproved = true
-                };
-                _context.Buildings.Add(targetBuilding);
-                await _context.SaveChangesAsync();
+                    targetBuilding = existingDup;
+                }
+                else
+                {
+                    targetBuilding = new Building
+                    {
+                        Name = buildingName.Trim(),
+                        BlockName = string.IsNullOrWhiteSpace(blockName) ? "" : blockName.Trim(),
+                        HasBlock = !string.IsNullOrWhiteSpace(blockName),
+                        CityId = validCityId,
+                        DistrictId = validDistrictId,
+                        NeighborhoodId = validNeighborhoodId,
+                        StreetName = string.IsNullOrWhiteSpace(streetName) ? "Merkez Sokak" : streetName.Trim(),
+                        BuildingNumber = cleanBldNo,
+                        TotalUnits = 1,
+                        TotalFloors = 4,
+                        ManagerUserId = user.Id,
+                        CreatedByUserId = user.Id,
+                        CreatedAt = DateTime.UtcNow,
+                        IsApproved = true
+                    };
+                    _context.Buildings.Add(targetBuilding);
+                    await _context.SaveChangesAsync();
+                }
             }
 
             var unit = new BuildingUnit

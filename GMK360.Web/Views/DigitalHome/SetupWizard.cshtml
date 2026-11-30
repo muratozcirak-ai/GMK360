@@ -295,8 +295,12 @@
 
                         <!-- PANE 2: MÜLK ÖZELLİKLERİ -->
                         <div class="wizard-pane d-none" id="pane-2">
-                            <h4 class="fw-bold mb-4">Mülk Özellikleri</h4>
-                            <p class="text-muted mb-4">Mülkünüzün temel detaylarını ve donanımlarını girerek yapay zeka destekli değerleme için profilinizi oluşturun.</p>
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                                <div>
+                                    <h4 class="fw-bold mb-1">Mülk Özellikleri <span class="badge bg-light text-secondary border fw-normal fs-6 ms-1">İsteğe Bağlı</span></h4>
+                                    <p class="text-muted mb-0 small">Sadece bütçe &amp; fatura takibi yapacaksanız bu adımı boş geçebilirsiniz; m², oda ve bina yaşı bilgileri yalnızca ileride değerleme veya satış/kiralama ilanı vermek istediğinizde gerekir.</p>
+                                </div>
+                            </div>
                             
                             <div class="row g-4">
                                 <div class="col-md-12">
@@ -380,9 +384,14 @@
                                 </div>
                             </div>
                             
-                            <div class="mt-5 d-flex justify-content-between align-items-center">
+                            <div class="mt-5 d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <button type="button" class="btn btn-light fw-medium rounded-pill px-4" onclick="prevStep(1)"><i class="ph ph-caret-left me-2"></i> Geri</button>
-                                <button type="button" class="btn btn-primary btn-lg rounded-pill px-5 shadow" onclick="nextStep(3)">Sonraki Adım <i class="ph ph-caret-right ms-2"></i></button>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4 fw-semibold" onclick="nextStep(3)">
+                                        Detay Girmeden Geç <i class="ph ph-skip-forward ms-1"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-primary btn-lg rounded-pill px-5 shadow" onclick="nextStep(3)">Sonraki Adım <i class="ph ph-caret-right ms-2"></i></button>
+                                </div>
                             </div>
                         </div>
 
@@ -740,6 +749,23 @@
                     
                     if (result.success) {
                         document.getElementById('draftPropertyId').value = result.propertyId; // Sonraki adımlar için kaydet
+                    } else if (result.duplicateBuilding && result.existingBuildingId) {
+                        if (confirm(result.message + '\n\n"Tamam" derseniz mevcut kayıtlı bina seçilerek devam edilir.')) {
+                            formData.append('reuseExistingBuildingId', result.existingBuildingId);
+                            let retryRes = await fetch('/DigitalHome/SaveWizardStep1', {
+                                method: 'POST',
+                                body: formData
+                            });
+                            let retryJson = await retryRes.json();
+                            if (retryJson.success) {
+                                document.getElementById('draftPropertyId').value = retryJson.propertyId;
+                            } else {
+                                alert(retryJson.message || 'Adres kaydedilemedi.');
+                                return;
+                            }
+                        } else {
+                            return;
+                        }
                     } else {
                         if (result.requiresPro) {
                             var proModal = new bootstrap.Modal(document.getElementById('proRequiredModal'));

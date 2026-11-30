@@ -479,7 +479,8 @@ namespace GMK360.Web.Controllers
             string city, string district, string neighborhood, string streetId, 
             string propertySubTypeId, string isComplex, string buildingId, string selectedComplexName, 
             string newBuildingName, string newBuildingNo, string complexName, string complexBlock, 
-            string doorNumber, string lat, string lng, string normalBuildingBlockName)
+            string doorNumber, string lat, string lng, string normalBuildingBlockName,
+            int? reuseExistingBuildingId = null)
         {
             try
             {
@@ -569,7 +570,12 @@ namespace GMK360.Web.Controllers
 
                 Building buildingToUse = null;
 
-                if (parsedIsComplex)
+                if (reuseExistingBuildingId.HasValue && reuseExistingBuildingId.Value > 0)
+                {
+                    buildingToUse = await _context.Buildings.FirstOrDefaultAsync(b => b.Id == reuseExistingBuildingId.Value);
+                }
+
+                if (buildingToUse == null && parsedIsComplex)
                 {
                     string targetComplexName = selectedComplexName == "NEW" ? complexName : selectedComplexName;
                     
@@ -596,6 +602,21 @@ namespace GMK360.Web.Controllers
                     // 2. İlgili Bloğu Bul veya Yarat (Building)
                     if (selectedComplexName == "NEW")
                     {
+                        var dupComplexBld = await GMK360.Web.Helpers.PropertyPortfolioHelper.FindDuplicateBuildingAsync(
+                            _context, parsedStreetId, neighborhoodId, $"{targetComplexName} - {complexBlock} Blok", newBuildingNo, complexBlock);
+                        if (dupComplexBld != null)
+                        {
+                            var lbl = GMK360.Web.Helpers.PropertyPortfolioHelper.FormatBuildingChoiceLabel(dupComplexBld);
+                            return Ok(new
+                            {
+                                success = false,
+                                duplicateBuilding = true,
+                                existingBuildingId = dupComplexBld.Id,
+                                existingBuildingLabel = lbl,
+                                message = $"Bu sokakta '{lbl}' zaten kayıtlıdır! Mükerrer bina oluşmaması için kayıtlı binayı seçerek devam edebilirsiniz."
+                            });
+                        }
+
                         buildingToUse = new Building
                         {
                             Name = $"{targetComplexName} - {complexBlock} Blok",
@@ -662,6 +683,21 @@ namespace GMK360.Web.Controllers
                 {
                     if (buildingId == "NEW")
                     {
+                        var dupBuilding = await GMK360.Web.Helpers.PropertyPortfolioHelper.FindDuplicateBuildingAsync(
+                            _context, parsedStreetId, neighborhoodId, newBuildingName, newBuildingNo, normalBuildingBlockName);
+                        if (dupBuilding != null)
+                        {
+                            var lbl = GMK360.Web.Helpers.PropertyPortfolioHelper.FormatBuildingChoiceLabel(dupBuilding);
+                            return Ok(new
+                            {
+                                success = false,
+                                duplicateBuilding = true,
+                                existingBuildingId = dupBuilding.Id,
+                                existingBuildingLabel = lbl,
+                                message = $"Bu sokakta '{lbl}' binası zaten kayıtlıdır! Mükerrer kayıt oluşmaması için mevcut binayı seçerek devam edebilirsiniz."
+                            });
+                        }
+
                         buildingToUse = new Building
                         {
                             Name = newBuildingName ?? "",
@@ -746,7 +782,19 @@ namespace GMK360.Web.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> SaveWizardStep2(int propertyId, string title, int grossArea, int netArea, string roomCount, int bathroomCount, int floorNumber, string buildingAge, bool isFurnished, bool hasParking, bool hasElevator, bool hasShowerCabin)
+        public async Task<IActionResult> SaveWizardStep2(
+            int propertyId,
+            string? title = null,
+            int? grossArea = null,
+            int? netArea = null,
+            string? roomCount = null,
+            int? bathroomCount = null,
+            int? floorNumber = null,
+            string? buildingAge = null,
+            bool isFurnished = false,
+            bool hasParking = false,
+            bool hasElevator = false,
+            bool hasShowerCabin = false)
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
@@ -754,13 +802,13 @@ namespace GMK360.Web.Controllers
             var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && p.UserId == user.Id);
             if (prop == null) return NotFound();
 
-            prop.Title = string.IsNullOrWhiteSpace(title) ? prop.Title : title;
-            prop.GrossArea = grossArea;
-            prop.NetArea = netArea;
-            prop.RoomCount = roomCount;
-            prop.BathroomCount = bathroomCount;
-            prop.FloorNumber = floorNumber;
-            prop.BuildingAge = buildingAge;
+            if (!string.IsNullOrWhiteSpace(title)) prop.Title = title.Trim();
+            prop.GrossArea = grossArea ?? 0;
+            prop.NetArea = netArea ?? 0;
+            prop.RoomCount = roomCount?.Trim() ?? "";
+            prop.BathroomCount = bathroomCount ?? 1;
+            prop.FloorNumber = floorNumber ?? 0;
+            prop.BuildingAge = buildingAge?.Trim() ?? "";
             prop.IsFurnished = isFurnished;
             
             // To be thorough, we can add a text note about parking/elevator if we don't map them to exact DefinitionValues right now.
@@ -1757,23 +1805,35 @@ namespace GMK360.Web.Controllers
             var (validCityId, validDistrictId, validNeighborhoodId) =
                 await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureValidLocationAsync(_context, cityId, districtId, null);
 
-            var building = new Building
+            var cleanBuildingName = string.IsNullOrWhiteSpace(buildingName) ? "Apartmanım" : buildingName.Trim();
+            var existingDup = await GMK360.Web.Helpers.PropertyPortfolioHelper.FindDuplicateBuildingAsync(
+                _context, null, validNeighborhoodId, cleanBuildingName, "1", null);
+
+            Building building;
+            if (existingDup != null)
             {
-                Name = string.IsNullOrWhiteSpace(buildingName) ? "Apartmanım" : buildingName.Trim(),
-                BlockName = "",
-                StreetName = "Adres Bilgisi",
-                BuildingNumber = "1",
-                TotalUnits = 1,
-                CityId = validCityId,
-                DistrictId = validDistrictId,
-                NeighborhoodId = validNeighborhoodId,
-                ManagerUserId = user.Id,
-                CreatedByUserId = user.Id,
-                CreatedAt = DateTime.UtcNow,
-                IsApproved = true
-            };
-            _context.Buildings.Add(building);
-            await _context.SaveChangesAsync();
+                building = existingDup;
+            }
+            else
+            {
+                building = new Building
+                {
+                    Name = cleanBuildingName,
+                    BlockName = "",
+                    StreetName = "Adres Bilgisi",
+                    BuildingNumber = "1",
+                    TotalUnits = 1,
+                    CityId = validCityId,
+                    DistrictId = validDistrictId,
+                    NeighborhoodId = validNeighborhoodId,
+                    ManagerUserId = user.Id,
+                    CreatedByUserId = user.Id,
+                    CreatedAt = DateTime.UtcNow,
+                    IsApproved = true
+                };
+                _context.Buildings.Add(building);
+                await _context.SaveChangesAsync();
+            }
 
             var statusDef = await _context.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RENT")
                          ?? await _context.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
