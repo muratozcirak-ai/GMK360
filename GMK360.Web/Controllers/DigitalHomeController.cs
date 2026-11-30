@@ -176,28 +176,35 @@ namespace GMK360.Web.Controllers
             if (properties.Any())
             {
                 var propIdsAll = properties.Select(p => p.Id).ToList();
-                var anyAidatEverIds = await _context.PropertyLiabilities
-                    .IgnoreQueryFilters()
-                    .Where(l => propIdsAll.Contains(l.PropertyId) && l.Title.Contains("Aidat"))
-                    .Select(l => l.PropertyId)
-                    .Distinct()
+                var activeAidatRows = await _context.PropertyLiabilities
+                    .Where(l => !l.IsDeleted && propIdsAll.Contains(l.PropertyId) && l.Title.Contains("Aidat"))
                     .ToListAsync();
 
-                bool addedMissingAidat = false;
-                foreach (var p in properties.Where(p => p.DraftStep == 0 && p.Dues.HasValue && p.Dues.Value > 0 && !anyAidatEverIds.Contains(p.Id)))
+                bool syncedAidat = false;
+                foreach (var p in properties.Where(p => p.DraftStep == 0 && p.Dues.HasValue && p.Dues.Value > 0))
                 {
-                    _context.PropertyLiabilities.Add(new PropertyLiability
+                    var existingAidat = activeAidatRows.FirstOrDefault(l => l.PropertyId == p.Id);
+                    if (existingAidat == null)
                     {
-                        PropertyId = p.Id,
-                        Title = "[CAT:Aidat] Apartman / Site Aidatı",
-                        ReferenceNumber = "Daire Aidatı",
-                        DueDayOfMonth = 15,
-                        RecurringAmount = p.Dues!.Value,
-                        CreatedAt = DateTime.UtcNow
-                    });
-                    addedMissingAidat = true;
+                        _context.PropertyLiabilities.Add(new PropertyLiability
+                        {
+                            PropertyId = p.Id,
+                            Title = "[CAT:Aidat] Apartman / Site Aidatı",
+                            ReferenceNumber = "Daire Aidatı",
+                            DueDayOfMonth = 15,
+                            RecurringAmount = p.Dues!.Value,
+                            CreatedAt = DateTime.UtcNow
+                        });
+                        syncedAidat = true;
+                    }
+                    else if ((existingAidat.RecurringAmount ?? 0m) <= 0m)
+                    {
+                        existingAidat.RecurringAmount = p.Dues!.Value;
+                        existingAidat.UpdatedAt = DateTime.UtcNow;
+                        syncedAidat = true;
+                    }
                 }
-                if (addedMissingAidat)
+                if (syncedAidat)
                 {
                     await _context.SaveChangesAsync();
                 }
@@ -884,8 +891,8 @@ namespace GMK360.Web.Controllers
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
 
-            var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && p.UserId == user.Id);
-            if (prop == null) return NotFound();
+            var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            if (prop == null) return BadRequest(new { success = false, message = "Güncellenecek daire kaydı bulunamadı." });
 
             if (!string.IsNullOrWhiteSpace(title)) prop.Title = title.Trim();
             prop.GrossArea = grossArea ?? 0;
@@ -921,8 +928,8 @@ namespace GMK360.Web.Controllers
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
 
-            var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && p.UserId == user.Id);
-            if (prop == null) return NotFound();
+            var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            if (prop == null) return BadRequest(new { success = false, message = "Güncellenecek daire kaydı bulunamadı." });
 
             ManagementRole mRole = ManagementRole.Owner;
             bool isResident = true;
@@ -952,6 +959,103 @@ namespace GMK360.Web.Controllers
         }
 
         [HttpPost]
+        public async Task<IActionResult> UpdatePropertyQuickAddress(
+            int propertyId,
+            string buildingName,
+            string? buildingNo = null,
+            string? blockName = null,
+            string? doorNumber = null)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            var prop = await _context.Properties
+                .Include(p => p.Building)
+                .FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            if (prop == null) return BadRequest(new { success = false, message = "Daire kaydı bulunamadı." });
+
+            var cleanBuilding = (buildingName ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(cleanBuilding))
+            {
+                return BadRequest(new { success = false, message = "Bina / Site adı boş olamaz." });
+            }
+
+            var cleanBlock = (blockName ?? string.Empty).Trim();
+            var cleanNo = (buildingNo ?? string.Empty).Trim();
+            var cleanDoor = string.IsNullOrWhiteSpace(doorNumber) ? (prop.DoorNumber ?? "1") : doorNumber.Trim();
+
+            Building? targetBuilding = prop.Building;
+            if (targetBuilding != null)
+            {
+                bool sharedWithOthers = await _context.Properties.AnyAsync(p =>
+                        !p.IsDeleted && p.BuildingId == targetBuilding.Id && p.UserId != user.Id && p.OwnerUserId != user.Id)
+                    || await _context.BuildingUnits.AnyAsync(u =>
+                        u.BuildingId == targetBuilding.Id && u.OwnerUserId != null && u.OwnerUserId != user.Id);
+
+                if (!sharedWithOthers)
+                {
+                    targetBuilding.Name = cleanBuilding;
+                    targetBuilding.BlockName = cleanBlock;
+                    targetBuilding.HasBlock = !string.IsNullOrWhiteSpace(cleanBlock);
+                    if (!string.IsNullOrWhiteSpace(cleanNo)) targetBuilding.BuildingNumber = cleanNo;
+                }
+                else
+                {
+                    var dup = await GMK360.Web.Helpers.PropertyPortfolioHelper.FindDuplicateBuildingAsync(
+                        _context, targetBuilding.StreetId, targetBuilding.NeighborhoodId, cleanBuilding, cleanNo, cleanBlock);
+                    if (dup != null)
+                    {
+                        targetBuilding = dup;
+                    }
+                    else
+                    {
+                        targetBuilding = new Building
+                        {
+                            Name = cleanBuilding,
+                            HasBlock = !string.IsNullOrWhiteSpace(cleanBlock),
+                            BlockName = cleanBlock,
+                            BuildingNumber = string.IsNullOrWhiteSpace(cleanNo) ? targetBuilding.BuildingNumber : cleanNo,
+                            StreetId = targetBuilding.StreetId,
+                            StreetName = targetBuilding.StreetName ?? "",
+                            CityId = targetBuilding.CityId,
+                            DistrictId = targetBuilding.DistrictId,
+                            NeighborhoodId = targetBuilding.NeighborhoodId,
+                            ManagerUserId = user.Id,
+                            CreatedByUserId = user.Id,
+                            CreatedAt = DateTime.UtcNow,
+                            OnboardingStep = 1,
+                            IsApproved = true
+                        };
+                        _context.Buildings.Add(targetBuilding);
+                        await _context.SaveChangesAsync();
+                    }
+                    prop.BuildingId = targetBuilding.Id;
+                }
+            }
+
+            string newTitle = cleanBuilding;
+            if (targetBuilding != null && targetBuilding.HasBlock && !string.IsNullOrWhiteSpace(targetBuilding.BlockName))
+            {
+                newTitle += $" ({targetBuilding.BlockName} Blok)";
+            }
+            newTitle += $" No: {cleanDoor}";
+
+            prop.DoorNumber = cleanDoor;
+            prop.Title = newTitle;
+            prop.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                success = true,
+                buildingName = cleanBuilding,
+                doorNumber = cleanDoor,
+                propertyTitle = newTitle,
+                message = $"Adres bilgisi '{newTitle}' olarak güncellendi."
+            });
+        }
+
+        [HttpPost]
         public async Task<IActionResult> SaveWizardStep4(
             int propertyId, decimal? duesAmount, decimal? duesDay, decimal? rentAmount, int? rentPaymentDay, 
             DateTime? contractStartDate, DateTime? contractEndDate, string? payeeFirstName, string? payeeLastName, bool useIyzico, 
@@ -970,8 +1074,8 @@ namespace GMK360.Web.Controllers
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
 
-            var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && p.UserId == user.Id);
-            if (prop == null) return NotFound();
+            var prop = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+            if (prop == null) return BadRequest(new { success = false, message = "Güncellenecek daire kaydı bulunamadı." });
 
             prop.Dues = duesAmount;
             prop.Price = rentAmount ?? 0;

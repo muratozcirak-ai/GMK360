@@ -84,7 +84,7 @@
                 <div class="d-flex flex-wrap gap-2">
                     @foreach (var h in homesList.Take(2))
                     {
-                        <a href="/DigitalHome/SetupWizard?propertyId=@h.Id&step=2" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
+                        <a href="/DigitalHome/SetupWizard?propertyId=@h.Id&step=1" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
                             <i class="ph ph-pencil-simple me-1"></i> Düzenle: @h.Title
                         </a>
                     }
@@ -104,39 +104,39 @@
     }
 
     <!-- Progress Tracker -->
-    <div class="row mb-5">
+    <div class="row mb-4">
         <div class="col-12">
             <div class="d-flex align-items-center justify-content-between position-relative">
                 <div class="progress position-absolute w-100" style="height: 4px; z-index: 0; top: 50%; transform: translateY(-50%);">
                     <div class="progress-bar bg-primary" role="progressbar" style="width: 20%;" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100" id="wizardProgressBar"></div>
                 </div>
                 
-                <div class="position-relative z-1 text-center bg-white px-2">
-                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center mx-auto mb-2 shadow step-icon" id="icon-step-1" style="width: 40px; height: 40px; border: 4px solid #fff;">
+                <div class="position-relative z-1 text-center bg-white px-2" role="button" tabindex="0" onclick="goToWizardStep(1)" title="1. Adıma (Adres ve Bina Adı) dön">
+                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center mx-auto mb-2 shadow step-icon" id="icon-step-1" style="width: 40px; height: 40px; border: 4px solid #fff; cursor: pointer;">
                         <i class="ph-fill ph-map-pin"></i>
                     </div>
-                    <span class="fw-bold text-primary small d-block step-text" id="text-step-1">1. Adres</span>
+                    <span class="fw-bold text-primary small d-block step-text" id="text-step-1" style="cursor: pointer;">1. Adres</span>
                 </div>
                 
-                <div class="position-relative z-1 text-center bg-white px-2">
-                    <div class="rounded-circle bg-light text-secondary d-flex align-items-center justify-content-center mx-auto mb-2 step-icon" id="icon-step-2" style="width: 40px; height: 40px; border: 4px solid #fff;">
+                <div class="position-relative z-1 text-center bg-white px-2" role="button" tabindex="0" onclick="goToWizardStep(2)" title="2. Adıma (Mülk Özellikleri) geç">
+                    <div class="rounded-circle bg-light text-secondary d-flex align-items-center justify-content-center mx-auto mb-2 step-icon" id="icon-step-2" style="width: 40px; height: 40px; border: 4px solid #fff; cursor: pointer;">
                         <i class="ph ph-house"></i>
                     </div>
-                    <span class="text-muted small d-block step-text" id="text-step-2">2. Özellikler</span>
+                    <span class="text-muted small d-block step-text" id="text-step-2" style="cursor: pointer;">2. Özellikler</span>
                 </div>
 
-                <div class="position-relative z-1 text-center bg-white px-2">
-                    <div class="rounded-circle bg-light text-secondary d-flex align-items-center justify-content-center mx-auto mb-2 step-icon" id="icon-step-3" style="width: 40px; height: 40px; border: 4px solid #fff;">
+                <div class="position-relative z-1 text-center bg-white px-2" role="button" tabindex="0" onclick="goToWizardStep(3)" title="3. Adıma (Kullanım Rolü) geç">
+                    <div class="rounded-circle bg-light text-secondary d-flex align-items-center justify-content-center mx-auto mb-2 step-icon" id="icon-step-3" style="width: 40px; height: 40px; border: 4px solid #fff; cursor: pointer;">
                         <i class="ph ph-user-circle"></i>
                     </div>
-                    <span class="text-muted small d-block step-text" id="text-step-3">3. Rol</span>
+                    <span class="text-muted small d-block step-text" id="text-step-3" style="cursor: pointer;">3. Rol</span>
                 </div>
                 
-                <div class="position-relative z-1 text-center bg-white px-2">
-                    <div class="rounded-circle bg-light text-secondary d-flex align-items-center justify-content-center mx-auto mb-2 step-icon" id="icon-step-4" style="width: 40px; height: 40px; border: 4px solid #fff;">
+                <div class="position-relative z-1 text-center bg-white px-2" role="button" tabindex="0" onclick="goToWizardStep(4)" title="4. Adıma (Aidat ve Finans) geç">
+                    <div class="rounded-circle bg-light text-secondary d-flex align-items-center justify-content-center mx-auto mb-2 step-icon" id="icon-step-4" style="width: 40px; height: 40px; border: 4px solid #fff; cursor: pointer;">
                         <i class="ph ph-receipt"></i>
                     </div>
-                    <span class="text-muted small d-block step-text" id="text-step-4">4. Finans</span>
+                    <span class="text-muted small d-block step-text" id="text-step-4" style="cursor: pointer;">4. Finans</span>
                 </div>
                 
                 <div class="position-relative z-1 text-center bg-white px-2">
@@ -145,6 +145,9 @@
                     </div>
                     <span class="text-muted small d-block step-text" id="text-step-5">Bitti</span>
                 </div>
+            </div>
+            <div class="text-center text-muted small mt-2">
+                <i class="ph ph-info me-1"></i> Sıra başına dönmek veya bilgi düzeltmek için üstteki adım simgelerine (ör. <strong>1. Adres</strong>) doğrudan tıklayabilirsiniz.
             </div>
         </div>
     </div>
@@ -157,12 +160,55 @@
                     <form id="wizardForm" novalidate>
                         @Html.AntiForgeryToken()
                         <input type="hidden" id="draftPropertyId" name="propertyId" value="@(Model?.Id)" />
-                        <input type="hidden" id="editingPropertyIdInput" name="editingPropertyId" value="@(isEditingExisting ? Model?.Id : 0)" />
+                        <input type="hidden" id="editingPropertyIdInput" name="editingPropertyId" value="@(Model?.Id ?? 0)" />
                         <input type="hidden" id="initialDraftStep" value="@draftStep" />
                         
                         <!-- PANE 1: ADRES -->
                         <div class="wizard-pane active" id="pane-1">
                             <h4 class="fw-bold mb-4">Mülk ve Adres Bilgileri</h4>
+                            @if (Model != null && Model.Id > 0)
+                            {
+                                <div class="card border border-primary border-opacity-25 bg-primary bg-opacity-10 rounded-4 mb-4">
+                                    <div class="card-body p-3 p-md-4">
+                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                            <div>
+                                                <h6 class="fw-bold text-navy mb-0"><i class="ph-fill ph-pencil-simple text-primary me-1"></i> Kayıtlı Bina Adı &amp; Kapı No Hızlı Düzenleme</h6>
+                                                <small class="text-muted">Bina adını veya daire numarasını yanlış yazdıysanız konumu baştan seçmeden buradan hemen düzeltebilirsiniz.</small>
+                                            </div>
+                                            <span class="badge bg-white text-dark border" id="quickCurrentTitleBadge">@Model.Title</span>
+                                        </div>
+                                        <div class="row g-2">
+                                            <div class="col-md-5">
+                                                <label class="form-label small fw-bold text-muted mb-1">Bina / Site Adı</label>
+                                                <input type="text" id="quickBuildingNameInput" class="form-control premium-input uppercase-input" value="@(Model.Building?.Name ?? "")" placeholder="Örn: DENGE APARTMANI" />
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label class="form-label small fw-bold text-muted mb-1">Blok (Varsa)</label>
+                                                <input type="text" id="quickBlockNameInput" class="form-control premium-input uppercase-input" value="@(Model.Building?.BlockName ?? "")" placeholder="Örn: A" />
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label class="form-label small fw-bold text-muted mb-1">Dış Kapı No</label>
+                                                <input type="text" id="quickBuildingNoInput" class="form-control premium-input uppercase-input" value="@(Model.Building?.BuildingNumber ?? "")" placeholder="Örn: 12" />
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label class="form-label small fw-bold text-muted mb-1">Daire / İç Kapı No</label>
+                                                <input type="text" id="quickDoorNumberInput" class="form-control premium-input uppercase-input" value="@(Model.DoorNumber ?? "")" placeholder="Örn: 6" />
+                                            </div>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2 mt-3">
+                                            <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold" onclick="saveQuickAddressChanges(false)">
+                                                <i class="ph ph-check me-1"></i> Bina Adını / No Güncelle
+                                            </button>
+                                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold" onclick="saveQuickAddressChanges(true)">
+                                                Güncelle &amp; 2. Adıma Geç <i class="ph ph-caret-right ms-1"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-light btn-sm rounded-pill px-3" onclick="goToWizardStep(4)">
+                                                Doğrudan 4. Adıma (Aidat) Geç
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
                             <div class="row g-3 mb-4">
                                 <div class="col-md-8">
                                     <label class="form-label text-muted small fw-bold">Mülk Türü</label>
@@ -704,7 +750,7 @@
 
                             <div class="mt-5 d-flex justify-content-between align-items-center">
                                 <button type="button" class="btn btn-light fw-medium rounded-pill px-4" onclick="prevStep(3)"><i class="ph ph-caret-left me-2"></i> Geri</button>
-                                <button type="button" class="btn btn-success btn-lg rounded-pill px-5 shadow" onclick="nextStep(5)">Kaydı Tamamla <i class="ph ph-check-circle ms-2"></i></button>
+                                <button type="submit" id="btnFinishWizard" class="btn btn-success btn-lg rounded-pill px-5 shadow">Kaydı Tamamla <i class="ph ph-check-circle ms-2"></i></button>
                             </div>
                         </div>
 
@@ -744,6 +790,9 @@
 <script>
         // Adım Değiştirme (Asenkron - Kaydederek)
         async function nextStep(targetStep) {
+            if (targetStep === 5) {
+                return await submitWizardStep4();
+            }
             var targetPaneId = 'pane-' + targetStep;
             var form = document.getElementById('wizardForm');
             var formData = new FormData(form);
@@ -762,13 +811,13 @@
                 var globalSiteSelect = $('#globalSiteSearch').val();
                 
                 if (isComplex && globalSiteSelect && globalSiteSelect !== 'NEW') {
-                    formData.append('streetId', $('#hiddenStreetId').val());
-                    formData.append('city', $('#hiddenCity').val());
-                    formData.append('district', $('#hiddenDistrict').val());
-                    formData.append('neighborhood', $('#hiddenNeighborhood').val());
-                    formData.append('selectedComplexName', $('#hiddenComplexName').val());
+                    formData.set('streetId', $('#hiddenStreetId').val());
+                    formData.set('city', $('#hiddenCity').val());
+                    formData.set('district', $('#hiddenDistrict').val());
+                    formData.set('neighborhood', $('#hiddenNeighborhood').val());
+                    formData.set('selectedComplexName', $('#hiddenComplexName').val());
                 } else if (isComplex && globalSiteSelect === 'NEW') {
-                    formData.append('selectedComplexName', 'NEW');
+                    formData.set('selectedComplexName', 'NEW');
                 }
 
                 // AJAX isteği
@@ -787,10 +836,12 @@
                     let result = await response.json();
                     
                     if (result.success) {
-                        document.getElementById('draftPropertyId').value = result.propertyId; // Sonraki adımlar için kaydet
+                        document.getElementById('draftPropertyId').value = result.propertyId;
+                        var editInp = document.getElementById('editingPropertyIdInput');
+                        if (editInp) editInp.value = result.propertyId;
                     } else if (result.duplicateBuilding && result.existingBuildingId) {
                         if (confirm(result.message + '\n\n"Tamam" derseniz mevcut kayıtlı bina seçilerek devam edilir.')) {
-                            formData.append('reuseExistingBuildingId', result.existingBuildingId);
+                            formData.set('reuseExistingBuildingId', result.existingBuildingId);
                             let retryRes = await fetch('/DigitalHome/SaveWizardStep1', {
                                 method: 'POST',
                                 body: formData
@@ -798,6 +849,8 @@
                             let retryJson = await retryRes.json();
                             if (retryJson.success) {
                                 document.getElementById('draftPropertyId').value = retryJson.propertyId;
+                                var editInpRetry = document.getElementById('editingPropertyIdInput');
+                                if (editInpRetry) editInpRetry.value = retryJson.propertyId;
                             } else {
                                 alert(retryJson.message || 'Adres kaydedilemedi.');
                                 return;
@@ -825,7 +878,7 @@
             // Eğer pane-2'den pane-3'e geçiliyorsa (Step 2 -> 3) (Mülk Özellikleri kaydediliyor)
             if (targetPaneId === 'pane-3') {
                 var formDataStep2 = new FormData(form);
-                formDataStep2.append('propertyId', propertyId);
+                formDataStep2.set('propertyId', propertyId);
                 
                 try {
                     let response = await fetch('/DigitalHome/SaveWizardStep2', {
@@ -860,9 +913,9 @@
                 }
                 
                 var data = new FormData();
-                data.append('propertyId', propertyId);
-                data.append('userRole', role);
-                data.append('__RequestVerificationToken', document.querySelector('input[name="__RequestVerificationToken"]').value);
+                data.set('propertyId', propertyId);
+                data.set('userRole', role);
+                data.set('__RequestVerificationToken', document.querySelector('input[name="__RequestVerificationToken"]').value);
 
                 try {
                     let response = await fetch('/DigitalHome/SaveWizardStep3', {
@@ -883,8 +936,10 @@
             }
 
             // UI Geçişi
-            document.querySelectorAll('.wizard-pane').forEach(p => p.classList.add('d-none'));
-            document.querySelectorAll('.wizard-pane').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.wizard-pane').forEach(p => {
+                p.classList.add('d-none');
+                p.classList.remove('active');
+            });
             
             var targetPane = document.getElementById(targetPaneId);
             if(targetPane) {
@@ -901,18 +956,23 @@
             updateProgressTracker(targetStep);
         }
 
-        // Form Submit Handler (Step 3 Finalize)
-        document.getElementById('wizardForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            
+        async function submitWizardStep4() {
+            var form = document.getElementById('wizardForm');
             var propertyId = document.getElementById('draftPropertyId')?.value;
-            if(!propertyId) {
-                alert("Önceki adımlar eksik, lütfen baştan başlayın.");
-                return;
+            if (!propertyId) {
+                alert("Önceki adımlar eksik, lütfen 1. Adımdan başlayın.");
+                return false;
             }
 
-            var formData = new FormData(this);
-            formData.append('propertyId', propertyId);
+            var btnFinish = document.getElementById('btnFinishWizard');
+            var originalText = btnFinish ? btnFinish.innerHTML : '';
+            if (btnFinish) {
+                btnFinish.disabled = true;
+                btnFinish.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Kaydediliyor...';
+            }
+
+            var formData = new FormData(form);
+            formData.set('propertyId', propertyId);
 
             try {
                 let response = await fetch('/DigitalHome/SaveWizardStep4', {
@@ -921,27 +981,95 @@
                 });
                 let result = await response.json();
                 
-                if(result.success) {
+                if (result.success) {
                     window.location.href = result.redirectUrl;
+                    return true;
                 } else {
                     alert('Kayıt tamamlanırken bir hata oluştu: ' + (result.message || 'Bilinmeyen hata'));
                 }
-            } catch(e) {
-                console.error(e);
-                alert('Sunucuya bağlanırken veya işlem sırasında kritik bir hata oluştu.\nDetay: ' + e.message);
+            } catch (err) {
+                console.error(err);
+                alert('Sunucuya bağlanırken veya işlem sırasında kritik bir hata oluştu.\nDetay: ' + err.message);
+            } finally {
+                if (btnFinish) {
+                    btnFinish.disabled = false;
+                    btnFinish.innerHTML = originalText;
+                }
             }
+            return false;
+        }
+
+        // Form Submit Handler (Step 4 Finalize)
+        document.getElementById('wizardForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            await submitWizardStep4();
         });
 
-        function prevStep(step) {
-            document.querySelectorAll('.wizard-pane').forEach(p => p.classList.add('d-none'));
-            document.querySelectorAll('.wizard-pane').forEach(p => p.classList.remove('active'));
-            
-            var targetPane = document.getElementById('pane-' + step);
-            if(targetPane) {
+        function goToWizardStep(targetStep) {
+            var propertyId = document.getElementById('draftPropertyId')?.value;
+            if (targetStep > 1 && (!propertyId || parseInt(propertyId) <= 0)) {
+                alert('Önce 1. Adımda adresinizi kaydedin.');
+                return;
+            }
+            document.querySelectorAll('.wizard-pane').forEach(p => {
+                p.classList.add('d-none');
+                p.classList.remove('active');
+            });
+            var targetPane = document.getElementById('pane-' + targetStep);
+            if (targetPane) {
                 targetPane.classList.remove('d-none');
                 targetPane.classList.add('active');
             }
-            updateProgressTracker(step);
+            if (targetStep === 4) {
+                var role = document.getElementById('userRoleInput')?.value || 'OwnerLiving';
+                applyRoleUI(role);
+            }
+            updateProgressTracker(targetStep);
+        }
+
+        async function saveQuickAddressChanges(advanceToStep2) {
+            var propertyId = document.getElementById('draftPropertyId')?.value;
+            var buildingName = document.getElementById('quickBuildingNameInput')?.value?.trim();
+            var blockName = document.getElementById('quickBlockNameInput')?.value?.trim() || '';
+            var buildingNo = document.getElementById('quickBuildingNoInput')?.value?.trim() || '';
+            var doorNumber = document.getElementById('quickDoorNumberInput')?.value?.trim() || '';
+
+            if (!propertyId || !buildingName) {
+                alert('Bina / Site adı boş olamaz.');
+                return;
+            }
+
+            var fd = new FormData();
+            fd.append('propertyId', propertyId);
+            fd.append('buildingName', buildingName);
+            fd.append('blockName', blockName);
+            fd.append('buildingNo', buildingNo);
+            fd.append('doorNumber', doorNumber);
+            var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+            if (tokenEl) fd.append('__RequestVerificationToken', tokenEl.value);
+
+            try {
+                let res = await fetch('/DigitalHome/UpdatePropertyQuickAddress', { method: 'POST', body: fd });
+                let data = await res.json();
+                if (!res.ok || !data.success) {
+                    alert(data.message || 'Güncelleme başarısız oldu.');
+                    return;
+                }
+                var badge = document.getElementById('quickCurrentTitleBadge');
+                if (badge && data.propertyTitle) badge.textContent = data.propertyTitle;
+                if (advanceToStep2) {
+                    goToWizardStep(2);
+                } else {
+                    alert(data.message || 'Bina adı ve daire numarası güncellendi.');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Sunucuya bağlanılamadı.');
+            }
+        }
+
+        function prevStep(step) {
+            goToWizardStep(step);
         }
 
         function updateProgressTracker(step) {
