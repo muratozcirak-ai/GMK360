@@ -437,6 +437,7 @@ namespace GMK360.Web.Controllers
                     .Include(p => p.Building).ThenInclude(b => b.City)
                     .Include(p => p.Building).ThenInclude(b => b.District)
                     .Include(p => p.Building).ThenInclude(b => b.Neighborhood)
+                    .Include(p => p.Building).ThenInclude(b => b.Street)
                     .FirstOrDefaultAsync(p => p.Id == propertyId.Value && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
 
                 if (targetProperty != null)
@@ -453,10 +454,39 @@ namespace GMK360.Web.Controllers
             if (targetProperty == null)
             {
                 targetProperty = await _context.Properties
-                    .Include(p => p.Building)
+                    .Include(p => p.Building).ThenInclude(b => b.City)
+                    .Include(p => p.Building).ThenInclude(b => b.District)
+                    .Include(p => p.Building).ThenInclude(b => b.Neighborhood)
+                    .Include(p => p.Building).ThenInclude(b => b.Street)
                     .Where(p => p.UserId == user.Id && !p.IsDeleted && p.DraftStep > 0)
                     .OrderByDescending(p => p.CreatedAt)
                     .FirstOrDefaultAsync();
+            }
+
+            if (targetProperty?.Building != null)
+            {
+                var bld = targetProperty.Building;
+                if (bld.CityId > 0)
+                {
+                    ViewBag.SavedDistricts = await _context.Districts.AsNoTracking()
+                        .Where(d => d.CityId == bld.CityId).OrderBy(d => d.Name).ToListAsync();
+                }
+                if (bld.DistrictId > 0)
+                {
+                    ViewBag.SavedNeighborhoods = await _context.Neighborhoods.AsNoTracking()
+                        .Where(n => n.DistrictId == bld.DistrictId).OrderBy(n => n.Name).ToListAsync();
+                }
+                if (bld.NeighborhoodId > 0)
+                {
+                    ViewBag.SavedStreets = await _context.Streets.AsNoTracking()
+                        .Where(s => s.NeighborhoodId == bld.NeighborhoodId).OrderBy(s => s.Name).ToListAsync();
+                }
+                if (bld.StreetId.HasValue && bld.StreetId.Value > 0)
+                {
+                    ViewBag.SavedBuildings = await _context.Buildings.AsNoTracking()
+                        .Where(b => b.StreetId == bld.StreetId.Value && !b.HasBlock && b.IsApproved)
+                        .OrderBy(b => b.Name).ToListAsync();
+                }
             }
 
             ViewBag.IsEditingExisting = isEditingExisting;
@@ -822,11 +852,16 @@ namespace GMK360.Web.Controllers
 
                 if (editingProp != null)
                 {
+                    bool addressChanged = editingProp.BuildingId != buildingToUse.Id
+                        || !string.Equals(editingProp.DoorNumber, doorNumber, StringComparison.OrdinalIgnoreCase);
                     editingProp.BuildingId = buildingToUse.Id;
                     editingProp.DoorNumber = doorNumber ?? editingProp.DoorNumber ?? "1";
-                    editingProp.SubTypeId = parsedPropertySubTypeId;
+                    if (parsedPropertySubTypeId > 0)
+                    {
+                        editingProp.SubTypeId = parsedPropertySubTypeId;
+                    }
                     editingProp.UpdatedAt = DateTime.UtcNow;
-                    if (string.IsNullOrWhiteSpace(editingProp.Title))
+                    if (addressChanged || string.IsNullOrWhiteSpace(editingProp.Title))
                     {
                         editingProp.Title = title ?? "";
                     }

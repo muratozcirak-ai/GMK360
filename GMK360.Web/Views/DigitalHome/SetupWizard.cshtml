@@ -168,11 +168,25 @@
                             <h4 class="fw-bold mb-4">Mülk ve Adres Bilgileri</h4>
                             @if (Model != null && Model.Id > 0)
                             {
+                                var savedBld = Model.Building;
+                                string fullSavedLocation = string.Join(" / ", new[]
+                                {
+                                    savedBld?.City?.Name,
+                                    savedBld?.District?.Name,
+                                    savedBld?.Neighborhood?.Name,
+                                    savedBld?.Street?.Name ?? (string.IsNullOrWhiteSpace(savedBld?.StreetName) ? null : savedBld!.StreetName)
+                                }.Where(x => !string.IsNullOrWhiteSpace(x)));
                                 <div class="card border border-primary border-opacity-25 bg-primary bg-opacity-10 rounded-4 mb-4">
                                     <div class="card-body p-3 p-md-4">
-                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                                             <div>
-                                                <h6 class="fw-bold text-navy mb-0"><i class="ph-fill ph-pencil-simple text-primary me-1"></i> Kayıtlı Bina Adı &amp; Kapı No Hızlı Düzenleme</h6>
+                                                <h6 class="fw-bold text-navy mb-0"><i class="ph-fill ph-pencil-simple text-primary me-1"></i> Kayıtlı Adresiniz &amp; Bina Adı Hızlı Düzenleme</h6>
+                                                @if (!string.IsNullOrWhiteSpace(fullSavedLocation))
+                                                {
+                                                    <div class="small text-primary fw-semibold mt-1">
+                                                        <i class="ph-fill ph-map-pin me-1"></i> Kayıtlı Konum: @fullSavedLocation
+                                                    </div>
+                                                }
                                                 <small class="text-muted">Bina adını veya daire numarasını yanlış yazdıysanız konumu baştan seçmeden buradan hemen düzeltebilirsiniz.</small>
                                             </div>
                                             <span class="badge bg-white text-dark border" id="quickCurrentTitleBadge">@Model.Title</span>
@@ -209,15 +223,23 @@
                                     </div>
                                 </div>
                             }
+                            @{
+                                int? savedSubType = Model?.SubTypeId is int st && st >= 1 && st <= 4 ? st : (Model != null && Model.Id > 0 ? 1 : (int?)null);
+                                var curBld = Model?.Building;
+                                var savedDistricts = ViewBag.SavedDistricts as IEnumerable<GMK360.Core.Entities.District>;
+                                var savedNeighborhoods = ViewBag.SavedNeighborhoods as IEnumerable<GMK360.Core.Entities.Neighborhood>;
+                                var savedStreets = ViewBag.SavedStreets as IEnumerable<GMK360.Core.Entities.Street>;
+                                var savedBuildings = ViewBag.SavedBuildings as IEnumerable<GMK360.Core.Entities.Building>;
+                            }
                             <div class="row g-3 mb-4">
                                 <div class="col-md-8">
                                     <label class="form-label text-muted small fw-bold">Mülk Türü</label>
                                     <select name="propertySubTypeId" id="propertyTypeSelect" class="form-select form-select-lg premium-input" required>
                                         <option value="">Seçiniz</option>
-                                        <option value="1">Daire / Apartman Dairesi</option>
-                                        <option value="2">Müstakil Ev</option>
-                                        <option value="3">Villa</option>
-                                        <option value="4">İş Yeri / Ofis</option>
+                                        <option value="1" selected="@(savedSubType == 1)">Daire / Apartman Dairesi</option>
+                                        <option value="2" selected="@(savedSubType == 2)">Müstakil Ev</option>
+                                        <option value="3" selected="@(savedSubType == 3)">Villa</option>
+                                        <option value="4" selected="@(savedSubType == 4)">İş Yeri / Ofis</option>
                                     </select>
                                 </div>
                                 <div class="col-md-4 d-flex align-items-end" id="isComplexWrapper" style="display: none !important;">
@@ -249,22 +271,36 @@
                                         {
                                             foreach(var city in ViewBag.Cities)
                                             {
-                                                <option value="@city.Name" data-id="@city.Id">@city.Name</option>
+                                                <option value="@city.Name" data-id="@city.Id" selected="@(curBld != null && curBld.CityId == city.Id)">@city.Name</option>
                                             }
                                         }
                                     </select>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label text-muted small fw-bold">İlçe</label>
-                                    <select name="district" id="districtSelect" class="form-select form-select-lg premium-input" disabled required>
-                                        <option value="">Önce İl Seçiniz</option>
+                                    <select name="district" id="districtSelect" class="form-select form-select-lg premium-input" disabled="@(savedDistricts == null)" required>
+                                        <option value="">@(savedDistricts != null ? "İlçe Seçiniz" : "Önce İl Seçiniz")</option>
+                                        @if (savedDistricts != null)
+                                        {
+                                            foreach (var d in savedDistricts)
+                                            {
+                                                <option value="@d.Name" data-id="@d.Id" selected="@(curBld != null && curBld.DistrictId == d.Id)">@d.Name</option>
+                                            }
+                                        }
                                     </select>
                                 </div>
                                 
                                 <div class="col-md-12">
                                     <label class="form-label text-muted small fw-bold">Mahalle / Köy</label>
-                                    <select name="neighborhood" id="neighborhoodSelect" class="form-select form-select-lg premium-input" disabled required>
-                                        <option value="">Önce İlçe Seçiniz</option>
+                                    <select name="neighborhood" id="neighborhoodSelect" class="form-select form-select-lg premium-input" disabled="@(savedNeighborhoods == null)" required>
+                                        <option value="">@(savedNeighborhoods != null ? "Mahalle / Köy Seçiniz" : "Önce İlçe Seçiniz")</option>
+                                        @if (savedNeighborhoods != null)
+                                        {
+                                            foreach (var n in savedNeighborhoods)
+                                            {
+                                                <option value="@n.Name" data-id="@n.Id" selected="@(curBld != null && curBld.NeighborhoodId == n.Id)">@n.Name</option>
+                                            }
+                                        }
                                     </select>
                                 </div>
                                 
@@ -272,15 +308,39 @@
 
                                 <div class="col-md-12" id="streetSelectArea">
                                     <label class="form-label text-muted small fw-bold">Cadde / Sokak</label>
-                                    <select name="streetId" id="streetSelect" class="form-select form-select-lg premium-input" disabled required>
-                                        <option value="">Önce Mahalle Seçiniz</option>
+                                    <select name="streetId" id="streetSelect" class="form-select form-select-lg premium-input" disabled="@(savedStreets == null)" required>
+                                        <option value="">@(savedStreets != null ? "Cadde / Sokak Seçiniz" : "Önce Mahalle Seçiniz")</option>
+                                        @if (savedStreets != null)
+                                        {
+                                            foreach (var s in savedStreets)
+                                            {
+                                                <option value="@s.Id" data-id="@s.Id" selected="@(curBld != null && curBld.StreetId == s.Id)">@s.Name</option>
+                                            }
+                                        }
                                     </select>
                                 </div>
                                 
                                 <div class="col-md-12" id="buildingSelectArea">
                                     <label class="form-label text-muted small fw-bold">Bina Seçimi</label>
-                                    <select name="buildingId" id="buildingSelect" class="form-select form-select-lg premium-input" disabled required>
-                                        <option value="">Önce Sokak Seçiniz</option>
+                                    <select name="buildingId" id="buildingSelect" class="form-select form-select-lg premium-input" disabled="@(curBld == null)" required>
+                                        <option value="">@(curBld != null ? "Bina Seçiniz" : "Önce Sokak Seçiniz")</option>
+                                        @if (savedBuildings != null)
+                                        {
+                                            foreach (var b in savedBuildings)
+                                            {
+                                                var lbl = b.Name + (!string.IsNullOrWhiteSpace(b.BuildingNumber) ? $" (No: {b.BuildingNumber})" : "") + (!string.IsNullOrWhiteSpace(b.BlockName) ? $" ({b.BlockName} Blok)" : "");
+                                                <option value="@b.Id" data-id="@b.Id" selected="@(curBld != null && curBld.Id == b.Id)">@lbl</option>
+                                            }
+                                        }
+                                        @if (curBld != null && (savedBuildings == null || !savedBuildings.Any(b => b.Id == curBld.Id)))
+                                        {
+                                            var curLbl = curBld.Name + (!string.IsNullOrWhiteSpace(curBld.BuildingNumber) ? $" (No: {curBld.BuildingNumber})" : "") + (!string.IsNullOrWhiteSpace(curBld.BlockName) ? $" ({curBld.BlockName} Blok)" : "");
+                                            <option value="@curBld.Id" data-id="@curBld.Id" selected>@curLbl</option>
+                                        }
+                                        @if (curBld != null)
+                                        {
+                                            <option value="NEW" class="fw-bold text-primary">+ Listede Yok (Yeni Ekle)</option>
+                                        }
                                     </select>
                                 </div>
 
@@ -352,9 +412,9 @@
                                     </script>
                                 </div>
                                 
-                                <div class="col-md-6 mt-3 d-none" id="doorNumberArea">
+                                <div class="col-md-6 mt-3 @(Model?.Building != null ? "" : "d-none")" id="doorNumberArea">
                                     <label class="form-label text-muted small fw-bold">İç Kapı / Daire No</label>
-                                    <input type="text" name="doorNumber" class="form-control form-control-lg premium-input uppercase-input" placeholder="Örn: 5">
+                                    <input type="text" name="doorNumber" id="doorNumberInput" class="form-control form-control-lg premium-input uppercase-input" placeholder="Örn: 5" value="@(Model?.DoorNumber ?? "")">
                                 </div>
 
                                 <!-- Koordinat Alanı -->
@@ -364,14 +424,14 @@
                                         <button type="button" class="btn btn-outline-primary fw-bold" data-bs-toggle="modal" data-bs-target="#mapModal">
                                             <i class="ph-fill ph-map-pin me-1"></i> Haritadan Seç
                                         </button>
-                                        <input type="text" name="lat" id="ncLat" class="form-control premium-input bg-light text-muted" placeholder="Enlem" readonly />
-                                        <input type="text" name="lng" id="ncLng" class="form-control premium-input bg-light text-muted" placeholder="Boylam" readonly />
+                                        <input type="text" name="lat" id="ncLat" class="form-control premium-input bg-light text-muted" placeholder="Enlem" value="@(Model?.Building?.Latitude?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" readonly />
+                                        <input type="text" name="lng" id="ncLng" class="form-control premium-input bg-light text-muted" placeholder="Boylam" value="@(Model?.Building?.Longitude?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" readonly />
                                     </div>
                                     <div class="form-text text-muted small mt-1"><i class="ph ph-info"></i> Haritadan seçtiğiniz konum buraya otomatik yansır.</div>
                                 </div>
 
                             <div class="mt-5 d-flex justify-content-between align-items-center">
-                                <a href="/CustomerDashboard" class="text-muted text-decoration-none hover-primary fw-medium">İptal</a>
+                                <a href="/DigitalHome/Index" class="text-muted text-decoration-none hover-primary fw-medium">İptal</a>
                                 <button type="button" class="btn btn-primary btn-lg rounded-pill px-5 shadow" onclick="nextStep(2)">Sonraki Adım <i class="ph ph-caret-right ms-2"></i></button>
                             </div>
                         </div>
