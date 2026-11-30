@@ -173,6 +173,36 @@ namespace GMK360.Web.Controllers
             }
 
             // 4. Hane Bütçesi & Gün Odaklı Ödeme Ajandası (Kira, Aidat, Faturalar, Cep Tel, İnternet, Çocuk Kursu)
+            if (properties.Any())
+            {
+                var propIdsAll = properties.Select(p => p.Id).ToList();
+                var anyAidatEverIds = await _context.PropertyLiabilities
+                    .IgnoreQueryFilters()
+                    .Where(l => propIdsAll.Contains(l.PropertyId) && l.Title.Contains("Aidat"))
+                    .Select(l => l.PropertyId)
+                    .Distinct()
+                    .ToListAsync();
+
+                bool addedMissingAidat = false;
+                foreach (var p in properties.Where(p => p.DraftStep == 0 && p.Dues.HasValue && p.Dues.Value > 0 && !anyAidatEverIds.Contains(p.Id)))
+                {
+                    _context.PropertyLiabilities.Add(new PropertyLiability
+                    {
+                        PropertyId = p.Id,
+                        Title = "[CAT:Aidat] Apartman / Site Aidatı",
+                        ReferenceNumber = "Daire Aidatı",
+                        DueDayOfMonth = 15,
+                        RecurringAmount = p.Dues!.Value,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    addedMissingAidat = true;
+                }
+                if (addedMissingAidat)
+                {
+                    await _context.SaveChangesAsync();
+                }
+            }
+
             var liabilities = filteredPropertyIds.Any()
                 ? await _context.PropertyLiabilities
                     .Include(l => l.UtilityCompany)
@@ -383,23 +413,54 @@ namespace GMK360.Web.Controllers
             return View(vm);
         }
 
-        // GET: Dijital Evim Kurulum Sihirbazı (Adım 1: Adres)
-        public async Task<IActionResult> SetupWizard()
+        // GET: Dijital Evim Kurulum Sihirbazı (Adım 1: Adres / Mevcut Mülk Düzenleme)
+        public async Task<IActionResult> SetupWizard(int? propertyId = null, int? step = null)
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Challenge();
 
-            // Sadece şehirleri getiriyoruz, ilçe vb. Ajax ile dolacak
             ViewBag.Cities = await _context.Cities.OrderBy(c => c.Name).ToListAsync();
 
-            // Varsa yarım kalmış taslak mülk (draft) kaydını bulalım
-            var draftProperty = await _context.Properties
-                .Include(p => p.Building)
-                .Where(p => p.UserId == user.Id && p.DraftStep > 0)
-                .OrderByDescending(p => p.CreatedAt)
-                .FirstOrDefaultAsync();
+            Property? targetProperty = null;
+            bool isEditingExisting = false;
 
-            return View(draftProperty);
+            if (propertyId.HasValue && propertyId.Value > 0)
+            {
+                targetProperty = await _context.Properties
+                    .Include(p => p.Building).ThenInclude(b => b.City)
+                    .Include(p => p.Building).ThenInclude(b => b.District)
+                    .Include(p => p.Building).ThenInclude(b => b.Neighborhood)
+                    .FirstOrDefaultAsync(p => p.Id == propertyId.Value && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+
+                if (targetProperty != null)
+                {
+                    isEditingExisting = true;
+                    ViewBag.InitialStep = step.HasValue ? Math.Clamp(step.Value, 1, 4) : 2;
+                    var existingAidat = await _context.PropertyLiabilities
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(l => !l.IsDeleted && l.PropertyId == targetProperty.Id && l.Title.Contains("Aidat"));
+                    ViewBag.ExistingDuesDay = existingAidat?.DueDayOfMonth ?? 15;
+                }
+            }
+
+            if (targetProperty == null)
+            {
+                targetProperty = await _context.Properties
+                    .Include(p => p.Building)
+                    .Where(p => p.UserId == user.Id && !p.IsDeleted && p.DraftStep > 0)
+                    .OrderByDescending(p => p.CreatedAt)
+                    .FirstOrDefaultAsync();
+            }
+
+            ViewBag.IsEditingExisting = isEditingExisting;
+            ViewBag.CompletedHomes = await _context.Properties
+                .AsNoTracking()
+                .Where(p => !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id) && p.DraftStep == 0)
+                .OrderByDescending(p => p.Id)
+                .Select(p => new { p.Id, p.Title, p.DoorNumber })
+                .ToListAsync();
+
+            return View(targetProperty);
         }
 
         [HttpGet]
@@ -480,7 +541,8 @@ namespace GMK360.Web.Controllers
             string propertySubTypeId, string isComplex, string buildingId, string selectedComplexName, 
             string newBuildingName, string newBuildingNo, string complexName, string complexBlock, 
             string doorNumber, string lat, string lng, string normalBuildingBlockName,
-            int? reuseExistingBuildingId = null)
+            int? reuseExistingBuildingId = null,
+            int? editingPropertyId = null)
         {
             try
             {
@@ -511,8 +573,16 @@ namespace GMK360.Web.Controllers
                     return BadRequest("Geçersiz konum bilgisi.");
                 }
 
-                // --- TCKN & 1 ÜCRETSİZ DAİRE KOTASI KONTROLÜ ---
-                var quotaSvc = HttpContext.RequestServices.GetService<GMK360.Web.Services.SaasSubscriptionService>();
+                Property? editingProp = null;
+                if (editingPropertyId.HasValue && editingPropertyId.Value > 0)
+                {
+                    editingProp = await _context.Properties.FirstOrDefaultAsync(p => p.Id == editingPropertyId.Value && !p.IsDeleted && (p.UserId == user.Id || p.OwnerUserId == user.Id));
+                }
+
+                // --- TCKN & 1 ÜCRETSİZ DAİRE KOTASI KONTROLÜ (Yeni mülk açarken) ---
+                if (editingProp == null)
+                {
+                    var quotaSvc = HttpContext.RequestServices.GetService<GMK360.Web.Services.SaasSubscriptionService>();
                 var quota = quotaSvc != null ? await quotaSvc.GetLandlordFreeQuotaSummaryAsync(user) : null;
                 bool isPro = quota != null
                     ? quota.HasActiveMultiUnitSubscription
@@ -565,6 +635,7 @@ namespace GMK360.Web.Controllers
                     {
                         return Ok(new { success = false, requiresPro = true, message = "Demo / Tek Mülk planında (aynı T.C. Kimlik No altında) yalnızca 1 daire yönetebilirsiniz. 2. daire ve kiracı takibi için Çoklu Mülk Tarifesine geçmeniz gerekir." });
                     }
+                }
                 }
                 // --- KONTROL BİTİŞİ ---
 
@@ -742,6 +813,20 @@ namespace GMK360.Web.Controllers
                     title += $" ({buildingToUse.BlockName} Blok)";
                 title += $" No: {doorNumber}";
 
+                if (editingProp != null)
+                {
+                    editingProp.BuildingId = buildingToUse.Id;
+                    editingProp.DoorNumber = doorNumber ?? editingProp.DoorNumber ?? "1";
+                    editingProp.SubTypeId = parsedPropertySubTypeId;
+                    editingProp.UpdatedAt = DateTime.UtcNow;
+                    if (string.IsNullOrWhiteSpace(editingProp.Title))
+                    {
+                        editingProp.Title = title ?? "";
+                    }
+                    await _context.SaveChangesAsync();
+                    return Ok(new { success = true, propertyId = editingProp.Id });
+                }
+
                 var defaultStatus = await _context.DefinitionValues.FirstOrDefaultAsync(d => d.CategoryId == 1) ?? await _context.DefinitionValues.FirstOrDefaultAsync();
                 var defaultType = await _context.DefinitionValues.FirstOrDefaultAsync(d => d.CategoryId == 2) ?? await _context.DefinitionValues.FirstOrDefaultAsync();
                 
@@ -824,7 +909,7 @@ namespace GMK360.Web.Controllers
                 prop.Description = $"Sihirbaz Ek Özellikleri: {extraFeatures.TrimEnd(',', ' ')}";
             }
 
-            prop.DraftStep = 2; // Adım 2 tamamlandı
+            if (prop.DraftStep > 0) prop.DraftStep = 2; // Sadece taslakken adımı ilerlet
             await _context.SaveChangesAsync();
 
             return Ok(new { success = true });
@@ -860,7 +945,7 @@ namespace GMK360.Web.Controllers
 
             prop.ManagementRole = mRole;
             prop.IsResident = isResident;
-            prop.DraftStep = 3; // Adım 3 tamamlandı
+            if (prop.DraftStep > 0) prop.DraftStep = 3; // Sadece taslakken adımı ilerlet
 
             await _context.SaveChangesAsync();
             return Ok(new { success = true });
@@ -922,16 +1007,92 @@ namespace GMK360.Web.Controllers
 
             prop.DraftStep = 0; // Taslaktan çıktı
 
+            await UpsertWizardLiabilityAsync(prop.Id, "Aidat", "Apartman / Site Aidatı", "Daire Aidatı", duesAmount, duesDay.HasValue ? (int)duesDay.Value : 15);
+            if (prop.ManagementRole == ManagementRole.Tenant)
+            {
+                await UpsertWizardLiabilityAsync(prop.Id, "Kira", "Ev Kirası", payeeName ?? "Ev Sahibi", rentAmount, rentPaymentDay ?? 1);
+            }
+            if (!string.IsNullOrWhiteSpace(waterSubscriberNo) || !string.IsNullOrWhiteSpace(waterInstitution))
+            {
+                await UpsertWizardLiabilityAsync(prop.Id, "Su", string.IsNullOrWhiteSpace(waterInstitution) ? "Su Faturası" : $"{waterInstitution.Trim()} Su", string.IsNullOrWhiteSpace(waterSubscriberNo) ? "-" : waterSubscriberNo.Trim(), null, 15);
+            }
+            if (!string.IsNullOrWhiteSpace(electricitySubscriberNo) || !string.IsNullOrWhiteSpace(electricityInstitution))
+            {
+                await UpsertWizardLiabilityAsync(prop.Id, "Elektrik", string.IsNullOrWhiteSpace(electricityInstitution) ? "Elektrik Faturası" : $"{electricityInstitution.Trim()} Elektrik", string.IsNullOrWhiteSpace(electricitySubscriberNo) ? "-" : electricitySubscriberNo.Trim(), null, 15);
+            }
+
             await _context.SaveChangesAsync();
             
             // Vergi ve Yükümlülükleri Otomatik Ata
             await _financialEngine.AssignObligationsToPropertyAsync(prop.Id);
-            
-            return Ok(new { success = true, redirectUrl = $"/DigitalHome/Details/{prop.Id}" });
+
+            bool isInvestor = prop.ManagementRole == ManagementRole.Owner && !prop.IsResident;
+            TempData["SuccessMessage"] = isInvestor
+                ? $"'{prop.Title}' kurulumu tamamlandı!"
+                : $"'{prop.Title}' kurulumu tamamlandı! Aidat ve abonelikleriniz ajandanıza işlendi.";
+
+            return Ok(new
+            {
+                success = true,
+                redirectUrl = isInvestor
+                    ? $"/DigitalHome/Index?tab=properties"
+                    : $"/DigitalHome/Index?tab=household"
+            });
             }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        private async Task UpsertWizardLiabilityAsync(
+            int propertyId,
+            string category,
+            string defaultTitle,
+            string referenceNumber,
+            decimal? amount,
+            int dueDay)
+        {
+            if (amount.HasValue && amount.Value <= 0 && string.Equals(category, "Aidat", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            if (amount.HasValue && amount.Value <= 0 && string.Equals(category, "Kira", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            if (!amount.HasValue && (category == "Aidat" || category == "Kira"))
+            {
+                return;
+            }
+
+            string catTag = $"[CAT:{category}]";
+            var existing = await _context.PropertyLiabilities
+                .FirstOrDefaultAsync(l => !l.IsDeleted && l.PropertyId == propertyId && l.Title.StartsWith(catTag));
+
+            int safeDay = Math.Clamp(dueDay <= 0 ? 15 : dueDay, 1, 31);
+            if (existing != null)
+            {
+                existing.Title = GMK360.Web.Helpers.PropertyPortfolioHelper.EncodeCategorizedTitle(category, defaultTitle);
+                if (!string.IsNullOrWhiteSpace(referenceNumber) && referenceNumber != "-")
+                {
+                    existing.ReferenceNumber = referenceNumber;
+                }
+                if (amount.HasValue) existing.RecurringAmount = amount.Value;
+                existing.DueDayOfMonth = safeDay;
+                existing.UpdatedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                _context.PropertyLiabilities.Add(new PropertyLiability
+                {
+                    PropertyId = propertyId,
+                    Title = GMK360.Web.Helpers.PropertyPortfolioHelper.EncodeCategorizedTitle(category, defaultTitle),
+                    ReferenceNumber = string.IsNullOrWhiteSpace(referenceNumber) ? "-" : referenceNumber,
+                    DueDayOfMonth = safeDay,
+                    RecurringAmount = amount ?? 0m,
+                    CreatedAt = DateTime.UtcNow
+                });
             }
         }
 

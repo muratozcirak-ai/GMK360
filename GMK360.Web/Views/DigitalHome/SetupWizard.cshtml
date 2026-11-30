@@ -2,7 +2,10 @@
 @{
     ViewData["Title"] = "Dijital Evim - Adım 1: Adres Seçimi";
     Layout = "~/Views/Shared/_LandlordLayout.cshtml";
-    int draftStep = Model?.DraftStep ?? 0;
+    int draftStep = ViewBag.InitialStep is int initS && initS > 0 ? (initS - 1) : (Model?.DraftStep ?? 0);
+    bool isEditingExisting = ViewBag.IsEditingExisting is bool ie && ie;
+    int existingDuesDay = ViewBag.ExistingDuesDay is int dd && dd > 0 ? dd : 15;
+    var completedHomes = ViewBag.CompletedHomes as IEnumerable<dynamic>;
 }
 
 
@@ -62,8 +65,43 @@
         </div>
     </div>
     
-    <!-- Sayfa sonu için boşluk -->
-    <div style="height: 100px;"></div>
+    <!-- Mevcut Kayıtlı Ev Düzenleme Kısayolu (Eğer tamamlanmış ev varsa) -->
+    @if (!isEditingExisting && completedHomes != null)
+    {
+        var homesList = completedHomes.ToList();
+        if (homesList.Any())
+        {
+            <div class="alert alert-light border border-primary border-opacity-25 bg-primary bg-opacity-10 rounded-4 p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="small text-dark">
+                    <i class="ph-fill ph-house-line text-primary me-1"></i>
+                    <strong>Kayıtlı daireniz bulunuyor:</strong>
+                    @foreach (var h in homesList.Take(2))
+                    {
+                        <span class="badge bg-white text-dark border ms-1">@h.Title</span>
+                    }
+                    <span class="text-muted ms-1">— Adres, özellik, rol veya aidat bilginizi düzenlemek için seçebilirsiniz.</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var h in homesList.Take(2))
+                    {
+                        <a href="/DigitalHome/SetupWizard?propertyId=@h.Id&step=2" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
+                            <i class="ph ph-pencil-simple me-1"></i> Düzenle: @h.Title
+                        </a>
+                    }
+                </div>
+            </div>
+        }
+    }
+    else if (isEditingExisting && Model != null)
+    {
+        <div class="alert alert-info border-0 rounded-4 p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="small">
+                <i class="ph-fill ph-pencil-simple me-1"></i>
+                <strong>Düzenleme Modu:</strong> <span class="fw-bold">@Model.Title</span> (Adım 1–4 arasında serbestçe gezip güncelleyebilirsiniz).
+            </div>
+            <a href="/DigitalHome/Index?tab=household" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold">Ajandaya Dön</a>
+        </div>
+    }
 
     <!-- Progress Tracker -->
     <div class="row mb-5">
@@ -119,6 +157,7 @@
                     <form id="wizardForm" novalidate>
                         @Html.AntiForgeryToken()
                         <input type="hidden" id="draftPropertyId" name="propertyId" value="@(Model?.Id)" />
+                        <input type="hidden" id="editingPropertyIdInput" name="editingPropertyId" value="@(isEditingExisting ? Model?.Id : 0)" />
                         <input type="hidden" id="initialDraftStep" value="@draftStep" />
                         
                         <!-- PANE 1: ADRES -->
@@ -477,11 +516,11 @@
                                             <div class="row g-3">
                                                 <div class="col-md-6">
                                                     <label class="form-label text-muted small fw-bold">Aylık Aidat Tutarı (TL)</label>
-                                                    <input type="number" name="duesAmount" class="form-control form-control-lg premium-input" placeholder="0">
+                                                    <input type="number" name="duesAmount" class="form-control form-control-lg premium-input" placeholder="0" value="@(Model?.Dues.HasValue == true && Model.Dues.Value > 0 ? Model.Dues.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "")">
                                                 </div>
                                                 <div class="col-md-6">
                                                     <label class="form-label text-muted small fw-bold">Son Ödeme Günü (Ayın)</label>
-                                                    <input type="number" name="duesDay" min="1" max="31" class="form-control form-control-lg premium-input" placeholder="15">
+                                                    <input type="number" name="duesDay" min="1" max="31" class="form-control form-control-lg premium-input" placeholder="15" value="@existingDuesDay">
                                                 </div>
                                             </div>
                                         </div>
@@ -1231,28 +1270,41 @@
             updateUI();
         });
 
-        // Initial state logic for drafts
+        // Initial state logic for drafts & edit mode
         document.addEventListener('DOMContentLoaded', function() {
+            var existingRole = document.getElementById('userRoleInput')?.value;
+            if (existingRole) {
+                var btn3 = document.getElementById('btnStep3Next');
+                if (btn3) btn3.disabled = false;
+                var radioMap = { 'Tenant': 'role-tenant', 'OwnerLiving': 'role-owner-living', 'OwnerInvestment': 'role-owner-investment' };
+                var radioEl = document.getElementById(radioMap[existingRole]);
+                if (radioEl) {
+                    radioEl.checked = true;
+                    radioEl.closest('.module-card')?.classList.add('border-primary', 'bg-primary', 'bg-opacity-10');
+                }
+            }
+
             var initialStep = parseInt(document.getElementById('initialDraftStep')?.value || '0');
             if (initialStep > 0) {
-                var targetStep = initialStep + 1;
-                
-                document.querySelectorAll('.wizard-pane').forEach(p => p.classList.add('d-none'));
-                document.querySelectorAll('.wizard-pane').forEach(p => p.classList.remove('active'));
-                
+                var targetStep = Math.min(4, initialStep + 1);
+
+                document.querySelectorAll('.wizard-pane').forEach(p => {
+                    p.classList.add('d-none');
+                    p.classList.remove('active');
+                });
+
                 var targetPane = document.getElementById('pane-' + targetStep);
-                if(targetPane) {
+                if (targetPane) {
                     targetPane.classList.remove('d-none');
                     targetPane.classList.add('active');
                 }
-                
-                // Eğer sayfa yenilendiğinde 3. adımdaysak, UI'ı role göre ayarla
-                if (targetStep === 3) {
-                    var role = document.getElementById('userRoleInput').value;
-                    if (role) {
-                        applyRoleUI(role);
-                    }
+
+                if (existingRole && (targetStep === 3 || targetStep === 4)) {
+                    applyRoleUI(existingRole);
                 }
+                updateProgressTracker(targetStep);
+            } else {
+                updateProgressTracker(1);
             }
         });
 
