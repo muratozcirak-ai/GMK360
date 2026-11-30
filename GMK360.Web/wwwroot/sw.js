@@ -1,7 +1,6 @@
-const CACHE_NAME = "gmk360-pwa-v6";
+const CACHE_NAME = "gmk360-pwa-v7";
 const PRECACHE_ASSETS = [
   "/pwa-launch.html",
-  "/manifest.json",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png"
@@ -58,7 +57,7 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  if (reqUrl.pathname.startsWith("/icons/") || reqUrl.pathname.startsWith("/css/") || reqUrl.pathname.startsWith("/js/") || reqUrl.pathname === "/manifest.json") {
+  if (reqUrl.pathname.startsWith("/icons/") || reqUrl.pathname.startsWith("/css/") || reqUrl.pathname.startsWith("/js/")) {
     event.respondWith(
       fetch(event.request)
         .then(res => {

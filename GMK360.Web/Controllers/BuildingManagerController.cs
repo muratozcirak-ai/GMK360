@@ -2685,24 +2685,22 @@ namespace GMK360.Web.Controllers
             var building = await GetManagedBuildingAsync(buildingId);
             if (building == null) return Forbid();
 
-            var cleanSub = System.Text.RegularExpressions.Regex
-                .Replace((subdomain ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9\-]", "")
-                .Trim('-');
+            var cleanSub = string.IsNullOrWhiteSpace(subdomain)
+                ? string.Empty
+                : GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeSubdomainSlug(subdomain, string.Empty);
 
             if (!string.IsNullOrEmpty(cleanSub))
             {
-                if (cleanSub.Length < 3 || cleanSub == "www" || cleanSub == "api" || cleanSub == "admin")
+                if (GMK360.Web.Helpers.PropertyPortfolioHelper.IsReservedOrInvalidSubdomain(cleanSub))
                 {
-                    TempData["ErrorMessage"] = "Alt domain en az 3 karakterli olmalı (örn: yesilvadi).";
+                    TempData["ErrorMessage"] = "Alt domain en az 3 karakterli olmalı ve ayrılmış bir ad olmamalıdır (örn: yesilvadi).";
                     return string.Equals(returnTo, "Governance", StringComparison.OrdinalIgnoreCase)
                         ? RedirectToAction(nameof(Governance), new { buildingId })
                         : RedirectToAction(nameof(Detail), new { id = buildingId });
                 }
 
-                bool taken = await _context.HousingComplexes.AnyAsync(c => c.Subdomain == cleanSub && (!building.HousingComplexId.HasValue || c.Id != building.HousingComplexId.Value))
-                    || await _context.Buildings.AnyAsync(b => b.Subdomain == cleanSub && b.Id != building.Id && (!building.HousingComplexId.HasValue || b.HousingComplexId != building.HousingComplexId.Value))
-                    || await _context.Agencies.AnyAsync(a => a.Subdomain == cleanSub)
-                    || await _context.ManagementCompanies.AnyAsync(m => m.Subdomain == cleanSub);
+                bool taken = await GMK360.Web.Helpers.PropertyPortfolioHelper.IsSubdomainTakenAsync(
+                    _context, cleanSub, excludeComplexId: building.HousingComplexId, excludeBuildingId: building.Id);
 
                 if (taken)
                 {

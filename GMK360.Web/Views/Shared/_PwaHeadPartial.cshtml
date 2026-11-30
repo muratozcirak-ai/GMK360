@@ -1,8 +1,19 @@
+@{
+    var pwaSub = Context.Items["Subdomain"] as string;
+    var pwaTenantName = Context.Items["TenantName"] as string;
+    var pwaThemeColor = Context.Items["TenantThemeColor"] as string;
+    string manifestHref = string.IsNullOrWhiteSpace(pwaSub)
+        ? "/Pwa/Manifest"
+        : $"/Pwa/Manifest?sub={Uri.EscapeDataString(pwaSub)}";
+    string appleTitle = !string.IsNullOrWhiteSpace(pwaTenantName) ? pwaTenantName.Trim() : "GMK360";
+    if (appleTitle.Length > 16) appleTitle = appleTitle.Substring(0, 16).Trim();
+    string resolvedTheme = !string.IsNullOrWhiteSpace(pwaThemeColor) ? pwaThemeColor : "#1e3a8a";
+}
 <!-- PWA Manifest, Tema & Mobil Uygulama Meta Etiketleri -->
-<link rel="manifest" href="/manifest.json" />
-<meta name="theme-color" content="#1e3a8a" />
+<link rel="manifest" href="@manifestHref" />
+<meta name="theme-color" content="@resolvedTheme" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="GMK360" />
+<meta name="apple-mobile-web-app-title" content="@appleTitle" />
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />

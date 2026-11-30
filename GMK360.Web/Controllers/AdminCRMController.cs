@@ -297,25 +297,10 @@ namespace GMK360.Web.Controllers
         }
 
         private static string NormalizeSubdomainSlug(string? raw, string fallbackPrefix)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) raw = fallbackPrefix;
-            var s = raw.Trim().ToLowerInvariant()
-                .Replace("ç", "c").Replace("ğ", "g").Replace("ı", "i")
-                .Replace("ö", "o").Replace("ş", "s").Replace("ü", "u")
-                .Replace(" ", "-");
-            s = System.Text.RegularExpressions.Regex.Replace(s, @"[^a-z0-9\-]", "");
-            s = System.Text.RegularExpressions.Regex.Replace(s, @"-{2,}", "-").Trim('-');
-            if (s.Length > 35) s = s.Substring(0, 35).Trim('-');
-            return string.IsNullOrWhiteSpace(s) ? fallbackPrefix : s;
-        }
+            => GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeSubdomainSlug(raw, fallbackPrefix);
 
-        private async Task<bool> IsSubdomainTakenAsync(string slug, int? excludeAgencyId = null, int? excludeComplexId = null, int? excludeBuildingId = null)
-        {
-            return await _context.Agencies.AnyAsync(a => !a.IsDeleted && a.Subdomain == slug && (!excludeAgencyId.HasValue || a.Id != excludeAgencyId.Value))
-                || await _context.HousingComplexes.AnyAsync(c => !c.IsDeleted && c.Subdomain == slug && (!excludeComplexId.HasValue || c.Id != excludeComplexId.Value))
-                || await _context.Buildings.AnyAsync(b => b.Subdomain == slug && (!excludeBuildingId.HasValue || b.Id != excludeBuildingId.Value) && (!excludeComplexId.HasValue || b.HousingComplexId != excludeComplexId.Value))
-                || await _context.ManagementCompanies.AnyAsync(m => !m.IsDeleted && m.Subdomain == slug);
-        }
+        private Task<bool> IsSubdomainTakenAsync(string slug, int? excludeAgencyId = null, int? excludeComplexId = null, int? excludeBuildingId = null)
+            => GMK360.Web.Helpers.PropertyPortfolioHelper.IsSubdomainTakenAsync(_context, slug, excludeAgencyId, excludeComplexId, excludeBuildingId);
 
         [HttpPost]
         [ValidateAntiForgeryToken]

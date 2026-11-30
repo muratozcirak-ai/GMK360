@@ -27,6 +27,8 @@ namespace GMK360.Web.Middleware
                 || path.StartsWith("/lib/", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/images/", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/icons/", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/sw.js", StringComparison.OrdinalIgnoreCase)
                 || path.Equals("/favicon.ico", StringComparison.OrdinalIgnoreCase))
             {
                 await next(context);
@@ -58,55 +60,16 @@ namespace GMK360.Web.Middleware
                     subdomain = subdomain.Trim().ToLowerInvariant();
                     context.Items["Subdomain"] = subdomain;
 
-                    // 1. Bağımsız Site (HousingComplex) veya Müstakil Bina (Building) kontrolü
-                    var complex = await db.HousingComplexes.AsNoTracking()
-                        .FirstOrDefaultAsync(c => !c.IsDeleted && c.Subdomain == subdomain);
-
-                    if (complex != null)
+                    var match = await GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveSubdomainTenantAsync(db, subdomain, host);
+                    if (match != null)
                     {
-                        context.Items["TenantType"] = "Site";
-                        context.Items["TenantComplexId"] = complex.Id;
-                        context.Items["TenantName"] = complex.Name;
-                    }
-                    else
-                    {
-                        var building = await db.Buildings.AsNoTracking()
-                            .FirstOrDefaultAsync(b => b.Subdomain == subdomain);
-                        if (building != null)
-                        {
-                            context.Items["TenantType"] = "Site";
-                            context.Items["TenantBuildingId"] = building.Id;
-                            context.Items["TenantName"] = building.Name;
-                        }
-                        else
-                        {
-                            var mgmt = await db.ManagementCompanies.AsNoTracking()
-                                .FirstOrDefaultAsync(m => !m.IsDeleted && m.Subdomain == subdomain);
-                            if (mgmt != null)
-                            {
-                                context.Items["TenantType"] = "ManagementCompany";
-                                context.Items["TenantManagementCompanyId"] = mgmt.Id;
-                                context.Items["TenantName"] = mgmt.CompanyName;
-                            }
-                            else
-                            {
-                                var agency = await db.Agencies.AsNoTracking()
-                                    .FirstOrDefaultAsync(a => !a.IsDeleted && (a.Subdomain == subdomain || a.CustomDomain == host));
-                                if (agency != null)
-                                {
-                                    bool isConstruction = await db.ConstructionProjects.AsNoTracking()
-                                            .AnyAsync(p => !p.IsDeleted && p.AgencyId == agency.Id)
-                                        || await db.AgencyConsultants.AsNoTracking()
-                                            .Include(c => c.User)
-                                            .AnyAsync(c => c.AgencyId == agency.Id && c.IsActive
-                                                && c.User != null && (c.User.ActiveModules ?? "").Contains("construction"));
-
-                                    context.Items["TenantType"] = isConstruction ? "Construction" : "Agency";
-                                    context.Items["TenantAgencyId"] = agency.Id;
-                                    context.Items["TenantName"] = agency.CompanyName;
-                                }
-                            }
-                        }
+                        context.Items["TenantType"] = match.TenantType;
+                        context.Items["TenantName"] = match.TenantName;
+                        context.Items["TenantThemeColor"] = match.ThemeColor;
+                        if (match.ComplexId.HasValue) context.Items["TenantComplexId"] = match.ComplexId.Value;
+                        if (match.BuildingId.HasValue) context.Items["TenantBuildingId"] = match.BuildingId.Value;
+                        if (match.ManagementCompanyId.HasValue) context.Items["TenantManagementCompanyId"] = match.ManagementCompanyId.Value;
+                        if (match.AgencyId.HasValue) context.Items["TenantAgencyId"] = match.AgencyId.Value;
                     }
                 }
 

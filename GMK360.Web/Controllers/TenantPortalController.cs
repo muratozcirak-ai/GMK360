@@ -126,9 +126,14 @@ namespace GMK360.Web.Controllers
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (!string.IsNullOrEmpty(userId) && blockIds.Any())
             {
+                var userModules = await _context.Users.AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.ActiveModules)
+                    .FirstOrDefaultAsync();
+                bool allowFallback = GMK360.Web.Helpers.PropertyPortfolioHelper.HasFacilityManagementAccess(User, userModules);
                 isManagerUser = User.IsInRole("Admin") || User.IsInRole("SuperAdmin")
                     || await _context.BuildingManagers.AsNoTracking().AnyAsync(m => blockIds.Contains(m.BuildingId) && m.UserId == userId && m.IsActive && m.Role == BuildingManagerRole.HeadManager)
-                    || blocks.Any(b => b.ManagerUserId == userId);
+                    || (allowFallback && blocks.Any(b => b.ManagerUserId == userId));
                 isResidentOrBoardUser = await _context.BuildingManagers.AsNoTracking().AnyAsync(m => blockIds.Contains(m.BuildingId) && m.UserId == userId && m.IsActive && m.Role != BuildingManagerRole.HeadManager)
                     || await _context.BuildingUnits.AsNoTracking().AnyAsync(u => blockIds.Contains(u.BuildingId) && (u.OwnerUserId == userId || u.TenantUserId == userId));
             }
@@ -171,9 +176,14 @@ namespace GMK360.Web.Controllers
 
             if (blockIds.Any())
             {
+                var userModules = await _context.Users.AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.ActiveModules)
+                    .FirstOrDefaultAsync();
+                bool allowFallback = GMK360.Web.Helpers.PropertyPortfolioHelper.HasFacilityManagementAccess(User, userModules);
                 bool isHeadManager = User.IsInRole("Admin") || User.IsInRole("SuperAdmin")
                     || await _context.BuildingManagers.AsNoTracking().AnyAsync(m => blockIds.Contains(m.BuildingId) && m.UserId == userId && m.IsActive && m.Role == BuildingManagerRole.HeadManager)
-                    || await _context.Buildings.AsNoTracking().AnyAsync(b => blockIds.Contains(b.Id) && b.ManagerUserId == userId);
+                    || (allowFallback && await _context.Buildings.AsNoTracking().AnyAsync(b => blockIds.Contains(b.Id) && b.ManagerUserId == userId));
 
                 if (isHeadManager)
                 {

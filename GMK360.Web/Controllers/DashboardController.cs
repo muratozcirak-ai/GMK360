@@ -563,8 +563,22 @@ namespace GMK360.Web.Controllers
                 return NotFound("Geçersiz emlak ofisi işlemi.");
             }
 
+            if (!string.IsNullOrWhiteSpace(model.Subdomain))
+            {
+                var cleanThemeSub = GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeSubdomainSlug(model.Subdomain, $"firma{agency.Id}");
+                if (GMK360.Web.Helpers.PropertyPortfolioHelper.IsReservedOrInvalidSubdomain(cleanThemeSub))
+                {
+                    TempData["ErrorMessage"] = "Alt domain en az 3 karakterli olmalı ve ayrılmış bir ad olmamalıdır.";
+                    return RedirectToAction(nameof(ThemeSettings));
+                }
+                if (await GMK360.Web.Helpers.PropertyPortfolioHelper.IsSubdomainTakenAsync(_context, cleanThemeSub, excludeAgencyId: agency.Id))
+                {
+                    TempData["ErrorMessage"] = $"'{cleanThemeSub}.gmk360.com' adresi başka bir kurum/site tarafından kullanılıyor.";
+                    return RedirectToAction(nameof(ThemeSettings));
+                }
+                agency.Subdomain = cleanThemeSub;
+            }
             agency.CustomDomain = model.CustomDomain;
-            agency.Subdomain = model.Subdomain;
             agency.ThemePrimaryColor = model.ThemePrimaryColor;
             agency.ThemeSecondaryColor = model.ThemeSecondaryColor;
             agency.ThemeAccentColor = model.ThemeAccentColor;
@@ -821,7 +835,21 @@ namespace GMK360.Web.Controllers
             }
             if (agency != null)
             {
-                if (!string.IsNullOrWhiteSpace(subdomain)) agency.Subdomain = subdomain.Trim().ToLowerInvariant();
+                if (!string.IsNullOrWhiteSpace(subdomain))
+                {
+                    var cleanAgencySub = GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeSubdomainSlug(subdomain, $"firma{agency.Id}");
+                    if (GMK360.Web.Helpers.PropertyPortfolioHelper.IsReservedOrInvalidSubdomain(cleanAgencySub))
+                    {
+                        TempData["ErrorMessage"] = "Alt domain en az 3 karakterli geçerli bir ad olmalıdır.";
+                        return Redirect(string.IsNullOrWhiteSpace(returnUrl) ? "/Dashboard/Construction" : returnUrl);
+                    }
+                    if (await GMK360.Web.Helpers.PropertyPortfolioHelper.IsSubdomainTakenAsync(_context, cleanAgencySub, excludeAgencyId: agency.Id))
+                    {
+                        TempData["ErrorMessage"] = $"'{cleanAgencySub}.gmk360.com' adresi başka bir firma/site tarafından kullanılıyor.";
+                        return Redirect(string.IsNullOrWhiteSpace(returnUrl) ? "/Dashboard/Construction" : returnUrl);
+                    }
+                    agency.Subdomain = cleanAgencySub;
+                }
                 if (customDomain != null) agency.CustomDomain = customDomain.Trim().ToLowerInvariant();
                 if (!string.IsNullOrWhiteSpace(companyName)) agency.CompanyName = companyName.Trim();
                 if (taxNumber != null) agency.TaxNumber = taxNumber.Trim();

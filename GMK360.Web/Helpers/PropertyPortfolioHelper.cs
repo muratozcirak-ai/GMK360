@@ -599,5 +599,137 @@ namespace GMK360.Web.Helpers
             var modules = RoleLandingHelper.ParseModules(activeModules);
             return modules.Contains("facility") || RoleLandingHelper.HasConstructionModule(activeModules);
         }
+
+        private static readonly HashSet<string> ReservedSubdomains = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "www", "admin", "api", "mail", "ftp", "cdn", "localhost", "evim", "mulkum"
+        };
+
+        public static string NormalizeSubdomainSlug(string? raw, string fallbackPrefix = "site")
+        {
+            if (string.IsNullOrWhiteSpace(raw)) raw = fallbackPrefix;
+            var s = raw.Trim().ToLowerInvariant()
+                .Replace("ç", "c").Replace("ğ", "g").Replace("ı", "i")
+                .Replace("ö", "o").Replace("ş", "s").Replace("ü", "u")
+                .Replace(" ", "-");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"[^a-z0-9\-]", "");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"-{2,}", "-").Trim('-');
+            if (s.Length > 35) s = s.Substring(0, 35).Trim('-');
+            return string.IsNullOrWhiteSpace(s) ? fallbackPrefix : s;
+        }
+
+        public static bool IsReservedOrInvalidSubdomain(string? cleanSlug)
+            => string.IsNullOrWhiteSpace(cleanSlug)
+               || cleanSlug.Length < 3
+               || ReservedSubdomains.Contains(cleanSlug);
+
+        public static async Task<bool> IsSubdomainTakenAsync(
+            ApplicationDbContext db,
+            string slug,
+            int? excludeAgencyId = null,
+            int? excludeComplexId = null,
+            int? excludeBuildingId = null,
+            int? excludeManagementCompanyId = null)
+        {
+            return await db.Agencies.AnyAsync(a => !a.IsDeleted && a.Subdomain == slug && (!excludeAgencyId.HasValue || a.Id != excludeAgencyId.Value))
+                || await db.HousingComplexes.AnyAsync(c => !c.IsDeleted && c.Subdomain == slug && (!excludeComplexId.HasValue || c.Id != excludeComplexId.Value))
+                || await db.Buildings.AnyAsync(b => b.Subdomain == slug && (!excludeBuildingId.HasValue || b.Id != excludeBuildingId.Value) && (!excludeComplexId.HasValue || b.HousingComplexId != excludeComplexId.Value))
+                || await db.ManagementCompanies.AnyAsync(m => !m.IsDeleted && m.Subdomain == slug && (!excludeManagementCompanyId.HasValue || m.Id != excludeManagementCompanyId.Value));
+        }
+
+        public sealed class SubdomainTenantMatch
+        {
+            public string Subdomain { get; set; } = string.Empty;
+            public string TenantType { get; set; } = string.Empty;
+            public string TenantName { get; set; } = string.Empty;
+            public string ThemeColor { get; set; } = "#1e3a8a";
+            public int? ComplexId { get; set; }
+            public int? BuildingId { get; set; }
+            public int? ManagementCompanyId { get; set; }
+            public int? AgencyId { get; set; }
+        }
+
+        public static async Task<SubdomainTenantMatch?> ResolveSubdomainTenantAsync(
+            ApplicationDbContext db,
+            string? subdomain,
+            string? host = null)
+        {
+            var cleanSub = (subdomain ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(cleanSub) && string.IsNullOrWhiteSpace(host)) return null;
+
+            if (!string.IsNullOrEmpty(cleanSub))
+            {
+                var complex = await db.HousingComplexes.AsNoTracking()
+                    .FirstOrDefaultAsync(c => !c.IsDeleted && c.Subdomain == cleanSub);
+                if (complex != null)
+                {
+                    return new SubdomainTenantMatch
+                    {
+                        Subdomain = cleanSub,
+                        TenantType = "Site",
+                        TenantName = complex.Name,
+                        ThemeColor = "#198754",
+                        ComplexId = complex.Id
+                    };
+                }
+
+                var building = await db.Buildings.AsNoTracking()
+                    .FirstOrDefaultAsync(b => b.Subdomain == cleanSub);
+                if (building != null)
+                {
+                    return new SubdomainTenantMatch
+                    {
+                        Subdomain = cleanSub,
+                        TenantType = "Site",
+                        TenantName = building.Name,
+                        ThemeColor = "#198754",
+                        BuildingId = building.Id
+                    };
+                }
+
+                var mgmt = await db.ManagementCompanies.AsNoTracking()
+                    .FirstOrDefaultAsync(m => !m.IsDeleted && m.Subdomain == cleanSub);
+                if (mgmt != null)
+                {
+                    return new SubdomainTenantMatch
+                    {
+                        Subdomain = cleanSub,
+                        TenantType = "ManagementCompany",
+                        TenantName = mgmt.CompanyName,
+                        ThemeColor = "#198754",
+                        ManagementCompanyId = mgmt.Id
+                    };
+                }
+            }
+
+            var agency = await db.Agencies.AsNoTracking()
+                .FirstOrDefaultAsync(a => !a.IsDeleted && (
+                    (!string.IsNullOrEmpty(cleanSub) && a.Subdomain == cleanSub)
+                    || (!string.IsNullOrWhiteSpace(host) && a.CustomDomain == host)));
+            if (agency != null)
+            {
+                bool isConstruction = await db.ConstructionProjects.AsNoTracking()
+                        .AnyAsync(p => !p.IsDeleted && p.AgencyId == agency.Id)
+                    || await db.AgencyConsultants.AsNoTracking()
+                        .Include(c => c.User)
+                        .AnyAsync(c => c.AgencyId == agency.Id && c.IsActive
+                            && c.User != null && (c.User.ActiveModules ?? "").Contains("construction"));
+
+                var primaryColor = !string.IsNullOrWhiteSpace(agency.ThemePrimaryColor) && agency.ThemePrimaryColor.StartsWith("#")
+                    ? agency.ThemePrimaryColor.Trim()
+                    : (isConstruction ? "#1d4ed8" : "#1e3a8a");
+
+                return new SubdomainTenantMatch
+                {
+                    Subdomain = !string.IsNullOrEmpty(cleanSub) ? cleanSub : (agency.Subdomain ?? ""),
+                    TenantType = isConstruction ? "Construction" : "Agency",
+                    TenantName = agency.CompanyName,
+                    ThemeColor = primaryColor,
+                    AgencyId = agency.Id
+                };
+            }
+
+            return null;
+        }
     }
 }

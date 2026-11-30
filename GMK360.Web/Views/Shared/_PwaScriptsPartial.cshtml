@@ -1,7 +1,17 @@
 @* PWA Service Worker Kaydı, Geçiş Yükleme Çubuğu & Üyelere Özel Uygulama Yükle Banner'ı *@
 @{
+    var pwaCtrl = ViewContext.RouteData.Values["Controller"]?.ToString();
+    var pwaAction = ViewContext.RouteData.Values["Action"]?.ToString();
+    bool isSubdomainPortal = !string.IsNullOrWhiteSpace(Context.Items["Subdomain"] as string)
+        || string.Equals(pwaCtrl, "TenantPortal", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pwaCtrl, "AgencyStore", StringComparison.OrdinalIgnoreCase);
     bool allowPwaInstallPrompt = User?.Identity?.IsAuthenticated == true
-        || string.Equals(ViewContext.RouteData.Values["Action"]?.ToString(), "ActivateResident", StringComparison.OrdinalIgnoreCase);
+        || isSubdomainPortal
+        || string.Equals(pwaAction, "ActivateResident", StringComparison.OrdinalIgnoreCase);
+    var tenantAppName = Context.Items["TenantName"] as string;
+    string pwaBannerTitle = string.IsNullOrWhiteSpace(tenantAppName)
+        ? "GMK360 Mobil Uygulamasını Yükle"
+        : $"{tenantAppName} Uygulamasını Yükle";
 }
 <div id="gmkNavLoadingBar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:109000;pointer-events:none;">
     <div style="height:3px;width:100%;background:linear-gradient(90deg,#f97316,#fbbf24,#38bdf8);animation:gmkNavPulse 1s ease-in-out infinite;"></div>
@@ -15,8 +25,8 @@
 @if (allowPwaInstallPrompt)
 {
     <div id="gmkPwaInstallBanner" class="d-none position-fixed bottom-0 start-0 m-3 shadow-lg rounded-pill bg-dark text-white px-3 py-2 align-items-center gap-2 border border-warning" style="z-index: 1080; font-size: 0.82rem;">
-        <img src="/icons/icon-192.png" alt="GMK360" width="24" height="24" class="rounded" />
-        <span class="fw-semibold">GMK360 Mobil Uygulamasını Yükle</span>
+        <img src="/icons/icon-192.png" alt="@(tenantAppName ?? "GMK360")" width="24" height="24" class="rounded" />
+        <span class="fw-semibold">@pwaBannerTitle</span>
         <button type="button" id="gmkPwaInstallBtn" class="btn btn-warning btn-sm rounded-pill fw-bold px-3 py-0 text-dark">Yükle</button>
         <button type="button" id="gmkPwaDismissBtn" class="btn btn-link btn-sm text-white-50 p-0 ms-1 text-decoration-none" title="Kapat" aria-label="Kapat">✕</button>
     </div>

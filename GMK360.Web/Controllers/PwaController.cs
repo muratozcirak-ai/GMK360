@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using GMK360.Data.Contexts;
@@ -14,6 +16,95 @@ namespace GMK360.Web.Controllers
         public PwaController(ApplicationDbContext context)
         {
             _context = context;
+        }
+
+        [AllowAnonymous]
+        [HttpGet("/Pwa/Manifest")]
+        [HttpGet("/manifest.webmanifest")]
+        public async Task<IActionResult> Manifest(string? sub = null)
+        {
+            var hostSub = HttpContext.Items["Subdomain"] as string;
+            var cleanSub = !string.IsNullOrWhiteSpace(hostSub)
+                ? hostSub.Trim().ToLowerInvariant()
+                : (!string.IsNullOrWhiteSpace(sub) ? GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeSubdomainSlug(sub, "") : "");
+
+            string tenantType = HttpContext.Items["TenantType"] as string ?? "";
+            string tenantName = HttpContext.Items["TenantName"] as string ?? "";
+            string themeColor = HttpContext.Items["TenantThemeColor"] as string ?? "#1e3a8a";
+
+            if (!string.IsNullOrEmpty(cleanSub) && string.IsNullOrEmpty(tenantName))
+            {
+                var match = await GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveSubdomainTenantAsync(_context, cleanSub, Request.Host.Host);
+                if (match != null)
+                {
+                    tenantType = match.TenantType;
+                    tenantName = match.TenantName;
+                    themeColor = match.ThemeColor;
+                }
+            }
+
+            string id = "/?app=gmk360";
+            string name = "GMK360 | Yönetim & Gayrimenkul ERP";
+            string shortName = "GMK360";
+            string description = "Apartman & Site Yönetimi, İnşaat Şantiye ve Gayrimenkul Portalı";
+            string startUrl = "/pwa-launch.html";
+
+            if (!string.IsNullOrEmpty(cleanSub) && !string.IsNullOrWhiteSpace(tenantName))
+            {
+                string cleanShort = tenantName.Trim();
+                if (cleanShort.Length > 14) cleanShort = cleanShort.Substring(0, 14).Trim();
+
+                if (tenantType == "Site" || tenantType == "ManagementCompany")
+                {
+                    id = $"/?tenant=site-{cleanSub}";
+                    name = $"{tenantName} • Dijital Yönetim & Sakin Portalı";
+                    shortName = cleanShort;
+                    description = $"{tenantName} aidat, arıza, duyuru ve yönetim kurulu uygulaması";
+                    startUrl = "/TenantPortal/Site";
+                    themeColor = "#198754";
+                }
+                else if (tenantType == "Construction")
+                {
+                    id = $"/?tenant=firm-{cleanSub}";
+                    name = $"{tenantName} • Şantiye & Proje Portalı";
+                    shortName = cleanShort;
+                    description = $"{tenantName} kurumsal şantiye, proje ve müşteri takip portalı";
+                    startUrl = "/TenantPortal/Construction";
+                }
+                else
+                {
+                    id = $"/?tenant=agency-{cleanSub}";
+                    name = $"{tenantName} • Gayrimenkul Vitrini";
+                    shortName = cleanShort;
+                    description = $"{tenantName} dijital gayrimenkul ve danışmanlık portalı";
+                    startUrl = "/AgencyStore/Index";
+                }
+            }
+
+            var manifest = new
+            {
+                id,
+                name,
+                short_name = shortName,
+                description,
+                start_url = startUrl,
+                scope = "/",
+                display = "standalone",
+                orientation = "any",
+                background_color = "#0f172a",
+                theme_color = themeColor,
+                lang = "tr",
+                icons = new object[]
+                {
+                    new { src = "/icons/icon-192.png", sizes = "192x192", type = "image/png", purpose = "any" },
+                    new { src = "/icons/icon-192.png", sizes = "192x192", type = "image/png", purpose = "maskable" },
+                    new { src = "/icons/icon-512.png", sizes = "512x512", type = "image/png", purpose = "any" },
+                    new { src = "/icons/icon-512.png", sizes = "512x512", type = "image/png", purpose = "maskable" }
+                }
+            };
+
+            Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+            return Content(JsonSerializer.Serialize(manifest), "application/manifest+json; charset=utf-8");
         }
 
         // GET: /Pwa/TimesheetApprove?token=XYZ
