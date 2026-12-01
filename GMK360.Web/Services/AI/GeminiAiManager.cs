@@ -15,22 +15,32 @@ namespace GMK360.Web.Services.AI
         private readonly IConfiguration _configuration;
         private readonly ILogger<GeminiAiManager> _logger;
         private readonly string _apiKey;
+        private readonly string _model;
 
         public GeminiAiManager(HttpClient httpClient, IConfiguration configuration, ILogger<GeminiAiManager> logger)
         {
             _httpClient = httpClient;
             _configuration = configuration;
             _logger = logger;
-            _apiKey = _configuration["GeminiApiKey"] ?? string.Empty;
+            _apiKey = !string.IsNullOrWhiteSpace(_configuration["GeminiApiKey"])
+                ? _configuration["GeminiApiKey"]!.Trim()
+                : (Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? string.Empty).Trim();
+            _model = !string.IsNullOrWhiteSpace(_configuration["GeminiModel"])
+                ? _configuration["GeminiModel"]!.Trim()
+                : "gemini-2.5-flash";
         }
 
-        private async Task<string> CallGeminiApiAsync(string systemInstruction, string userMessage)
+        private async Task<string?> SendGeminiRequestAsync(string prompt, double temperature, bool expectJson)
         {
             if (string.IsNullOrEmpty(_apiKey))
             {
                 _logger.LogWarning("GeminiApiKey is missing in configuration.");
-                return "{\"error\": \"GeminiApiKey eksik.\"}";
+                return null;
             }
+
+            object generationConfig = expectJson
+                ? new { temperature, responseMimeType = "application/json" }
+                : new { temperature };
 
             var requestBody = new
             {
@@ -40,41 +50,46 @@ namespace GMK360.Web.Services.AI
                     {
                         parts = new[]
                         {
-                            new { text = systemInstruction + "\n\n" + userMessage }
+                            new { text = prompt }
                         }
                     }
                 },
-                generationConfig = new
-                {
-                    temperature = 0.2,
-                    responseMimeType = "application/json"
-                }
+                generationConfig
             };
 
             var jsonContent = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
-            var requestUrl = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={_apiKey}";
+            var requestUrl = $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent?key={_apiKey}";
+
+            var response = await _httpClient.PostAsync(requestUrl, jsonContent);
+            response.EnsureSuccessStatusCode();
+
+            var responseString = await response.Content.ReadAsStringAsync();
+            using var jsonDoc = JsonDocument.Parse(responseString);
+            var root = jsonDoc.RootElement;
+
+            if (root.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
+            {
+                var content = candidates[0].GetProperty("content");
+                if (content.TryGetProperty("parts", out var parts) && parts.GetArrayLength() > 0)
+                {
+                    return parts[0].GetProperty("text").GetString() ?? string.Empty;
+                }
+            }
+
+            return string.Empty;
+        }
+
+        private async Task<string> CallGeminiApiAsync(string systemInstruction, string userMessage)
+        {
+            if (string.IsNullOrEmpty(_apiKey))
+            {
+                return "{\"error\": \"GeminiApiKey eksik.\"}";
+            }
 
             try
             {
-                var response = await _httpClient.PostAsync(requestUrl, jsonContent);
-                response.EnsureSuccessStatusCode();
-
-                var responseString = await response.Content.ReadAsStringAsync();
-                
-                // Basit bir parse işlemi: Yanıt içerisindeki text alanını döndür
-                using var jsonDoc = JsonDocument.Parse(responseString);
-                var root = jsonDoc.RootElement;
-                
-                if (root.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
-                {
-                    var content = candidates[0].GetProperty("content");
-                    if (content.TryGetProperty("parts", out var parts) && parts.GetArrayLength() > 0)
-                    {
-                        return parts[0].GetProperty("text").GetString() ?? string.Empty;
-                    }
-                }
-                
-                return "{}";
+                var text = await SendGeminiRequestAsync(systemInstruction + "\n\n" + userMessage, 0.2, expectJson: true);
+                return string.IsNullOrWhiteSpace(text) ? "{}" : text;
             }
             catch (Exception ex)
             {
@@ -194,36 +209,12 @@ Lütfen bu mahalle hakkında şu 5 başlığı içeren, müteahhit ve proje geli
 Not: Kesinlikle JSON dönme, doğrudan Markdown formatında şık ve okunaklı bir metin dön.
 ";
 
-            var requestBody = new
-            {
-                contents = new[] { new { parts = new[] { new { text = prompt } } } },
-                generationConfig = new { temperature = 0.4 }
-            };
-
-            var jsonContent = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
-            var requestUrl = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={_apiKey}";
-
             try
             {
-                var response = await _httpClient.PostAsync(requestUrl, jsonContent);
-                response.EnsureSuccessStatusCode();
-
-                var responseString = await response.Content.ReadAsStringAsync();
-                
-                using var jsonDoc = JsonDocument.Parse(responseString);
-                var root = jsonDoc.RootElement;
-                
-                if (root.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
-                {
-                    var content = candidates[0].GetProperty("content");
-                    if (content.TryGetProperty("parts", out var parts) && parts.GetArrayLength() > 0)
-                    {
-                        var text = parts[0].GetProperty("text").GetString() ?? string.Empty;
-                        if (!string.IsNullOrWhiteSpace(text)) return text;
-                    }
-                }
-                
-                return GenerateFallbackNeighborhoodReport(districtName, neighborhoodName);
+                var text = await SendGeminiRequestAsync(prompt, 0.4, expectJson: false);
+                return !string.IsNullOrWhiteSpace(text)
+                    ? text
+                    : GenerateFallbackNeighborhoodReport(districtName, neighborhoodName);
             }
             catch (Exception ex)
             {
