@@ -137,12 +137,17 @@
                 </div>
 
                 <div id="duplicateAddressAlert" class="alert alert-warning border-warning d-none rounded-3 mb-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="bi bi-exclamation-triangle-fill fs-4 text-warning"></i>
-                        <div>
-                            <div class="fw-bold">Merkez Adres Kaydı Zaten Mevcut (Mükerrer Engeli)</div>
-                            <div class="small" id="duplicateAddressMessage"></div>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-exclamation-triangle-fill fs-4 text-warning"></i>
+                            <div>
+                                <div class="fw-bold" id="duplicateAddressTitle">Merkez Adres Kaydı Zaten Mevcut (Mükerrer Engeli)</div>
+                                <div class="small" id="duplicateAddressMessage"></div>
+                            </div>
                         </div>
+                        <button type="button" id="btnAttachUnmanagedBuilding" class="btn btn-sm btn-success rounded-pill px-3 fw-bold d-none" onclick="activateUnmanagedAttachment()">
+                            Bu Mevcut Binada Yönetimi Başlat &rarr;
+                        </button>
                     </div>
                 </div>
 
@@ -423,6 +428,8 @@
         var initialStructures = @Html.Raw(initialStructuresJson);
         var stateStructures = [];
         var isDuplicateBlocked = false;
+        var attachToExistingUnmanaged = false;
+        var pendingAttachBuildingId = 0;
         var mapInstance = null;
         var mapMarker = null;
         var tempLat = null;
@@ -583,6 +590,8 @@
 
             if (!cityId || !distId || !neighId || !bNo || (!streetId && !streetName)) {
                 isDuplicateBlocked = false;
+                attachToExistingUnmanaged = false;
+                pendingAttachBuildingId = 0;
                 document.getElementById('duplicateAddressAlert').classList.add('d-none');
                 return;
             }
@@ -601,15 +610,55 @@
                 .then(r => r.json())
                 .then(res => {
                     var box = document.getElementById('duplicateAddressAlert');
+                    var titleEl = document.getElementById('duplicateAddressTitle');
+                    var attachBtn = document.getElementById('btnAttachUnmanagedBuilding');
                     if (res.exists) {
-                        isDuplicateBlocked = true;
-                        document.getElementById('duplicateAddressMessage').innerText = res.message;
+                        if (res.canAttachManagement) {
+                            pendingAttachBuildingId = res.existingBuildingId || 0;
+                            if (attachToExistingUnmanaged) {
+                                isDuplicateBlocked = false;
+                                box.className = 'alert alert-success border-success rounded-3 mb-3';
+                                if (titleEl) titleEl.innerText = 'Mevcut Tekil Binada Yönetim Başlatılacak (Merkez ID #' + pendingAttachBuildingId + ')';
+                                document.getElementById('duplicateAddressMessage').innerText = 'Yeni mükerrer bina açılmayacak; devam ettiğinizde bu mevcut bina yönetim yetkinize bağlanır.';
+                                if (attachBtn) attachBtn.classList.add('d-none');
+                            } else {
+                                isDuplicateBlocked = true;
+                                box.className = 'alert alert-info border-info rounded-3 mb-3';
+                                if (titleEl) titleEl.innerText = 'Yönetimsiz Mevcut Bina Bulundu (Bağlanabilirsiniz)';
+                                document.getElementById('duplicateAddressMessage').innerText = res.message;
+                                if (attachBtn) attachBtn.classList.remove('d-none');
+                            }
+                        } else {
+                            attachToExistingUnmanaged = false;
+                            pendingAttachBuildingId = 0;
+                            isDuplicateBlocked = true;
+                            box.className = 'alert alert-warning border-warning rounded-3 mb-3';
+                            if (titleEl) titleEl.innerText = 'Merkez Adres Kaydı Zaten Yönetiliyor (Mükerrer Engeli)';
+                            document.getElementById('duplicateAddressMessage').innerText = res.message;
+                            if (attachBtn) attachBtn.classList.add('d-none');
+                        }
                         box.classList.remove('d-none');
                     } else {
                         isDuplicateBlocked = false;
+                        attachToExistingUnmanaged = false;
+                        pendingAttachBuildingId = 0;
                         box.classList.add('d-none');
                     }
                 });
+        }
+
+        function activateUnmanagedAttachment() {
+            if (!pendingAttachBuildingId) return;
+            attachToExistingUnmanaged = true;
+            isDuplicateBlocked = false;
+            var box = document.getElementById('duplicateAddressAlert');
+            var titleEl = document.getElementById('duplicateAddressTitle');
+            var attachBtn = document.getElementById('btnAttachUnmanagedBuilding');
+            box.className = 'alert alert-success border-success rounded-3 mb-3';
+            if (titleEl) titleEl.innerText = 'Mevcut Tekil Bina Seçildi (Merkez ID #' + pendingAttachBuildingId + ')';
+            document.getElementById('duplicateAddressMessage').innerText = 'Mükerrer bina açmadan bu binada yönetimi başlatmaya hazırsınız. Aşağıdaki Kaydet & Devam Et butonuna tıklayabilirsiniz.';
+            if (attachBtn) attachBtn.classList.add('d-none');
+            showAlert('step1ErrorAlert', '');
         }
 
         // Harita seçimi
@@ -772,6 +821,7 @@
             fd.append('LandAreaSqm', document.getElementById('landAreaInput').value.trim());
             fd.append('Latitude', document.getElementById('latInput').value.trim());
             fd.append('Longitude', document.getElementById('lngInput').value.trim());
+            fd.append('AttachToExistingUnmanaged', attachToExistingUnmanaged ? 'true' : 'false');
 
             var res = await fetch('/BuildingManager/SaveFacilityStep1', { method: 'POST', body: fd });
             var data = await res.json();

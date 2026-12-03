@@ -54,6 +54,7 @@ namespace GMK360.Web.Models
         public string? LandAreaSqm { get; set; }
         public string? Latitude { get; set; }
         public string? Longitude { get; set; }
+        public bool AttachToExistingUnmanaged { get; set; }
     }
 
     public class FacilityStep2Request

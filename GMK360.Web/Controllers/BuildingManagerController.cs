@@ -850,13 +850,17 @@ namespace GMK360.Web.Controllers
                 return Json(new { exists = false });
             }
 
+            bool hasActiveMgmt = await GMK360.Web.Helpers.PropertyPortfolioHelper.HasActiveFacilityManagementBoardAsync(_context, existing);
             return Json(new
             {
                 exists = true,
+                canAttachManagement = !hasActiveMgmt,
                 existingBuildingId = existing.Id,
                 existingBuildingName = existing.Name,
                 addressLabel = $"{existing.StreetName} No: {existing.BuildingNumber}",
-                message = $"Bu adreste (Merkez ID #{existing.Id} — {existing.Name}) sistemde zaten kayıtlı bir yapı bulunmaktadır. Mükerrer bina açılamaz."
+                message = hasActiveMgmt
+                    ? $"Bu adreste (Merkez ID #{existing.Id} — {existing.Name}) halihazırda aktif bir apartman/site yönetimi bulunmaktadır. Mükerrer yönetim açılamaz."
+                    : $"Bu adreste daha önce eklenmiş '{existing.Name}' (#{existing.Id}) yapısı bulundu (aktif apartman/site yönetimi henüz yok). Mükerrer bina açmadan bu binada yönetimi başlatabilirsiniz."
             });
         }
 
@@ -884,19 +888,6 @@ namespace GMK360.Web.Controllers
             if (string.IsNullOrWhiteSpace(resolvedStreetName))
                 return Json(new { success = false, message = "Lütfen Sokak / Cadde seçiniz veya adını yazınız." });
 
-            int? excludeId = model.BuildingId > 0 ? model.BuildingId : null;
-            var duplicate = await FindDuplicateAddressBuildingAsync(model.CityId, model.DistrictId, model.NeighborhoodId, model.StreetId, resolvedStreetName, model.BuildingNumber, excludeId);
-            if (duplicate != null)
-            {
-                return StatusCode(409, new
-                {
-                    success = false,
-                    isDuplicate = true,
-                    existingBuildingId = duplicate.Id,
-                    message = $"Tekil Merkez ID uyarısı: Bu adreste zaten '{duplicate.Name}' (#{duplicate.Id}) kayıtlı. Mükerrer bina oluşturulamaz."
-                });
-            }
-
             var userId = GetUserId() ?? string.Empty;
             var userEmail = User.Identity?.Name;
             bool isSite = string.Equals(model.ManagementMode, "Site", StringComparison.OrdinalIgnoreCase);
@@ -905,7 +896,37 @@ namespace GMK360.Web.Controllers
             double? lng = double.TryParse((model.Longitude ?? "").Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsedLng) ? parsedLng : null;
 
             Building? building = null;
-            if (model.BuildingId > 0)
+            bool attachedToExistingUnmanaged = false;
+            int? excludeId = model.BuildingId > 0 ? model.BuildingId : null;
+            var duplicate = await FindDuplicateAddressBuildingAsync(model.CityId, model.DistrictId, model.NeighborhoodId, model.StreetId, resolvedStreetName, model.BuildingNumber, excludeId);
+            if (duplicate != null)
+            {
+                bool hasActiveMgmt = await GMK360.Web.Helpers.PropertyPortfolioHelper.HasActiveFacilityManagementBoardAsync(_context, duplicate);
+                if (model.BuildingId <= 0 && model.AttachToExistingUnmanaged && !hasActiveMgmt)
+                {
+                    building = await _context.Buildings.Include(b => b.HousingComplex).FirstOrDefaultAsync(b => b.Id == duplicate.Id);
+                    if (building != null)
+                    {
+                        building.ManagerUserId = userId;
+                        attachedToExistingUnmanaged = true;
+                    }
+                }
+                else
+                {
+                    return StatusCode(409, new
+                    {
+                        success = false,
+                        isDuplicate = true,
+                        canAttachManagement = !hasActiveMgmt,
+                        existingBuildingId = duplicate.Id,
+                        message = hasActiveMgmt
+                            ? $"Tekil Merkez ID uyarısı: Bu adreste '{duplicate.Name}' (#{duplicate.Id}) için aktif yönetim zaten mevcut."
+                            : $"Bu adreste '{duplicate.Name}' (#{duplicate.Id}) yapısı bulundu. Mükerrer açmadan 'Bu Mevcut Binada Yönetimi Başlat' seçeneğini kullanınız."
+                    });
+                }
+            }
+
+            if (building == null && model.BuildingId > 0)
             {
                 building = await _context.Buildings.Include(b => b.HousingComplex).FirstOrDefaultAsync(b => b.Id == model.BuildingId);
                 if (building == null) return NotFound(new { success = false, message = "Bina kaydı bulunamadı." });
@@ -989,7 +1010,45 @@ namespace GMK360.Web.Controllers
 
             await _context.SaveChangesAsync();
 
-            return Json(new { success = true, buildingId = building.Id, complexId = building.HousingComplexId });
+            if (attachedToExistingUnmanaged && !string.IsNullOrWhiteSpace(userId))
+            {
+                bool hasBoard = await _context.BuildingManagers.AnyAsync(m => m.BuildingId == building.Id && m.UserId == userId && m.IsActive);
+                if (!hasBoard)
+                {
+                    _context.BuildingManagers.Add(new BuildingManager
+                    {
+                        BuildingId = building.Id,
+                        UserId = userId,
+                        Role = BuildingManagerRole.HeadManager,
+                        SignatureAuthorityType = SignatureAuthorityType.Single,
+                        HierarchyOrder = 1,
+                        IsActive = true,
+                        IsVisibleToResidents = true,
+                        TermStartDate = DateTime.Now,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                var existingOwnerIds = await _context.BuildingUnits.AsNoTracking()
+                    .Where(u => u.BuildingId == building.Id && !string.IsNullOrEmpty(u.OwnerUserId) && u.OwnerUserId != userId)
+                    .Select(u => u.OwnerUserId!)
+                    .Distinct()
+                    .ToListAsync();
+                foreach (var oid in existingOwnerIds)
+                {
+                    _context.UserNotifications.Add(new UserNotification
+                    {
+                        ApplicationUserId = oid,
+                        Title = $"Site / Bina Yönetimi Başlatıldı: {building.Name}",
+                        Message = $"'{building.Name}' apartman/sitesi için resmi GMK360 yönetim paneli aktif edildi.",
+                        LinkUrl = $"/FacilityPortal/Index?buildingId={building.Id}",
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+                await _context.SaveChangesAsync();
+            }
+
+            return Json(new { success = true, buildingId = building.Id, complexId = building.HousingComplexId, attachedExisting = attachedToExistingUnmanaged });
         }
 
         [HttpPost]

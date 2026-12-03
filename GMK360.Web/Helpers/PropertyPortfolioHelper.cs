@@ -841,6 +841,53 @@ namespace GMK360.Web.Helpers
                 .AnyAsync(m => m.IsActive && m.UserId == userId && (m.BuildingId == building.Id || m.BuildingId == rootId));
         }
 
+        /// <summary>
+        /// Bir binada halihazırda resmi apartman/site yönetim kurulu veya aktif yönetici kurulumu olup olmadığını kontrol eder.
+        /// Emlakçı, müteahhit (henüz yönetim atamadan) veya bireysel malik/kiracı tarafından açılmış kayıtlarda false döner.
+        /// </summary>
+        public static async Task<bool> HasActiveFacilityManagementBoardAsync(ApplicationDbContext db, Building building)
+        {
+            int rootId = building.ParentBuildingId ?? building.Id;
+            if (building.HousingComplexId.HasValue)
+            {
+                bool hasComplexMgmt = await db.HousingComplexes.AsNoTracking()
+                    .AnyAsync(c => c.Id == building.HousingComplexId.Value && !c.IsDeleted
+                        && (c.ManagementCompanyId.HasValue || !string.IsNullOrWhiteSpace(c.Subdomain)));
+                if (hasComplexMgmt) return true;
+            }
+
+            if (await db.BuildingManagers.AsNoTracking()
+                .AnyAsync(m => m.IsActive && (m.BuildingId == building.Id || m.BuildingId == rootId)))
+            {
+                return true;
+            }
+
+            if (await db.BuildingExpenses.AsNoTracking()
+                .AnyAsync(e => !e.IsDeleted && !e.IsArchived && (e.BuildingId == building.Id || e.BuildingId == rootId)))
+            {
+                return true;
+            }
+
+            if (building.OnboardingStep >= 2 && !string.IsNullOrWhiteSpace(building.ManagerUserId))
+            {
+                var mgrUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == building.ManagerUserId);
+                if (mgrUser != null)
+                {
+                    var mods = RoleLandingHelper.ParseModules(mgrUser.ActiveModules);
+                    if (mods.Contains("facility")) return true;
+
+                    bool isMgrRole = await (from ur in db.UserRoles.AsNoTracking()
+                                            join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                                            where ur.UserId == mgrUser.Id
+                                               && (r.Name == "BinaYoneticisi" || r.Name == "Admin" || r.Name == "SuperAdmin")
+                                            select ur).AnyAsync();
+                    if (isMgrRole) return true;
+                }
+            }
+
+            return false;
+        }
+
         public static async Task<(bool created, string message)> CreateOrFindUnitOwnershipClaimAsync(
             ApplicationDbContext db,
             BuildingUnit unit,

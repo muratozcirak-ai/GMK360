@@ -618,7 +618,14 @@ namespace GMK360.Web.Controllers
             // So model.ComplexId will already be populated if they entered a new building.
             if (finalComplexId == null || finalComplexId <= 0)
             {
-                if (!string.IsNullOrWhiteSpace(model.BuildingName))
+                var existingDup = await GMK360.Web.Helpers.PropertyPortfolioHelper.FindDuplicateBuildingAsync(
+                    _context, model.StreetId, model.NeighborhoodId, model.BuildingName, model.BuildingNumber, model.BlockName);
+
+                if (existingDup != null)
+                {
+                    finalComplexId = existingDup.Id;
+                }
+                else if (!string.IsNullOrWhiteSpace(model.BuildingName))
                 {
                     var newComplex = new Complex
                     {
