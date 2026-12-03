@@ -2031,7 +2031,7 @@ namespace GMK360.Web.Controllers
             var senderName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user);
             var priceText = (targetPrice ?? prop.Price) > 0 ? $"{(targetPrice ?? prop.Price):N0} ₺" : "Belirtilmedi";
 
-            string msgContent = $"[Evim360 - Mülk Sahibi {mandateType} Yetki Talebi] {senderName} ({user.PhoneNumber ?? user.Email}) → "
+            string msgContent = $"[Dijital Evim - Mülk Sahibi {mandateType} Yetki Talebi] {senderName} ({user.PhoneNumber ?? user.Email}) → "
                 + $"{prop.Title} ({prop.Building?.District?.Name ?? ""}, {prop.RoomCount ?? "-"}, {prop.GrossArea} m²) için "
                 + $"hedef fiyat {priceText}.{(string.IsNullOrWhiteSpace(note) ? "" : " Not: " + note.Trim())}";
 
@@ -2143,7 +2143,7 @@ namespace GMK360.Web.Controllers
             var prop = new Property
             {
                 Title = $"{building.Name} - {doorNumber?.Trim() ?? "Dairem"}",
-                Description = "Evim360 Daire Dijital Kimliği",
+                Description = "Dijital Evim Daire Kimliği",
                 Price = estimatedPrice ?? 0m,
                 Currency = "TRY",
                 GrossArea = grossArea > 0 ? grossArea : 110,

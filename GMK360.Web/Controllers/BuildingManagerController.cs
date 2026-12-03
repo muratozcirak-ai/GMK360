@@ -189,7 +189,7 @@ namespace GMK360.Web.Controllers
 
             if (!buildings.Any() && !allowFacilityFallback)
             {
-                TempData["ErrorMessage"] = "Bina & Site Yönetimi paneline erişim yetkiniz bulunmamaktadır. Kişisel haneniz için Evim360 ajandanızı kullanabilirsiniz.";
+                TempData["ErrorMessage"] = "Bina & Site Yönetimi paneline erişim yetkiniz bulunmamaktadır. Kişisel haneniz için Dijital Evim ajandanızı kullanabilirsiniz.";
                 return RedirectToAction("Hub", "Dashboard");
             }
 

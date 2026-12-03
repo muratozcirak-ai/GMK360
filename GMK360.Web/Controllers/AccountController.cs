@@ -795,7 +795,9 @@ namespace GMK360.Web.Controllers
             }
 
             var normalizedRole = (model.SectorRole ?? "insaat").Trim().ToLowerInvariant();
-            bool isPersonalModule = normalizedRole == "evim360" || normalizedRole == "mulkum360";
+            bool isEvimRole = normalizedRole == "dijitalevim" || normalizedRole == "evim360";
+            bool isMulkRole = normalizedRole == "dijitalmulk" || normalizedRole == "dijitalmulkum" || normalizedRole == "mulkum360";
+            bool isPersonalModule = isEvimRole || isMulkRole;
 
             if (!isPersonalModule && string.IsNullOrWhiteSpace(model.CompanyName))
             {
@@ -810,11 +812,14 @@ namespace GMK360.Web.Controllers
 
             switch (normalizedRole)
             {
+                case "dijitalevim":
                 case "evim360":
                     assignedRole = "Bireysel";
                     activeModules = "individual";
                     userType = UserType.Individual;
                     break;
+                case "dijitalmulk":
+                case "dijitalmulkum":
                 case "mulkum360":
                     assignedRole = "PropertyOwner";
                     activeModules = "owner";
@@ -891,7 +896,7 @@ namespace GMK360.Web.Controllers
 
             if (isPersonalModule)
             {
-                if (normalizedRole == "mulkum360")
+                if (isMulkRole)
                 {
                     if (!await roleManager.RoleExistsAsync("Bireysel"))
                     {
@@ -1103,8 +1108,8 @@ namespace GMK360.Web.Controllers
 
                 string productLabel = (moduleRole ?? "").Trim().ToLowerInvariant() switch
                 {
-                    "evim360" => "Evim360 - Hane Bütçesi ve Dairem",
-                    "mulkum360" => "Mülküm360 - Mülk ve Kiracı Kokpiti",
+                    "dijitalevim" or "evim360" => "Dijital Evim — Hane Bütçesi ve Dairem",
+                    "dijitalmulk" or "dijitalmulkum" or "mulkum360" => "Dijital Mülküm — Mülk ve Kiracı Kokpiti",
                     _ => "GMK360"
                 };
                 string displayName = !string.IsNullOrWhiteSpace(user.DisplayName) ? user.DisplayName : user.Email;
