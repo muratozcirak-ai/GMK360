@@ -1,12 +1,15 @@
 @model GMK360.Core.Entities.Agency
 @{
     Layout = null;
+    bool isAuthenticated = User?.Identity?.IsAuthenticated == true;
     var color = string.IsNullOrWhiteSpace(Model.ThemePrimaryColor) ? "#1e3a8a" : Model.ThemePrimaryColor;
     var showcaseProjects = ViewBag.ShowcaseProjects as List<GMK360.Core.Entities.Construction.ConstructionProject> ?? new List<GMK360.Core.Entities.Construction.ConstructionProject>();
-    bool hasAddress = !string.IsNullOrWhiteSpace(Model.Address);
-    bool hasPhone = !string.IsNullOrWhiteSpace(Model.WhatsAppNumber);
-    bool hasTax = !string.IsNullOrWhiteSpace(Model.TaxNumber);
-    bool hasCert = !string.IsNullOrWhiteSpace(Model.AuthCertificateNo);
+    bool hasAddress = !string.IsNullOrWhiteSpace(Model.Address) && Model.Address != "-";
+    bool hasPhone = !string.IsNullOrWhiteSpace(Model.WhatsAppNumber) && Model.WhatsAppNumber != "-";
+    bool hasTax = !string.IsNullOrWhiteSpace(Model.TaxNumber) && Model.TaxNumber != "-";
+    bool hasCert = !string.IsNullOrWhiteSpace(Model.AuthCertificateNo) && Model.AuthCertificateNo != "-";
+    bool hasRealLogo = !string.IsNullOrWhiteSpace(Model.LogoUrl) && Model.LogoUrl != "-" && !Model.LogoUrl.Contains("default-logo");
+    bool hasRealBanner = !string.IsNullOrWhiteSpace(Model.BannerUrl) && Model.BannerUrl != "-";
 }
 <!DOCTYPE html>
 <html lang="tr">
@@ -14,6 +17,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@Model.CompanyName - Kurumsal Web Sitesi</title>
+    <partial name="_PwaHeadPartial" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <style>
@@ -28,7 +32,7 @@
 </head>
 <body class="bg-light">
 
-    @if (!hasAddress || !hasPhone || !hasTax)
+    @if (isAuthenticated && (!hasAddress || !hasPhone || !hasTax))
     {
         <div class="bg-warning bg-opacity-25 border-bottom border-warning py-2 px-3 text-center small text-dark">
             <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>
@@ -70,9 +74,9 @@
     <header class="bg-white shadow-sm sticky-top">
         <div class="container d-flex justify-content-between align-items-center py-3">
             <div class="d-flex align-items-center">
-                @if (!string.IsNullOrWhiteSpace(Model.LogoUrl))
+                @if (hasRealLogo)
                 {
-                    <img src="@Model.LogoUrl" alt="Logo" height="44" class="me-3 rounded" style="object-fit:contain;" />
+                    <img src="@Model.LogoUrl" alt="@Model.CompanyName" height="44" class="me-3 rounded" style="object-fit:contain;" onerror="this.style.display='none';" />
                 }
                 else
                 {
@@ -85,17 +89,33 @@
                     <small class="text-muted">İnşaat, Kentsel Dönüşüm & Gayrimenkul Geliştirme</small>
                 </div>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-dark btn-sm rounded-pill fw-semibold px-3"
+                        onclick="if (!window.gmkTriggerPwaInstall || !window.gmkTriggerPwaInstall()) { alert('Uygulamayı yüklemek için tarayıcı adres çubuğunun sağındaki Yükle simgesini (veya iOS Safari Paylaş > Ana Ekrana Ekle) kullanabilirsiniz.'); }">
+                    <i class="bi bi-phone me-1"></i> Uygulamayı İndir (PWA)
+                </button>
                 @if (hasPhone)
                 {
-                    <a href="tel:@Model.WhatsAppNumber" class="btn btn-outline-success rounded-pill fw-bold px-3">
+                    <a href="tel:@Model.WhatsAppNumber" class="btn btn-outline-success btn-sm rounded-pill fw-bold px-3">
                         <i class="bi bi-whatsapp me-1"></i> @Model.WhatsAppNumber
+                    </a>
+                }
+                else if (isAuthenticated)
+                {
+                    <a href="/Dashboard/Construction" class="btn btn-outline-danger btn-sm rounded-pill fw-bold">
+                        <i class="bi bi-telephone-plus me-1"></i> Merkez Telefon Ekle
+                    </a>
+                }
+                @if (isAuthenticated)
+                {
+                    <a href="/Account/Start" class="btn btn-agency btn-sm rounded-pill fw-bold px-3">
+                        <i class="bi bi-speedometer2 me-1"></i> Panelime Geç
                     </a>
                 }
                 else
                 {
-                    <a href="/Dashboard/Construction" class="btn btn-outline-danger btn-sm rounded-pill fw-bold">
-                        <i class="bi bi-telephone-plus me-1"></i> Merkez Telefon Ekle
+                    <a href="/Account/Login" class="btn btn-agency btn-sm rounded-pill fw-bold px-3">
+                        <i class="bi bi-box-arrow-in-right me-1"></i> Kurumsal Giriş
                     </a>
                 }
             </div>
@@ -103,7 +123,7 @@
     </header>
 
     <!-- Hero / Banner -->
-    <section class="bg-agency py-5 text-center text-white" style="@(!string.IsNullOrWhiteSpace(Model.BannerUrl) ? $"background: linear-gradient(rgba(15,23,42,0.75), rgba(15,23,42,0.75)), url('{Model.BannerUrl}') center/cover;" : "background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);")">
+    <section class="bg-agency py-5 text-center text-white" style="@(hasRealBanner ? $"background: linear-gradient(rgba(15,23,42,0.75), rgba(15,23,42,0.75)), url('{Model.BannerUrl}') center/cover;" : "background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);")">
         <div class="container py-5">
             <span class="badge bg-warning text-dark rounded-pill px-3 py-1 fw-bold mb-3">
                 <i class="bi bi-building-check me-1"></i>Güvenilir Mühendislik & Kentsel Dönüşüm
@@ -150,9 +170,16 @@
                         <div class="alert alert-light border rounded-4 p-4 text-center">
                             <i class="bi bi-buildings fs-2 text-muted d-block mb-2"></i>
                             <h6 class="fw-bold text-dark">Henüz Web Vitrininde Yayınlanan Proje Seçilmedi</h6>
-                            <p class="text-muted small mb-0">
-                                Yönetim panelinizdeki <a href="/Dashboard/SiteYonetimi" class="fw-bold">Web Sitesi & Domain</a> sayfasından istediğiniz projeyi <b>"Web Sitemde Yayında"</b> olarak işaretlediğinizde burada otomatik sergilenir.
-                            </p>
+                            @if (isAuthenticated)
+                            {
+                                <p class="text-muted small mb-0">
+                                    Yönetim panelinizdeki <a href="/Dashboard/SiteYonetimi" class="fw-bold">Web Sitesi & Domain</a> sayfasından istediğiniz projeyi <b>"Web Sitemde Yayında"</b> olarak işaretlediğinizde burada otomatik sergilenir.
+                                </p>
+                            }
+                            else
+                            {
+                                <p class="text-muted small mb-0">Güncel proje ve referanslarımız yakında burada yayınlanacaktır.</p>
+                            }
                         </div>
                     </div>
                 }
@@ -200,7 +227,14 @@
             else
             {
                 <div class="col-12 text-center text-muted">
-                    Henüz merkez personel tanımlanmadı. <a href="/AgencyStaff/Index" class="fw-bold">Merkez Personel</a> ekranından eklediğiniz ekip üyeleri burada listelenir.
+                    @if (isAuthenticated)
+                    {
+                        <span>Henüz merkez personel tanımlanmadı. <a href="/AgencyStaff/Index" class="fw-bold">Merkez Personel</a> ekranından eklediğiniz ekip üyeleri burada listelenir.</span>
+                    }
+                    else
+                    {
+                        <span>Teknik ve yönetim kadrosu bilgileri güncellenmektedir.</span>
+                    }
                 </div>
             }
         </div>
@@ -247,5 +281,7 @@
         </div>
     </footer>
 
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <partial name="_PwaScriptsPartial" />
 </body>
 </html>

@@ -78,6 +78,12 @@
         </div>
     }
     @{
+        var activeSubdomain = Context.Items["Subdomain"] as string;
+        bool isTenantSubdomain = !string.IsNullOrWhiteSpace(activeSubdomain);
+        var activeTenantName = Context.Items["TenantName"] as string;
+        if (string.IsNullOrWhiteSpace(activeTenantName)) { activeTenantName = "Kurumsal Portal"; }
+        var activeTenantColor = Context.Items["TenantThemeColor"] as string;
+        if (string.IsNullOrWhiteSpace(activeTenantColor)) { activeTenantColor = "#1e3a8a"; }
         GMK360.Core.Entities.Identity.ApplicationUser? layoutUser = null;
         string[] layoutModules = Array.Empty<string>();
         bool isLayoutAdmin = false;
@@ -98,7 +104,46 @@
         bool showRealtor = isLayoutAdmin || layoutModules.Contains("realestate") || User?.IsInRole("Emlakci") == true;
         bool showHubSwitcher = isLayoutAdmin || layoutModules.Length > 1 || (showConstruction && (showOwner || showResidentPortal || showFacility));
     }
-    <header class="fixed-top bg-white border-bottom shadow-sm">
+    @if (isTenantSubdomain)
+    {
+        <header class="fixed-top bg-white border-bottom shadow-sm">
+            <div class="container d-flex justify-content-between align-items-center py-2">
+                <a href="/" class="text-decoration-none d-flex align-items-center gap-2">
+                    <span class="rounded-3 text-white fw-bold d-inline-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: @activeTenantColor;">
+                        @activeTenantName.Substring(0, 1).ToUpperInvariant()
+                    </span>
+                    <div>
+                        <div class="fw-bold text-dark lh-sm">@activeTenantName</div>
+                        <div class="text-muted" style="font-size: 0.72rem;">@($"{activeSubdomain}.gmk360.com")</div>
+                    </div>
+                </a>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-outline-dark btn-sm rounded-pill px-3 fw-semibold"
+                            onclick="if (!window.gmkTriggerPwaInstall || !window.gmkTriggerPwaInstall()) { alert('Uygulamayı yüklemek için tarayıcı adres çubuğunun sağındaki Yükle simgesini (veya iOS Safari Paylaş > Ana Ekrana Ekle) kullanabilirsiniz.'); }">
+                        <i class="bi bi-phone me-1"></i> <span class="d-none d-sm-inline">Uygulamayı İndir</span>
+                    </button>
+                    @if (User?.Identity?.IsAuthenticated == true)
+                    {
+                        <a href="/Account/Start" class="btn btn-sm text-white rounded-pill px-3 fw-semibold" style="background-color: @activeTenantColor;">
+                            <i class="bi bi-speedometer2 me-1"></i> Panelim
+                        </a>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0 p-0">
+                            <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold">Çıkış</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <a asp-controller="Account" asp-action="Login" class="btn btn-sm text-white rounded-pill px-3 fw-semibold" style="background-color: @activeTenantColor;">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> Giriş Yap
+                        </a>
+                    }
+                </div>
+            </div>
+        </header>
+    }
+    else
+    {
+        <header class="fixed-top bg-white border-bottom shadow-sm">
         <div class="container d-flex justify-content-between align-items-center py-3">
             <a asp-controller="Home" asp-action="Index" class="text-decoration-none d-flex align-items-center gap-2">
                 <i class="ph-fill ph-infinity text-orange" style="font-size: 2.2rem;"></i>
@@ -244,11 +289,23 @@
             </div>
         </div>
     </header>
+    }
 
-    <main role="main" class="flex-grow-1" style="margin-top: 104px;">
+    <main role="main" class="flex-grow-1" style="margin-top: @(isTenantSubdomain ? "72px" : "104px");">
         @RenderBody()
     </main>
 
+    @if (isTenantSubdomain)
+    {
+        <footer class="bg-white border-top py-3 mt-auto">
+            <div class="container d-flex flex-wrap justify-content-between align-items-center text-muted small gap-2">
+                <span>&copy; @DateTime.Now.Year <strong>@activeTenantName</strong></span>
+                <span>Güvenli Dijital Yönetim Portalı</span>
+            </div>
+        </footer>
+    }
+    else
+    {
             <footer class="bg-navy text-white mt-auto py-5 border-top border-secondary border-opacity-25">
         <div class="container-fluid px-4 px-lg-5">
             <div class="row gy-5">
@@ -349,6 +406,7 @@
             </div>
         </div>
     </footer>
+    }
     
     <style>
         .hover-white:hover { color: #fff !important; }
