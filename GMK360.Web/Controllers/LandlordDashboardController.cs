@@ -40,10 +40,22 @@ namespace GMK360.Web.Controllers
         }
 
         [HttpGet("Dashboard")]
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int? focusUnitId = null, int? fromPortal = null)
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
+
+            if (fromPortal == 1)
+            {
+                var currentMods = GMK360.Web.Helpers.RoleLandingHelper.ParseModules(user.ActiveModules);
+                if (!currentMods.Contains("owner"))
+                {
+                    user.ActiveModules = string.IsNullOrWhiteSpace(user.ActiveModules)
+                        ? "owner"
+                        : $"{user.ActiveModules.Trim().TrimEnd(',')},owner";
+                    await _userManager.UpdateAsync(user);
+                }
+            }
 
             var viewModel = new LandlordDashboardViewModel();
 
@@ -348,6 +360,9 @@ namespace GMK360.Web.Controllers
             viewModel.TotalCapExPaidForTaxDeduction = viewModel.UnitCards.Sum(c => c.PaidCapExAmount);
 
             ViewBag.Cities = await _context.Cities.OrderBy(c => c.Name).ToListAsync();
+            ViewBag.FocusUnitId = focusUnitId;
+            ViewBag.IncomingOwnerClaims = await GMK360.Web.Helpers.PropertyPortfolioHelper.GetPendingUnitOwnershipClaimsForOwnerAsync(_context, user.Id);
+            ViewBag.OutgoingOwnerClaims = await GMK360.Web.Helpers.PropertyPortfolioHelper.GetOutgoingUnitOwnershipClaimsAsync(_context, user.Id);
 
             var quotaSvc = HttpContext.RequestServices.GetService<GMK360.Web.Services.SaasSubscriptionService>();
             if (quotaSvc != null)
@@ -358,11 +373,101 @@ namespace GMK360.Web.Controllers
             return View(viewModel);
         }
 
+        [HttpGet("FindBuildingsByLocation")]
+        public async Task<IActionResult> FindBuildingsByLocation(int? cityId, int? districtId, int? neighborhoodId, string? query = null)
+        {
+            var q = _context.Buildings.AsNoTracking()
+                .Include(b => b.District)
+                .Include(b => b.Neighborhood)
+                .AsQueryable();
+
+            if (neighborhoodId.HasValue && neighborhoodId.Value > 0)
+            {
+                q = q.Where(b => b.NeighborhoodId == neighborhoodId.Value);
+            }
+            else if (districtId.HasValue && districtId.Value > 0)
+            {
+                q = q.Where(b => b.DistrictId == districtId.Value);
+            }
+            else if (cityId.HasValue && cityId.Value > 0)
+            {
+                q = q.Where(b => b.CityId == cityId.Value);
+            }
+            else if (string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2)
+            {
+                return Json(Array.Empty<object>());
+            }
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                var term = query.Trim();
+                q = q.Where(b => b.Name.Contains(term) || (b.StreetName != null && b.StreetName.Contains(term)));
+            }
+
+            var list = await q
+                .OrderBy(b => b.Name)
+                .Take(25)
+                .Select(b => new
+                {
+                    id = b.Id,
+                    label = GMK360.Web.Helpers.PropertyPortfolioHelper.FormatBuildingChoiceLabel(b)
+                        + (b.Neighborhood != null ? $" — {b.Neighborhood.Name}" : ""),
+                    hasComplex = b.HousingComplexId.HasValue
+                })
+                .ToListAsync();
+
+            return Json(list);
+        }
+
+        [HttpGet("GetClaimableUnits")]
+        public async Task<IActionResult> GetClaimableUnits(int buildingId)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null || buildingId <= 0) return Json(Array.Empty<object>());
+
+            var units = await _context.BuildingUnits.AsNoTracking()
+                .Include(u => u.Building)
+                .Where(u => u.BuildingId == buildingId && !(u.Category ?? "").StartsWith("OrtakAlan"))
+                .OrderBy(u => u.FloorLevel)
+                .ThenBy(u => u.DoorNumber)
+                .Select(u => new
+                {
+                    id = u.Id,
+                    doorNumber = u.DoorNumber,
+                    floorName = u.FloorName ?? "",
+                    category = u.Category ?? "Daire",
+                    blockName = u.Building != null ? (u.Building.BlockName ?? "") : "",
+                    hasExistingOwner = !string.IsNullOrEmpty(u.OwnerUserId) && u.OwnerUserId != user.Id,
+                    isMine = u.OwnerUserId == user.Id
+                        || (!string.IsNullOrEmpty(user.Email) && u.OwnerEmail == user.Email)
+                        || (!string.IsNullOrEmpty(user.PhoneNumber) && u.OwnerPhone == user.PhoneNumber)
+                })
+                .ToListAsync();
+
+            return Json(units);
+        }
+
+        [HttpPost("DecideUnitOwnershipClaim")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DecideUnitOwnershipClaim(int requestId, bool approve)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Unauthorized();
+
+            bool isAdmin = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
+            var (success, message) = await GMK360.Web.Helpers.PropertyPortfolioHelper.DecideUnitOwnershipClaimAsync(
+                _context, requestId, user.Id, isAdmin, approve);
+            TempData[success ? "SuccessMessage" : "ErrorMessage"] = message;
+            return RedirectToAction(nameof(Index));
+        }
+
         // Gerçek Çoklu Bina & Daire / Dükkan Ekleme
         [HttpPost("AddUnitOrBuilding")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AddUnitOrBuilding(
             int existingBuildingId,
+            int matchedBuildingId,
+            int claimUnitId,
             string? buildingName,
             string? blockName,
             int? cityId,
@@ -395,19 +500,15 @@ namespace GMK360.Web.Controllers
             }
 
             Building? targetBuilding = null;
-            if (existingBuildingId > 0)
+            int resolvedBid = existingBuildingId > 0 ? existingBuildingId : matchedBuildingId;
+            if (resolvedBid > 0)
             {
-                targetBuilding = await _context.Buildings.FirstOrDefaultAsync(b => b.Id == existingBuildingId);
+                targetBuilding = await _context.Buildings.FirstOrDefaultAsync(b => b.Id == resolvedBid);
                 if (targetBuilding == null)
                 {
                     TempData["ErrorMessage"] = "Seçilen bina bulunamadı.";
                     return RedirectToAction(nameof(Index));
                 }
-                bool canAttach = User.IsInRole("Admin") || User.IsInRole("SuperAdmin")
-                    || targetBuilding.ManagerUserId == user.Id
-                    || targetBuilding.CreatedByUserId == user.Id
-                    || await _context.BuildingUnits.AnyAsync(u => u.BuildingId == targetBuilding.Id && u.OwnerUserId == user.Id);
-                if (!canAttach) return Forbid();
             }
             else
             {
@@ -452,10 +553,103 @@ namespace GMK360.Web.Controllers
                 }
             }
 
+            bool canManageTarget = await GMK360.Web.Helpers.PropertyPortfolioHelper.CanUserManageBuildingDirectlyAsync(
+                _context, targetBuilding, user.Id, User);
+            string cleanDoor = doorNumber.Trim();
+            string normDoor = GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeDoorNoToken(cleanDoor);
+
+            var buildingUnits = await _context.BuildingUnits
+                .Where(u => u.BuildingId == targetBuilding.Id && !(u.Category ?? "").StartsWith("OrtakAlan"))
+                .ToListAsync();
+
+            var matchedUnit = (claimUnitId > 0 ? buildingUnits.FirstOrDefault(u => u.Id == claimUnitId) : null)
+                ?? buildingUnits.FirstOrDefault(u =>
+                    !string.IsNullOrEmpty(normDoor)
+                    && GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeDoorNoToken(u.DoorNumber) == normDoor);
+
+            if (!canManageTarget)
+            {
+                if (matchedUnit != null)
+                {
+                    bool alreadyOwnedByUser = matchedUnit.OwnerUserId == user.Id
+                        || (!string.IsNullOrEmpty(user.Email) && string.Equals(matchedUnit.OwnerEmail, user.Email, StringComparison.OrdinalIgnoreCase))
+                        || (!string.IsNullOrEmpty(user.PhoneNumber) && string.Equals(matchedUnit.OwnerPhone, user.PhoneNumber, StringComparison.OrdinalIgnoreCase));
+
+                    if (alreadyOwnedByUser)
+                    {
+                        if (string.IsNullOrWhiteSpace(matchedUnit.OwnerUserId))
+                        {
+                            matchedUnit.OwnerUserId = user.Id;
+                            await _context.SaveChangesAsync();
+                        }
+                        await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureLinkedPrivatePropertyForUnitAsync(_context, matchedUnit, user.Id);
+                        TempData["SuccessMessage"] = $"'{targetBuilding.Name} - {matchedUnit.DoorNumber}' zaten adınıza tanımlı olduğu için doğrudan portföyünüze bağlandı.";
+                        return RedirectToAction(nameof(Index));
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(matchedUnit.OwnerUserId))
+                    {
+                        var claimResult = await GMK360.Web.Helpers.PropertyPortfolioHelper.CreateOrFindUnitOwnershipClaimAsync(
+                            _context, matchedUnit, targetBuilding, user);
+                        TempData["SuccessMessage"] = claimResult.message;
+                        return RedirectToAction(nameof(Index));
+                    }
+                }
+
+                // Başka site/yönetim binasının mevcut daire listesini şişirmeden yalnızca kullanıcının özel mülk kaydını aç
+                var statusDef = await _context.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RENT")
+                    ?? await _context.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
+                var typeDef = await _context.DefinitionValues.FirstOrDefaultAsync(v => v.SystemCode == "RESIDENTIAL")
+                    ?? await _context.DefinitionValues.OrderBy(v => v.Id).FirstOrDefaultAsync();
+
+                var privateProp = new Property
+                {
+                    Title = $"{targetBuilding.Name} - {(matchedUnit?.DoorNumber ?? cleanDoor)}",
+                    Description = "Mevcut bina adresiyle eşleşen bağımsız mülk ve kiracı takibi kaydı",
+                    Price = listPrice ?? matchedUnit?.ListPrice ?? 0m,
+                    RentAmount = listPrice ?? matchedUnit?.ListPrice,
+                    Currency = "TRY",
+                    GrossArea = (int)Math.Round(grossSquareMeters ?? matchedUnit?.GrossSquareMeters ?? 0),
+                    NetArea = (int)Math.Round(netSquareMeters ?? matchedUnit?.NetSquareMeters ?? 0),
+                    RoomCount = string.IsNullOrWhiteSpace(roomLayout) ? (matchedUnit?.RoomLayout ?? "3+1") : roomLayout.Trim(),
+                    DoorNumber = matchedUnit?.DoorNumber ?? cleanDoor,
+                    FloorNumber = int.TryParse(new string((floorName ?? matchedUnit?.FloorName ?? "").Where(c => char.IsDigit(c) || c == '-').ToArray()), out var flPriv) ? flPriv : (matchedUnit?.FloorLevel ?? 1),
+                    Facade = string.IsNullOrWhiteSpace(facadeDirection) ? (matchedUnit?.FacadeDirection ?? "") : facadeDirection.Trim(),
+                    State = ListingState.PrivateTracking,
+                    ManagementRole = ManagementRole.Owner,
+                    BuildingId = targetBuilding.Id,
+                    UserId = user.Id,
+                    OwnerUserId = user.Id,
+                    StatusId = statusDef?.Id ?? 1,
+                    TypeId = typeDef?.Id ?? 1,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.Properties.Add(privateProp);
+                await _context.SaveChangesAsync();
+
+                TempData["SuccessMessage"] = $"'{targetBuilding.Name} - {privateProp.DoorNumber}' mevcut bina adresiyle kişisel Mülk & Kiracı Takibinize eklendi (site yönetiminin daire listesi etkilenmedi).";
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (matchedUnit != null)
+            {
+                if (string.IsNullOrWhiteSpace(matchedUnit.OwnerUserId))
+                {
+                    matchedUnit.OwnerUserId = user.Id;
+                    matchedUnit.OwnerName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user);
+                    matchedUnit.OwnerEmail = user.Email;
+                    matchedUnit.OwnerPhone = user.PhoneNumber;
+                    await _context.SaveChangesAsync();
+                }
+                await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureLinkedPrivatePropertyForUnitAsync(_context, matchedUnit, user.Id);
+                TempData["SuccessMessage"] = $"'{targetBuilding.Name} - {matchedUnit.DoorNumber}' mevcut daire kaydınızla eşleştirildi.";
+                return RedirectToAction(nameof(Index));
+            }
+
             var unit = new BuildingUnit
             {
                 BuildingId = targetBuilding.Id,
-                DoorNumber = doorNumber.Trim(),
+                DoorNumber = cleanDoor,
                 FloorName = string.IsNullOrWhiteSpace(floorName) ? "Normal Kat" : floorName.Trim(),
                 FloorLevel = int.TryParse(new string((floorName ?? "").Where(c => char.IsDigit(c) || c == '-').ToArray()), out var fl) ? fl : 1,
                 Category = string.IsNullOrWhiteSpace(category) ? "Daire" : category.Trim(),
@@ -975,7 +1169,10 @@ namespace GMK360.Web.Controllers
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return Unauthorized();
 
-            var unit = await _context.BuildingUnits.Include(u => u.Building).ThenInclude(b => b.District).FirstOrDefaultAsync(u => u.Id == unitId);
+            var unit = await _context.BuildingUnits
+                .Include(u => u.Building).ThenInclude(b => b.District)
+                .Include(u => u.Spaces).ThenInclude(s => s.Fixtures)
+                .FirstOrDefaultAsync(u => u.Id == unitId);
             if (!await CanOwnerAccessUnitAsync(unit, user)) return Forbid();
             if (string.IsNullOrWhiteSpace(consultantUserId))
             {
@@ -984,12 +1181,19 @@ namespace GMK360.Web.Controllers
             }
 
             var prop = await GMK360.Web.Helpers.PropertyPortfolioHelper.EnsureLinkedPrivatePropertyForUnitAsync(_context, unit!, user.Id);
+            var interiorSummary = unit!.Spaces != null && unit.Spaces.Any()
+                ? " | İç Hacimler: " + string.Join(", ", unit.Spaces.Select(s => s.SquareMeters.HasValue && s.SquareMeters.Value > 0 ? $"{s.Name} ({s.SquareMeters.Value:N0} m²)" : s.Name).Take(8))
+                : string.Empty;
+            if (!string.IsNullOrEmpty(interiorSummary) && (string.IsNullOrWhiteSpace(prop.Description) || prop.Description.Contains("özel takip ve sözleşme")))
+            {
+                prop.Description = $"{unit.Building?.Name} {unit.DoorNumber} • {unit.RoomLayout ?? "-"} • Net {unit.NetSquareMeters ?? 0:N0} m² / Brüt {unit.GrossSquareMeters ?? 0:N0} m²{interiorSummary}";
+            }
             var senderName = GMK360.Web.Helpers.PropertyPortfolioHelper.GetPersonalFullName(user);
             var priceText = (targetPrice ?? unit!.ListPrice ?? 0m) > 0 ? $"{(targetPrice ?? unit!.ListPrice ?? 0m):N0} ₺" : "Belirtilmedi";
 
             string msgContent = $"[Mülk Sahibi {mandateType} Yetki / Danışmanlık Talebi] {senderName} ({user.PhoneNumber ?? user.Email}) → "
                 + $"{unit!.Building?.Name} {unit.DoorNumber} ({unit.Building?.District?.Name ?? ""}, {unit.RoomLayout ?? "-"}, {unit.GrossSquareMeters ?? 0} m²) için "
-                + $"hedef fiyat {priceText}.{(string.IsNullOrWhiteSpace(note) ? "" : " Not: " + note.Trim())}";
+                + $"hedef fiyat {priceText}.{interiorSummary}{(string.IsNullOrWhiteSpace(note) ? "" : " Not: " + note.Trim())}";
 
             _context.Messages.Add(new Message
             {

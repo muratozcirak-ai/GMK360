@@ -75,6 +75,64 @@
         </div>
     }
 
+    @{
+        var incomingClaims = ViewBag.IncomingOwnerClaims as List<GMK360.Web.Helpers.PropertyPortfolioHelper.UnitOwnershipClaimDto>
+            ?? new List<GMK360.Web.Helpers.PropertyPortfolioHelper.UnitOwnershipClaimDto>();
+        var outgoingClaims = ViewBag.OutgoingOwnerClaims as List<GMK360.Web.Helpers.PropertyPortfolioHelper.UnitOwnershipClaimDto>
+            ?? new List<GMK360.Web.Helpers.PropertyPortfolioHelper.UnitOwnershipClaimDto>();
+    }
+    @if (incomingClaims.Any())
+    {
+        <div class="alert alert-warning rounded-4 border-warning shadow-sm mb-4">
+            <div class="fw-bold text-dark mb-2">
+                <i class="bi bi-shield-exclamation text-warning-emphasis me-1"></i>
+                Mevcut Dairenize Gelen Sahiplik Onay Talepleri (@incomingClaims.Count)
+            </div>
+            <div class="d-flex flex-column gap-2">
+                @foreach (var cl in incomingClaims)
+                {
+                    <div class="bg-white rounded-3 p-3 border d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="small">
+                            <strong class="text-dark">@cl.BuildingName • @cl.DoorNumber</strong>
+                            <div class="text-muted mt-1">
+                                <strong>@cl.RequesterName</strong> (@cl.RequesterContactHint) bu daire için Mülk &amp; Kiracı Takibi bağlantısı talep etti. <strong>Bu işlem sizin bilginiz dahilinde mi / bu kişi siz misiniz?</strong>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <form asp-action="DecideUnitOwnershipClaim" asp-controller="LandlordDashboard" method="post" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="requestId" value="@cl.RequestId" />
+                                <input type="hidden" name="approve" value="true" />
+                                <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold">Evet, Onayla</button>
+                            </form>
+                            <form asp-action="DecideUnitOwnershipClaim" asp-controller="LandlordDashboard" method="post" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="requestId" value="@cl.RequestId" />
+                                <input type="hidden" name="approve" value="false" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">Hayır, Reddet</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    @if (outgoingClaims.Any())
+    {
+        <div class="alert alert-info rounded-4 border-info shadow-sm mb-4 small">
+            <div class="fw-bold text-dark mb-1"><i class="bi bi-hourglass-split me-1"></i>Gönderdiğiniz Daire Bağlantı Talepleri</div>
+            @foreach (var oc in outgoingClaims)
+            {
+                <div class="d-flex justify-content-between align-items-center py-1 border-top">
+                    <span><strong>@oc.BuildingName • @oc.DoorNumber</strong></span>
+                    <span class="badge @(oc.Status == "PENDING" ? "bg-warning text-dark" : "bg-danger")">
+                        @(oc.Status == "PENDING" ? "İlk Mülk Sahibinin Onayı Bekleniyor" : "Mevcut Sahip Tarafından Reddedildi")
+                    </span>
+                </div>
+            }
+        </div>
+    }
+
     @if (quota != null)
     {
         if (!quota.HasPropertySubscriptionStarted)
@@ -947,10 +1005,12 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4 row g-3">
+                <input type="hidden" name="matchedBuildingId" id="abMatchedBuildingId" value="0" />
+                <input type="hidden" name="claimUnitId" id="abClaimUnitId" value="0" />
                 <div class="col-12">
                     <label class="form-label small fw-bold">Hangi Binada?</label>
                     <select name="existingBuildingId" id="abExistingBuilding" class="form-select form-select-sm" onchange="toggleNewBuildingFields(this.value)">
-                        <option value="0">+ Yeni Bir Bina / Apartman Tanımla</option>
+                        <option value="0">+ Yeni Adres / Sistemdeki Kayıtlı Binadan Seç</option>
                         @foreach (var bOpt in Model.AvailableBuildings)
                         {
                             <option value="@bOpt.BuildingId">@bOpt.DisplayName</option>
@@ -960,14 +1020,6 @@
 
                 <div id="newBuildingSection" class="col-12">
                     <div class="p-3 bg-light rounded-4 border row g-2">
-                        <div class="col-md-8">
-                            <label class="form-label small fw-bold">Bina / Site Adı <span class="text-danger">*</span></label>
-                            <input type="text" name="buildingName" id="abBuildingName" class="form-control form-control-sm" placeholder="Örn: Çamlık Apartmanı" required />
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-bold">Blok (Varsa)</label>
-                            <input type="text" name="blockName" class="form-control form-control-sm" placeholder="Örn: A Blok" />
-                        </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold">İl</label>
                             <select name="cityId" id="abCitySelect" class="form-select form-select-sm" onchange="loadLandlordDistricts(this.value)">
@@ -986,9 +1038,26 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold">Mahalle</label>
-                            <select name="neighborhoodId" id="abNeighborhoodSelect" class="form-select form-select-sm">
+                            <select name="neighborhoodId" id="abNeighborhoodSelect" class="form-select form-select-sm" onchange="lookupExistingBuildingsForModal()">
                                 <option value="">Önce İlçe Seçiniz</option>
                             </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold">Bina / Site Adı <span class="text-danger">*</span></label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" name="buildingName" id="abBuildingName" class="form-control" placeholder="Örn: Yeşil Vadi Konutları veya Çamlık Apartmanı" required />
+                                <button type="button" class="btn btn-outline-primary" onclick="lookupExistingBuildingsForModal()">Kayıtlı Bina Ara</button>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Blok (Varsa)</label>
+                            <input type="text" name="blockName" class="form-control form-control-sm" placeholder="Örn: A Blok" />
+                        </div>
+                        <div id="abMatchedBuildingBox" class="col-12 d-none">
+                            <div class="p-2 px-3 rounded-3 bg-white border border-primary-subtle small">
+                                <label class="form-label fw-bold text-primary mb-1"><i class="bi bi-search me-1"></i>Bu Adreste / Bölgede Kayıtlı Binalar Bulundu (Mükerrer Bina Oluşmasın):</label>
+                                <select id="abMatchedBuildingSelect" class="form-select form-select-sm" onchange="selectMatchedBuilding(this.value)"></select>
+                            </div>
                         </div>
                         <div class="col-md-8">
                             <label class="form-label small fw-bold">Cadde / Sokak</label>
@@ -998,6 +1067,14 @@
                             <label class="form-label small fw-bold">Bina Dış Kapı No</label>
                             <input type="text" name="buildingNumber" class="form-control form-control-sm" placeholder="Örn: 42" />
                         </div>
+                    </div>
+                </div>
+
+                <div id="abClaimUnitsBox" class="col-12 d-none">
+                    <div class="p-2 px-3 rounded-3 bg-info bg-opacity-10 border border-info-subtle small">
+                        <label class="form-label fw-bold text-dark mb-1"><i class="bi bi-door-open me-1"></i>Kayıtlı Binadaki Mevcut Daireler (Seçebilirsiniz):</label>
+                        <select id="abClaimUnitSelect" class="form-select form-select-sm" onchange="selectClaimUnitOption(this)"></select>
+                        <div id="abClaimUnitHint" class="text-muted mt-1" style="font-size:.76rem;"></div>
                     </div>
                 </div>
 
@@ -1115,9 +1192,114 @@
     function toggleNewBuildingFields(val) {
         const sec = document.getElementById('newBuildingSection');
         const nameInp = document.getElementById('abBuildingName');
+        const matchedIdInp = document.getElementById('abMatchedBuildingId');
+        const claimBox = document.getElementById('abClaimUnitsBox');
         const isNew = (val === '0' || !val);
         sec.style.display = isNew ? 'block' : 'none';
-        nameInp.required = isNew;
+        nameInp.required = isNew && !(matchedIdInp && Number(matchedIdInp.value) > 0);
+        if (!isNew) {
+            if (matchedIdInp) matchedIdInp.value = '0';
+            loadClaimableUnitsForBuilding(val);
+        } else if (matchedIdInp && Number(matchedIdInp.value) > 0) {
+            loadClaimableUnitsForBuilding(matchedIdInp.value);
+        } else if (claimBox) {
+            claimBox.classList.add('d-none');
+        }
+    }
+
+    async function lookupExistingBuildingsForModal() {
+        const cityId = document.getElementById('abCitySelect')?.value || '';
+        const districtId = document.getElementById('abDistrictSelect')?.value || '';
+        const neighborhoodId = document.getElementById('abNeighborhoodSelect')?.value || '';
+        const query = document.getElementById('abBuildingName')?.value?.trim() || '';
+        const box = document.getElementById('abMatchedBuildingBox');
+        const sel = document.getElementById('abMatchedBuildingSelect');
+        if (!box || !sel) return;
+        if (!neighborhoodId && !districtId && query.length < 2) {
+            box.classList.add('d-none');
+            return;
+        }
+        try {
+            const url = `/Landlord/FindBuildingsByLocation?cityId=${encodeURIComponent(cityId)}&districtId=${encodeURIComponent(districtId)}&neighborhoodId=${encodeURIComponent(neighborhoodId)}&query=${encodeURIComponent(query)}`;
+            const res = await fetch(url);
+            const list = await res.json();
+            if (!Array.isArray(list) || list.length === 0) {
+                box.classList.add('d-none');
+                return;
+            }
+            sel.innerHTML = '<option value="0">Hiçbiri (Yeni Bina Olarak Oluştur)</option>'
+                + list.map(b => `<option value="${b.id}">${b.label}</option>`).join('');
+            box.classList.remove('d-none');
+        } catch {
+            box.classList.add('d-none');
+        }
+    }
+
+    function selectMatchedBuilding(buildingId) {
+        const matchedInp = document.getElementById('abMatchedBuildingId');
+        const nameInp = document.getElementById('abBuildingName');
+        const claimInp = document.getElementById('abClaimUnitId');
+        if (claimInp) claimInp.value = '0';
+        const bid = Number(buildingId || 0);
+        if (matchedInp) matchedInp.value = String(bid);
+        if (nameInp) nameInp.required = bid <= 0;
+        if (bid > 0) {
+            loadClaimableUnitsForBuilding(bid);
+        } else {
+            document.getElementById('abClaimUnitsBox')?.classList.add('d-none');
+        }
+    }
+
+    async function loadClaimableUnitsForBuilding(buildingId) {
+        const box = document.getElementById('abClaimUnitsBox');
+        const sel = document.getElementById('abClaimUnitSelect');
+        const hint = document.getElementById('abClaimUnitHint');
+        if (!box || !sel || !buildingId || Number(buildingId) <= 0) {
+            box?.classList.add('d-none');
+            return;
+        }
+        try {
+            const res = await fetch(`/Landlord/GetClaimableUnits?buildingId=${encodeURIComponent(buildingId)}`);
+            const units = await res.json();
+            if (!Array.isArray(units) || units.length === 0) {
+                box.classList.add('d-none');
+                return;
+            }
+            sel.innerHTML = '<option value="0">Listeden seçmeden kapı no gir...</option>' + units.map(u => {
+                const tag = u.isMine ? ' (Size Tanımlı)' : (u.hasExistingOwner ? ' (İlk Sahip Kayıtlı • Onay Gerekir)' : ' (Boş / Sahipsiz)');
+                const blk = u.blockName ? `${u.blockName} • ` : '';
+                return `<option value="${u.id}" data-door="${u.doorNumber}" data-floor="${u.floorName || ''}" data-owner="${u.hasExistingOwner}" data-mine="${u.isMine}">${blk}Daire ${u.doorNumber}${tag}</option>`;
+            }).join('');
+            if (hint) hint.textContent = 'Mevcut daireyi seçerseniz ilk mülk sahibi kayıtlıysa kendisine "Bu siz misiniz?" onayı gider; sahibi yoksa kişisel takibiniz anında açılır.';
+            box.classList.remove('d-none');
+        } catch {
+            box.classList.add('d-none');
+        }
+    }
+
+    function selectClaimUnitOption(sel) {
+        const opt = sel.options[sel.selectedIndex];
+        const claimInp = document.getElementById('abClaimUnitId');
+        const hint = document.getElementById('abClaimUnitHint');
+        const form = sel.closest('form');
+        const doorInp = form?.querySelector('input[name="doorNumber"]');
+        const floorInp = form?.querySelector('input[name="floorName"]');
+        if (!opt || Number(opt.value) <= 0) {
+            if (claimInp) claimInp.value = '0';
+            return;
+        }
+        if (claimInp) claimInp.value = opt.value;
+        if (doorInp) doorInp.value = opt.getAttribute('data-door') || '';
+        if (floorInp && opt.getAttribute('data-floor')) floorInp.value = opt.getAttribute('data-floor');
+        if (hint) {
+            if (opt.getAttribute('data-mine') === 'true') {
+                hint.textContent = 'Bu daire zaten adınıza tanımlı; gönderdiğinizde doğrudan portföyünüze bağlanır.';
+            } else if (opt.getAttribute('data-owner') === 'true') {
+                hint.textContent = 'Gizlilik kalkanı: İlk mülk sahibine "Bu siz misiniz?" onay bildirimi gönderilir; onay gelene kadar mevcut veriler açılmaz.';
+            } else {
+                hint.textContent = 'Dairede kayıtlı sahip görünmüyor; sitenin mevcut daire listesine dokunmadan kişisel kiracı takibiniz anında açılır.';
+            }
+        }
     }
 
     async function loadLandlordDistricts(cityId) {

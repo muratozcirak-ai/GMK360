@@ -346,11 +346,16 @@ namespace GMK360.Web.Controllers
                     .ToListAsync()
                 : new List<BuildingManager>();
 
+            var pendingOwnerClaims = string.IsNullOrEmpty(userId)
+                ? new List<GMK360.Web.Helpers.PropertyPortfolioHelper.UnitOwnershipClaimDto>()
+                : await GMK360.Web.Helpers.PropertyPortfolioHelper.GetPendingUnitOwnershipClaimsForOwnerAsync(_context, userId, scopedBuildingIds);
+
             ViewBag.ActiveRole = activeRole;
             ViewBag.VisibleBoardMembers = visibleBoardMembers;
             ViewBag.AllActiveBoardRoster = allActiveBoardRoster;
             ViewBag.CanSwitchPreview = isManager;
             ViewBag.UnreadNotifications = unreadNotifications;
+            ViewBag.PendingOwnerClaims = pendingOwnerClaims;
             ViewBag.ManagedBuildings = managedBuildings;
             ViewBag.PortalBuildings = portalBuildings;
             ViewBag.SelectedBuilding = targetBuilding;
@@ -884,6 +889,20 @@ namespace GMK360.Web.Controllers
 
             await _context.SaveChangesAsync();
             TempData["SuccessMessage"] = $"Kurul oyunuz ({cleanChoice}) dijital imza kodu ile karar defterine işlendi.";
+            return RedirectToAction(nameof(Index), new { previewRole, buildingId });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DecideUnitOwnershipClaim(int requestId, bool approve, int buildingId = 0, string? previewRole = null)
+        {
+            var userId = GetUserId();
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+
+            bool isAdmin = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
+            var (success, message) = await GMK360.Web.Helpers.PropertyPortfolioHelper.DecideUnitOwnershipClaimAsync(
+                _context, requestId, userId, isAdmin, approve);
+            TempData[success ? "SuccessMessage" : "ErrorMessage"] = message;
             return RedirectToAction(nameof(Index), new { previewRole, buildingId });
         }
     }

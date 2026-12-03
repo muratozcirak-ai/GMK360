@@ -197,6 +197,51 @@
             </div>
         }
 
+        @{
+            var pendingOwnerClaims = ViewBag.PendingOwnerClaims as List<GMK360.Web.Helpers.PropertyPortfolioHelper.UnitOwnershipClaimDto>
+                ?? new List<GMK360.Web.Helpers.PropertyPortfolioHelper.UnitOwnershipClaimDto>();
+        }
+        @if (pendingOwnerClaims.Any())
+        {
+            <div class="card pwa-card border border-warning bg-warning bg-opacity-10 p-3 mb-3">
+                <div class="fw-bold small text-dark mb-2">
+                    <i class="bi bi-shield-exclamation text-warning-emphasis me-1"></i>
+                    Dairenize Gelen Sahiplik / Mülk Takibi Bağlantı Talepleri (@pendingOwnerClaims.Count)
+                </div>
+                <div class="d-flex flex-column gap-2">
+                    @foreach (var cl in pendingOwnerClaims)
+                    {
+                        <div class="bg-white rounded-3 p-2 px-3 border d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div class="small">
+                                <strong class="text-dark">@cl.BuildingName • @cl.DoorNumber</strong>
+                                <div class="text-muted" style="font-size:.76rem;">
+                                    <strong>@cl.RequesterName</strong> (@cl.RequesterContactHint) bu daire için Mülk &amp; Kiracı Takibi bağlantısı istiyor. <strong>Bu kişi siz misiniz / onaylıyor musunuz?</strong>
+                                </div>
+                            </div>
+                            <div class="d-flex gap-1">
+                                <form asp-action="DecideUnitOwnershipClaim" asp-controller="FacilityPortal" method="post" class="m-0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="requestId" value="@cl.RequestId" />
+                                    <input type="hidden" name="approve" value="true" />
+                                    <input type="hidden" name="buildingId" value="@buildingId" />
+                                    <input type="hidden" name="previewRole" value="@activeRole" />
+                                    <button type="submit" class="btn btn-xs btn-success rounded-pill px-3 py-1 fw-bold" style="font-size:.75rem;">Evet, Onayla</button>
+                                </form>
+                                <form asp-action="DecideUnitOwnershipClaim" asp-controller="FacilityPortal" method="post" class="m-0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="requestId" value="@cl.RequestId" />
+                                    <input type="hidden" name="approve" value="false" />
+                                    <input type="hidden" name="buildingId" value="@buildingId" />
+                                    <input type="hidden" name="previewRole" value="@activeRole" />
+                                    <button type="submit" class="btn btn-xs btn-outline-danger rounded-pill px-3 py-1 fw-semibold" style="font-size:.75rem;">Hayır, Reddet</button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
         @* SABİT ACİL DURUM TOPLANMA YERİ, YANGIN & ANA VANA GÜVENLİK KARTI (TÜM SAKİNLER GÖRÜR) *@
         @{
             bool hasCustomSafety = selectedBuilding != null && (!string.IsNullOrWhiteSpace(selectedBuilding.EmergencyAssemblyPoint)
@@ -502,6 +547,23 @@
                         }
                     </div>
                 </div>
+
+                @if (activeRole == "Owner" && firstUnit != null)
+                {
+                    bool onTenantSubdomain = !string.IsNullOrWhiteSpace(Context.Items["Subdomain"] as string);
+                    string landlordUrl = onTenantSubdomain
+                        ? $"https://gmk360.com/Landlord/Dashboard?fromPortal=1&focusUnitId={firstUnit.Id}"
+                        : $"/Landlord/Dashboard?fromPortal=1&focusUnitId={firstUnit.Id}";
+                    <div class="mt-3 p-2 px-3 rounded-3 bg-primary bg-opacity-10 border border-primary-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="small">
+                            <strong class="text-primary-emphasis"><i class="bi bi-person-workspace me-1"></i>Yatırımcı &amp; Mülk Sahibi Kolaylığı</strong>
+                            <span class="d-block text-muted" style="font-size:.76rem;">Bu dairedeki kiracınızı, kira tahsilatınızı veya farklı binalardaki diğer mülklerinizi tek merkezden yönetin.</span>
+                        </div>
+                        <a href="@landlordUrl" @(onTenantSubdomain ? "target=\"_blank\" rel=\"noopener\"" : "") class="btn btn-sm btn-primary rounded-pill px-3 fw-bold text-nowrap">
+                            Mülk &amp; Kiracı Takibime Aç &rarr;
+                        </a>
+                    </div>
+                }
             </div>
 
             @if (boardMembership != null)

@@ -196,7 +196,7 @@ namespace GMK360.Web.Helpers
             return string.Concat(s.Where(char.IsLetterOrDigit));
         }
 
-        private static string NormalizeDoorNoToken(string? input)
+        public static string NormalizeDoorNoToken(string? input)
         {
             if (string.IsNullOrWhiteSpace(input)) return string.Empty;
             var s = input.Trim().ToUpper(new System.Globalization.CultureInfo("tr-TR"))
@@ -791,6 +791,267 @@ namespace GMK360.Web.Helpers
             }
 
             return new List<int>();
+        }
+
+        public sealed class UnitOwnershipClaimDto
+        {
+            public int RequestId { get; set; }
+            public int BuildingId { get; set; }
+            public int UnitId { get; set; }
+            public string BuildingName { get; set; } = string.Empty;
+            public string DoorNumber { get; set; } = string.Empty;
+            public string RequesterName { get; set; } = string.Empty;
+            public string RequesterContactHint { get; set; } = string.Empty;
+            public string Status { get; set; } = "PENDING";
+            public DateTime CreatedAt { get; set; }
+        }
+
+        public static string MaskContactHint(string? email, string? phone)
+        {
+            if (!string.IsNullOrWhiteSpace(phone))
+            {
+                var p = phone.Trim();
+                return p.Length >= 4 ? $"***{p[^4..]}" : "***";
+            }
+            if (!string.IsNullOrWhiteSpace(email))
+            {
+                var at = email.IndexOf('@');
+                if (at > 1) return $"{email[..2]}***{email[at..]}";
+                if (at >= 0) return $"***{email[at..]}";
+            }
+            return "Kayıtlı Kullanıcı";
+        }
+
+        public static async Task<bool> CanUserManageBuildingDirectlyAsync(
+            ApplicationDbContext db,
+            Building building,
+            string userId,
+            ClaimsPrincipal? principal)
+        {
+            if (principal != null && (principal.IsInRole("Admin") || principal.IsInRole("SuperAdmin")))
+            {
+                return true;
+            }
+            if (building.ManagerUserId == userId || building.CreatedByUserId == userId)
+            {
+                return true;
+            }
+            int rootId = building.ParentBuildingId ?? building.Id;
+            return await db.BuildingManagers.AsNoTracking()
+                .AnyAsync(m => m.IsActive && m.UserId == userId && (m.BuildingId == building.Id || m.BuildingId == rootId));
+        }
+
+        public static async Task<(bool created, string message)> CreateOrFindUnitOwnershipClaimAsync(
+            ApplicationDbContext db,
+            BuildingUnit unit,
+            Building building,
+            ApplicationUser requester)
+        {
+            if (string.IsNullOrWhiteSpace(unit.OwnerUserId) || unit.OwnerUserId == requester.Id)
+            {
+                return (false, "Dairede onay gerektiren farklı bir sahip bulunmuyor.");
+            }
+
+            var existingPending = await db.ApprovalRequests
+                .FirstOrDefaultAsync(r => !r.IsDeleted
+                    && r.RequestType == "UNIT_OWNERSHIP_CLAIM"
+                    && r.TargetEntityName == "BuildingUnit"
+                    && r.TargetEntityId == unit.Id
+                    && r.RequestedByUserId == requester.Id
+                    && r.Status == "PENDING");
+            if (existingPending != null)
+            {
+                return (false, $"'{building.Name} - {unit.DoorNumber}' dairesi için ilk mülk sahibine gönderilmiş onay talebiniz zaten bekliyor.");
+            }
+
+            string reqName = GetPersonalFullName(requester);
+            string contactHint = MaskContactHint(requester.Email, requester.PhoneNumber);
+            var payloadObj = new
+            {
+                buildingName = building.Name ?? "Bina",
+                doorNumber = unit.DoorNumber ?? "-",
+                requesterName = reqName,
+                requesterContact = contactHint
+            };
+            var payloadJson = System.Text.Json.JsonSerializer.Serialize(payloadObj);
+
+            var claim = new ApprovalRequest
+            {
+                BuildingId = building.Id,
+                RequestedByUserId = requester.Id,
+                RequestType = "UNIT_OWNERSHIP_CLAIM",
+                TargetEntityName = "BuildingUnit",
+                TargetEntityId = unit.Id,
+                PayloadJson = payloadJson,
+                Reason = $"{reqName} ({contactHint}), '{building.Name} - {unit.DoorNumber}' dairesi için Mülk & Kiracı Takibi bağlantı onayı talep etti.",
+                Status = "PENDING",
+                RequiredApprovals = 1,
+                ApprovalCount = 0,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.ApprovalRequests.Add(claim);
+
+            db.UserNotifications.Add(new UserNotification
+            {
+                ApplicationUserId = unit.OwnerUserId,
+                Title = $"Daire Bağlantı Onayı: {building.Name} - {unit.DoorNumber}",
+                Message = $"{reqName} ({contactHint}) bu daire için Mülk & Kiracı Takibi bağlantısı istiyor. Bu kişi siz misiniz / onaylıyor musunuz?",
+                LinkUrl = "/Landlord/Dashboard",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await db.SaveChangesAsync();
+            return (true, $"'{building.Name} - {unit.DoorNumber}' dairesinde kayıtlı bir ilk mülk sahibi bulunduğu için mükerrer kayıt açılmadı; ilk mülk sahibine 'Bu siz misiniz?' onay bildirimi gönderildi.");
+        }
+
+        public static async Task<List<UnitOwnershipClaimDto>> GetPendingUnitOwnershipClaimsForOwnerAsync(
+            ApplicationDbContext db,
+            string ownerUserId,
+            List<int>? scopedBuildingIds = null)
+        {
+            var ownedUnitIdsQuery = db.BuildingUnits.AsNoTracking()
+                .Where(u => u.OwnerUserId == ownerUserId);
+            if (scopedBuildingIds != null)
+            {
+                ownedUnitIdsQuery = ownedUnitIdsQuery.Where(u => scopedBuildingIds.Contains(u.BuildingId));
+            }
+            var ownedUnitIds = await ownedUnitIdsQuery.Select(u => u.Id).ToListAsync();
+            if (!ownedUnitIds.Any()) return new List<UnitOwnershipClaimDto>();
+
+            var claims = await db.ApprovalRequests.AsNoTracking()
+                .Where(r => !r.IsDeleted
+                    && r.RequestType == "UNIT_OWNERSHIP_CLAIM"
+                    && r.TargetEntityName == "BuildingUnit"
+                    && r.Status == "PENDING"
+                    && ownedUnitIds.Contains(r.TargetEntityId))
+                .OrderByDescending(r => r.CreatedAt)
+                .ToListAsync();
+
+            return ParseClaimDtos(claims);
+        }
+
+        public static async Task<List<UnitOwnershipClaimDto>> GetOutgoingUnitOwnershipClaimsAsync(
+            ApplicationDbContext db,
+            string requesterUserId)
+        {
+            var claims = await db.ApprovalRequests.AsNoTracking()
+                .Where(r => !r.IsDeleted
+                    && r.RequestType == "UNIT_OWNERSHIP_CLAIM"
+                    && r.TargetEntityName == "BuildingUnit"
+                    && r.RequestedByUserId == requesterUserId
+                    && (r.Status == "PENDING" || r.Status == "REJECTED"))
+                .OrderByDescending(r => r.CreatedAt)
+                .Take(5)
+                .ToListAsync();
+
+            return ParseClaimDtos(claims);
+        }
+
+        private static List<UnitOwnershipClaimDto> ParseClaimDtos(List<ApprovalRequest> claims)
+        {
+            var list = new List<UnitOwnershipClaimDto>();
+            foreach (var c in claims)
+            {
+                string bName = "Bina", door = "-", reqName = "Kullanıcı", hint = "";
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(c.PayloadJson) ? "{}" : c.PayloadJson);
+                    var root = doc.RootElement;
+                    if (root.TryGetProperty("buildingName", out var bn)) bName = bn.GetString() ?? bName;
+                    if (root.TryGetProperty("doorNumber", out var dn)) door = dn.GetString() ?? door;
+                    if (root.TryGetProperty("requesterName", out var rn)) reqName = rn.GetString() ?? reqName;
+                    if (root.TryGetProperty("requesterContact", out var rc)) hint = rc.GetString() ?? hint;
+                }
+                catch { }
+                list.Add(new UnitOwnershipClaimDto
+                {
+                    RequestId = c.Id,
+                    BuildingId = c.BuildingId,
+                    UnitId = c.TargetEntityId,
+                    BuildingName = bName,
+                    DoorNumber = door,
+                    RequesterName = reqName,
+                    RequesterContactHint = hint,
+                    Status = c.Status,
+                    CreatedAt = c.CreatedAt
+                });
+            }
+            return list;
+        }
+
+        public static async Task<(bool success, string message)> DecideUnitOwnershipClaimAsync(
+            ApplicationDbContext db,
+            int requestId,
+            string deciderUserId,
+            bool isAdmin,
+            bool approve)
+        {
+            var claim = await db.ApprovalRequests
+                .FirstOrDefaultAsync(r => !r.IsDeleted && r.Id == requestId && r.RequestType == "UNIT_OWNERSHIP_CLAIM");
+            if (claim == null || claim.Status != "PENDING")
+            {
+                return (false, "Onay bekleyen daire bağlantı talebi bulunamadı.");
+            }
+
+            var unit = await db.BuildingUnits
+                .Include(u => u.Building)
+                .FirstOrDefaultAsync(u => u.Id == claim.TargetEntityId);
+            if (unit == null)
+            {
+                claim.Status = "REJECTED";
+                await db.SaveChangesAsync();
+                return (false, "İlgili daire kaydı bulunamadı.");
+            }
+
+            if (!isAdmin && unit.OwnerUserId != deciderUserId)
+            {
+                return (false, "Bu daire bağlantı talebini yalnızca mevcut kayıtlı mal sahibi onaylayabilir veya reddedebilir.");
+            }
+
+            if (approve)
+            {
+                var requester = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == claim.RequestedByUserId);
+                unit.OwnerUserId = claim.RequestedByUserId;
+                if (requester != null)
+                {
+                    unit.OwnerName = GetPersonalFullName(requester);
+                    if (!string.IsNullOrWhiteSpace(requester.Email)) unit.OwnerEmail = requester.Email;
+                    if (!string.IsNullOrWhiteSpace(requester.PhoneNumber)) unit.OwnerPhone = requester.PhoneNumber;
+                }
+
+                await EnsureLinkedPrivatePropertyForUnitAsync(db, unit, claim.RequestedByUserId);
+
+                claim.Status = "EXECUTED";
+                claim.ApprovalCount = 1;
+                claim.ApprovedByJson = System.Text.Json.JsonSerializer.Serialize(new[] { deciderUserId });
+                claim.ExecutedAt = DateTime.UtcNow;
+
+                db.UserNotifications.Add(new UserNotification
+                {
+                    ApplicationUserId = claim.RequestedByUserId,
+                    Title = $"Daire Talebi Onaylandı: {unit.Building?.Name} - {unit.DoorNumber}",
+                    Message = $"İlk mülk sahibi talebinizi onayladı. '{unit.Building?.Name} - {unit.DoorNumber}' dairesi artık Mülk & Kiracı Takibinizde aktif!",
+                    LinkUrl = "/Landlord/Dashboard",
+                    CreatedAt = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+                return (true, $"Talep onaylandı ve '{unit.Building?.Name} - {unit.DoorNumber}' dairesi talep eden hesaba bağlandı.");
+            }
+            else
+            {
+                claim.Status = "REJECTED";
+                claim.ExecutedAt = DateTime.UtcNow;
+                db.UserNotifications.Add(new UserNotification
+                {
+                    ApplicationUserId = claim.RequestedByUserId,
+                    Title = $"Daire Talebi Reddedildi: {unit.Building?.Name} - {unit.DoorNumber}",
+                    Message = $"'{unit.Building?.Name} - {unit.DoorNumber}' için gönderdiğiniz bağlantı talebi mevcut mülk sahibi tarafından onaylanmadı.",
+                    LinkUrl = "/Landlord/Dashboard",
+                    CreatedAt = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+                return (true, "Talep reddedildi ve karşı tarafa bilgi verildi.");
+            }
         }
     }
 }
