@@ -236,9 +236,18 @@ namespace GMK360.Web.Controllers
             var user = await _userManager.GetUserAsync(User);
             if (user != null)
             {
-                user.ActiveModules = string.Join(",", modules);
+                var roleManager = HttpContext.RequestServices.GetService(typeof(RoleManager<ApplicationRole>)) as RoleManager<ApplicationRole>;
+                var signInManager = HttpContext.RequestServices.GetService(typeof(SignInManager<ApplicationUser>)) as SignInManager<ApplicationUser>;
+                await GMK360.Web.Helpers.RoleLandingHelper.SyncCorporateModulesAndRolesAsync(
+                    _userManager, roleManager, signInManager, user, modules ?? Array.Empty<string>(), mergeExisting: false);
                 await _userManager.UpdateAsync(user);
-                return Ok();
+                var activeMods = GMK360.Web.Helpers.RoleLandingHelper.ParseModules(user.ActiveModules);
+                bool needsAgency = GMK360.Web.Helpers.RoleLandingHelper.HasConstructionModule(user.ActiveModules) || activeMods.Contains("realestate");
+                if (needsAgency && !await _context.AgencyConsultants.AnyAsync(c => c.UserId == user.Id && c.IsActive && !c.IsDeleted))
+                {
+                    return Json(new { success = true, redirectUrl = "/CustomerDashboard/SetupCorporateProfile" });
+                }
+                return Json(new { success = true });
             }
             return BadRequest();
         }

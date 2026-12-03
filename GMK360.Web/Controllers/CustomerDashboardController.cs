@@ -159,6 +159,14 @@ namespace GMK360.Web.Controllers
             if (user == null) return Challenge();
 
             
+            var cleanSubdomain = GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeSubdomainSlug(
+                model.Subdomain, model.CompanyName ?? "firma");
+            if (await GMK360.Web.Helpers.PropertyPortfolioHelper.IsSubdomainTakenAsync(_context, cleanSubdomain))
+            {
+                ModelState.AddModelError("Subdomain", $"'{cleanSubdomain}.gmk360.com' alt alan adı başka bir kurum tarafından kullanılıyor.");
+                return View(model);
+            }
+
             string uploadedLogoUrl = "-"; // Default
             
             if (model.LogoFile != null && model.LogoFile.Length > 0)
@@ -188,7 +196,7 @@ namespace GMK360.Web.Controllers
                 CreatedAt = DateTime.UtcNow,
                 IsActive = true,
                 LogoUrl = uploadedLogoUrl, // DOSYADAN GELEN URL
-                Subdomain = model.Subdomain,
+                Subdomain = cleanSubdomain,
                 TaxNumber = model.TaxNumber, // Yeni eklenen Vergi Numarası
                 AuthCertificateNo = "MUAF",
                 
@@ -221,6 +229,11 @@ namespace GMK360.Web.Controllers
             await _context.SaveChangesAsync();
 
             // Firma kurulumu bittiğinde yönlendir
+            var roleManager = HttpContext.RequestServices.GetService(typeof(RoleManager<ApplicationRole>)) as RoleManager<ApplicationRole>;
+            var signInManager = HttpContext.RequestServices.GetService(typeof(SignInManager<ApplicationUser>)) as SignInManager<ApplicationUser>;
+            await GMK360.Web.Helpers.RoleLandingHelper.SyncCorporateModulesAndRolesAsync(
+                _userManager, roleManager, signInManager, user, new[] { "construction" }, mergeExisting: true, forceCorporateType: true);
+
             return RedirectToAction("Construction", "Dashboard");
         }
 

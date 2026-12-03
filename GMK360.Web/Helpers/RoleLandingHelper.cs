@@ -183,5 +183,79 @@ namespace GMK360.Web.Helpers
 
             return (false, "/Dashboard/Hub");
         }
+
+        private static readonly HashSet<string> CorporateModules = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "construction", "demolition", "excavation", "facility", "realestate", "supplier", "b2b"
+        };
+
+        public static async Task SyncCorporateModulesAndRolesAsync(
+            UserManager<ApplicationUser> userManager,
+            RoleManager<ApplicationRole>? roleManager,
+            SignInManager<ApplicationUser>? signInManager,
+            ApplicationUser user,
+            IEnumerable<string>? modulesToApply,
+            bool mergeExisting,
+            bool forceCorporateType = false)
+        {
+            var merged = mergeExisting
+                ? ParseModules(user.ActiveModules).ToList()
+                : new List<string>();
+
+            if (modulesToApply != null)
+            {
+                foreach (var mod in modulesToApply)
+                {
+                    var clean = (mod ?? string.Empty).Trim().ToLowerInvariant();
+                    if (!string.IsNullOrEmpty(clean) && !merged.Contains(clean))
+                    {
+                        merged.Add(clean);
+                    }
+                }
+            }
+
+            user.ActiveModules = string.Join(",", merged.Distinct());
+            bool hasCorpModule = merged.Any(m => CorporateModules.Contains(m));
+            if ((forceCorporateType || hasCorpModule) && user.UserType != UserType.Corporate)
+            {
+                user.UserType = UserType.Corporate;
+            }
+
+            await userManager.UpdateAsync(user);
+
+            async Task EnsureRoleAsync(string roleName)
+            {
+                if (roleManager != null && !await roleManager.RoleExistsAsync(roleName))
+                {
+                    await roleManager.CreateAsync(new ApplicationRole { Name = roleName });
+                }
+                if (!await userManager.IsInRoleAsync(user, roleName))
+                {
+                    await userManager.AddToRoleAsync(user, roleName);
+                }
+            }
+
+            if (forceCorporateType || hasCorpModule)
+            {
+                await EnsureRoleAsync("Corporate");
+            }
+            if (HasConstructionModule(user.ActiveModules))
+            {
+                await EnsureRoleAsync("InsaatFirmasi");
+            }
+            if (merged.Contains("facility"))
+            {
+                await EnsureRoleAsync("BinaYoneticisi");
+            }
+            if (merged.Contains("realestate"))
+            {
+                await EnsureRoleAsync("Emlakci");
+            }
+
+            if (signInManager != null)
+            {
+                await signInManager.RefreshSignInAsync(user);
+            }
+        }
     }
 }

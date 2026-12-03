@@ -5,6 +5,7 @@
     string role = ViewBag.Role as string ?? "";
     bool emailSent = ViewBag.EmailSent is bool sent ? sent : true;
     string? sendError = ViewBag.SendError as string;
+    string? fallbackConfirmUrl = ViewBag.FallbackConfirmUrl as string;
 
     string roleTitle = role.Trim().ToLowerInvariant() switch
     {
@@ -57,7 +58,18 @@
                     {
                         <div class="text-muted">Sunucu yanıtı: @sendError</div>
                     }
-                    <div class="mt-1">Aşağıdan e-posta gönderimini tekrar deneyebilirsiniz.</div>
+                    @if (!string.IsNullOrWhiteSpace(fallbackConfirmUrl))
+                    {
+                        <div class="mt-3">
+                            <a href="@fallbackConfirmUrl" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm">
+                                <i class="ph-bold ph-check-circle me-1"></i> Hesabımı Şimdi Aktifleştir ve Giriş Yap &rarr;
+                            </a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mt-1">Aşağıdan e-posta gönderimini tekrar deneyebilirsiniz.</div>
+                    }
                 </div>
             }
 

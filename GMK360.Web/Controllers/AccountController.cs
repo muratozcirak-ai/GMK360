@@ -915,6 +915,10 @@ namespace GMK360.Web.Controllers
                 if (!sendRes.Success)
                 {
                     TempData["ConfirmationSendError"] = sendRes.Message;
+                    if (!string.IsNullOrWhiteSpace(sendRes.ConfirmUrl))
+                    {
+                        TempData["FallbackConfirmUrl"] = sendRes.ConfirmUrl;
+                    }
                 }
                 return RedirectToAction(nameof(RegisterConfirmation), new { email = user.Email, role = normalizedRole });
             }
@@ -1020,6 +1024,10 @@ namespace GMK360.Web.Controllers
             if (!corpSendRes.Success)
             {
                 TempData["ConfirmationSendError"] = corpSendRes.Message;
+                if (!string.IsNullOrWhiteSpace(corpSendRes.ConfirmUrl))
+                {
+                    TempData["FallbackConfirmUrl"] = corpSendRes.ConfirmUrl;
+                }
             }
             return RedirectToAction(nameof(RegisterConfirmation), new { email = user.Email, role = model.SectorRole });
             }
@@ -1055,6 +1063,7 @@ namespace GMK360.Web.Controllers
             ViewBag.Role = role;
             ViewBag.EmailSent = TempData["ConfirmationEmailSent"] as bool? ?? true;
             ViewBag.SendError = TempData["ConfirmationSendError"] as string;
+            ViewBag.FallbackConfirmUrl = TempData["FallbackConfirmUrl"] as string;
             return View();
         }
 
@@ -1098,17 +1107,18 @@ namespace GMK360.Web.Controllers
             return RedirectToAction(nameof(RegisterConfirmation), new { email = user.Email, role });
         }
 
-        private async Task<(bool Success, string Message)> SendEmailConfirmationAsync(ApplicationUser user, string? moduleRole = null)
+        private async Task<(bool Success, string Message, string? ConfirmUrl)> SendEmailConfirmationAsync(ApplicationUser user, string? moduleRole = null)
         {
+            string? confirmUrl = null;
             try
             {
                 var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-                var confirmUrl = Url.Action(nameof(ConfirmEmail), "Account", new { userId = user.Id, token }, Request.Scheme);
+                confirmUrl = Url.Action(nameof(ConfirmEmail), "Account", new { userId = user.Id, token }, Request.Scheme);
                 var emailSvc = HttpContext.RequestServices.GetService(typeof(GMK360.Core.Interfaces.IEmailService)) as GMK360.Core.Interfaces.IEmailService;
 
                 if (emailSvc == null || string.IsNullOrWhiteSpace(confirmUrl) || string.IsNullOrWhiteSpace(user.Email))
                 {
-                    return (false, "E-posta gönderim servisi veya doğrulama bağlantısı oluşturulamadı.");
+                    return (false, "E-posta gönderim servisi veya doğrulama bağlantısı oluşturulamadı.", confirmUrl);
                 }
 
                 string productLabel = (moduleRole ?? "").Trim().ToLowerInvariant() switch
@@ -1132,11 +1142,11 @@ namespace GMK360.Web.Controllers
 </div>";
 
                 var sendRes = await emailSvc.SendEmailWithResultAsync(user.Email, $"{productLabel} | E-Posta Adresinizi Doğrulayın", body);
-                return (sendRes.Success, sendRes.Message);
+                return (sendRes.Success, sendRes.Message, confirmUrl);
             }
             catch (Exception ex)
             {
-                return (false, ex.GetBaseException().Message);
+                return (false, ex.GetBaseException().Message, confirmUrl);
             }
         }
 

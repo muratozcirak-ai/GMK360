@@ -463,8 +463,15 @@
                 },
                 body: JSON.stringify(selected)
             })
-            .then(response => {
+            .then(async response => {
                 if (response.ok) {
+                    try {
+                        const data = await response.json();
+                        if (data && data.redirectUrl) {
+                            window.location.href = data.redirectUrl;
+                            return;
+                        }
+                    } catch { }
                     window.location.reload();
                 } else {
                     alert('Hata! Lütfen tekrar deneyin.');
