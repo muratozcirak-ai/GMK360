@@ -593,7 +593,8 @@ namespace GMK360.Web.Controllers
                 }
                 agency.Subdomain = cleanThemeSub;
             }
-            agency.CustomDomain = model.CustomDomain;
+            var cleanCustom = GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeCustomDomainHost(model.CustomDomain);
+            agency.CustomDomain = string.IsNullOrEmpty(cleanCustom) ? "-" : cleanCustom;
             agency.ThemePrimaryColor = model.ThemePrimaryColor;
             agency.ThemeSecondaryColor = model.ThemeSecondaryColor;
             agency.ThemeAccentColor = model.ThemeAccentColor;
@@ -807,7 +808,9 @@ namespace GMK360.Web.Controllers
                     Address = address?.Trim() ?? "",
                     WhatsAppNumber = !string.IsNullOrWhiteSpace(whatsAppNumber) ? whatsAppNumber.Trim() : (user.PhoneNumber ?? "-"),
                     Subdomain = genSub,
-                    CustomDomain = string.IsNullOrWhiteSpace(customDomain) ? "-" : customDomain.Trim().ToLowerInvariant(),
+                    CustomDomain = string.IsNullOrEmpty(GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeCustomDomainHost(customDomain))
+                        ? "-"
+                        : GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeCustomDomainHost(customDomain),
                     ThemePrimaryColor = !string.IsNullOrWhiteSpace(themePrimaryColor) ? themePrimaryColor.Trim() : "#1d4ed8",
                     ThemeSecondaryColor = "#0f172a",
                     ThemeAccentColor = !string.IsNullOrWhiteSpace(themeAccentColor) ? themeAccentColor.Trim() : "#f97316",
@@ -865,7 +868,11 @@ namespace GMK360.Web.Controllers
                     }
                     agency.Subdomain = cleanAgencySub;
                 }
-                if (customDomain != null) agency.CustomDomain = customDomain.Trim().ToLowerInvariant();
+                if (customDomain != null)
+                {
+                    var normCustom = GMK360.Web.Helpers.PropertyPortfolioHelper.NormalizeCustomDomainHost(customDomain);
+                    agency.CustomDomain = string.IsNullOrEmpty(normCustom) ? "-" : normCustom;
+                }
                 if (!string.IsNullOrWhiteSpace(companyName)) agency.CompanyName = companyName.Trim();
                 if (taxNumber != null) agency.TaxNumber = taxNumber.Trim();
                 if (authCertificateNo != null) agency.AuthCertificateNo = authCertificateNo.Trim();

@@ -649,13 +649,28 @@ namespace GMK360.Web.Helpers
             public int? AgencyId { get; set; }
         }
 
+        public static string NormalizeCustomDomainHost(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            var s = raw.Trim().ToLowerInvariant();
+            if (s == "-") return string.Empty;
+            if (s.StartsWith("https://")) s = s.Substring(8);
+            else if (s.StartsWith("http://")) s = s.Substring(7);
+            var slash = s.IndexOf('/');
+            if (slash >= 0) s = s.Substring(0, slash);
+            var colon = s.IndexOf(':');
+            if (colon >= 0) s = s.Substring(0, colon);
+            return s.Trim().TrimEnd('.');
+        }
+
         public static async Task<SubdomainTenantMatch?> ResolveSubdomainTenantAsync(
             ApplicationDbContext db,
             string? subdomain,
             string? host = null)
         {
             var cleanSub = (subdomain ?? string.Empty).Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(cleanSub) && string.IsNullOrWhiteSpace(host)) return null;
+            var cleanHost = NormalizeCustomDomainHost(host);
+            if (string.IsNullOrEmpty(cleanSub) && string.IsNullOrEmpty(cleanHost)) return null;
 
             if (!string.IsNullOrEmpty(cleanSub))
             {
@@ -702,10 +717,16 @@ namespace GMK360.Web.Helpers
                 }
             }
 
+            var cleanHostBare = cleanHost.StartsWith("www.") ? cleanHost.Substring(4) : cleanHost;
+            var cleanHostWww = string.IsNullOrEmpty(cleanHostBare) ? string.Empty : $"www.{cleanHostBare}";
+
             var agency = await db.Agencies.AsNoTracking()
                 .FirstOrDefaultAsync(a => !a.IsDeleted && (
                     (!string.IsNullOrEmpty(cleanSub) && a.Subdomain == cleanSub)
-                    || (!string.IsNullOrWhiteSpace(host) && a.CustomDomain == host)));
+                    || (!string.IsNullOrEmpty(cleanHost) && !string.IsNullOrEmpty(a.CustomDomain) && a.CustomDomain != "-"
+                        && (a.CustomDomain.ToLower() == cleanHost
+                            || a.CustomDomain.ToLower() == cleanHostBare
+                            || a.CustomDomain.ToLower() == cleanHostWww))));
             if (agency != null)
             {
                 bool isConstruction = await db.ConstructionProjects.AsNoTracking()

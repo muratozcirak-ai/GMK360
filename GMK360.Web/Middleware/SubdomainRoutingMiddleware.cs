@@ -72,6 +72,22 @@ namespace GMK360.Web.Middleware
                         if (match.AgencyId.HasValue) context.Items["TenantAgencyId"] = match.AgencyId.Value;
                     }
                 }
+                else if (string.IsNullOrEmpty(subdomain) && !string.IsNullOrWhiteSpace(host))
+                {
+                    var match = await GMK360.Web.Helpers.PropertyPortfolioHelper.ResolveSubdomainTenantAsync(db, null, host);
+                    if (match != null)
+                    {
+                        context.Items["Subdomain"] = !string.IsNullOrEmpty(match.Subdomain) ? match.Subdomain : host.ToLowerInvariant();
+                        context.Items["IsCustomDomain"] = true;
+                        context.Items["TenantType"] = match.TenantType;
+                        context.Items["TenantName"] = match.TenantName;
+                        context.Items["TenantThemeColor"] = match.ThemeColor;
+                        if (match.ComplexId.HasValue) context.Items["TenantComplexId"] = match.ComplexId.Value;
+                        if (match.BuildingId.HasValue) context.Items["TenantBuildingId"] = match.BuildingId.Value;
+                        if (match.ManagementCompanyId.HasValue) context.Items["TenantManagementCompanyId"] = match.ManagementCompanyId.Value;
+                        if (match.AgencyId.HasValue) context.Items["TenantAgencyId"] = match.AgencyId.Value;
+                    }
+                }
 
                 // Kök istekte kuruma özgü karşılama kapısına yönlendir ve diğer modüllere sızmayı kilitle
                 var tenantType = context.Items["TenantType"] as string;

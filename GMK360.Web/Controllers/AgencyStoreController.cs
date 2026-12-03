@@ -27,6 +27,14 @@ namespace GMK360.Web.Controllers
                     .FirstOrDefault(a => a.Id == agencyId.Value && !a.IsDeleted);
             }
 
+            if (agency == null && HttpContext.Items["TenantAgencyId"] is int scopedAgencyId && scopedAgencyId > 0)
+            {
+                agency = _context.Set<GMK360.Core.Entities.Agency>()
+                    .Include(a => a.AgencyConsultants)
+                        .ThenInclude(c => c.User)
+                    .FirstOrDefault(a => a.Id == scopedAgencyId && !a.IsDeleted);
+            }
+
             if (agency == null && !string.IsNullOrWhiteSpace(subdomain))
             {
                 var normalized = subdomain.Trim().ToLower();
