@@ -731,5 +731,66 @@ namespace GMK360.Web.Helpers
 
             return null;
         }
+
+        public static int? GetScopedAgencyId(Microsoft.AspNetCore.Http.HttpContext? httpContext)
+            => httpContext?.Items["TenantAgencyId"] as int?;
+
+        public static string? GetSubdomainLandingPath(Microsoft.AspNetCore.Http.HttpContext? httpContext)
+        {
+            var tenantType = httpContext?.Items["TenantType"] as string;
+            bool isAuth = httpContext?.User?.Identity?.IsAuthenticated == true;
+            return tenantType switch
+            {
+                "Site" => isAuth ? "/TenantPortal/EnterSite" : "/TenantPortal/Site",
+                "ManagementCompany" => isAuth ? "/BuildingManager/Index" : "/TenantPortal/Site",
+                "Construction" => isAuth ? "/ConstructionProject" : "/TenantPortal/Construction",
+                "Agency" => "/AgencyStore/Index",
+                _ => null
+            };
+        }
+
+        /// <summary>
+        /// Site / Yönetim subdomain'i aktifken yalnızca o kurumun bina ID listesini döner;
+        /// ana domaindeyken null döner (kısıt uygulanmaz).
+        /// </summary>
+        public static async Task<List<int>?> GetScopedBuildingIdsAsync(
+            ApplicationDbContext db,
+            Microsoft.AspNetCore.Http.HttpContext? httpContext)
+        {
+            var tenantType = httpContext?.Items["TenantType"] as string;
+            if (tenantType != "Site" && tenantType != "ManagementCompany")
+            {
+                return null;
+            }
+
+            var complexId = httpContext?.Items["TenantComplexId"] as int?;
+            if (complexId.HasValue)
+            {
+                return await db.Buildings.AsNoTracking()
+                    .Where(b => b.HousingComplexId == complexId.Value)
+                    .Select(b => b.Id)
+                    .ToListAsync();
+            }
+
+            var buildingId = httpContext?.Items["TenantBuildingId"] as int?;
+            if (buildingId.HasValue)
+            {
+                return await db.Buildings.AsNoTracking()
+                    .Where(b => b.Id == buildingId.Value || b.ParentBuildingId == buildingId.Value)
+                    .Select(b => b.Id)
+                    .ToListAsync();
+            }
+
+            var mgmtId = httpContext?.Items["TenantManagementCompanyId"] as int?;
+            if (mgmtId.HasValue)
+            {
+                return await db.Buildings.AsNoTracking()
+                    .Where(b => b.HousingComplex != null && b.HousingComplex.ManagementCompanyId == mgmtId.Value)
+                    .Select(b => b.Id)
+                    .ToListAsync();
+            }
+
+            return new List<int>();
+        }
     }
 }

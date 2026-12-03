@@ -58,6 +58,11 @@ namespace GMK360.Web.Controllers
             }
 
             await GMK360.Web.Helpers.RoleLandingHelper.NormalizeCorporateRolesAsync(_userManager, user);
+            var subdomainLanding = GMK360.Web.Helpers.PropertyPortfolioHelper.GetSubdomainLandingPath(HttpContext);
+            if (!string.IsNullOrEmpty(subdomainLanding))
+            {
+                return LocalRedirect(subdomainLanding);
+            }
             var landingUrl = await GMK360.Web.Helpers.RoleLandingHelper.ResolveLandingUrlAsync(_userManager, _context, user);
             return LocalRedirect(landingUrl);
         }

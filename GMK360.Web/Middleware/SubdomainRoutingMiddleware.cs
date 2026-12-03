@@ -73,10 +73,10 @@ namespace GMK360.Web.Middleware
                     }
                 }
 
-                // Kök istekte kuruma özgü karşılama kapısına yönlendir
+                // Kök istekte kuruma özgü karşılama kapısına yönlendir ve diğer modüllere sızmayı kilitle
+                var tenantType = context.Items["TenantType"] as string;
                 if (string.IsNullOrEmpty(path) || path == "/")
                 {
-                    var tenantType = context.Items["TenantType"] as string;
                     if (tenantType == "Site" || tenantType == "ManagementCompany")
                     {
                         context.Request.Path = "/TenantPortal/Site";
@@ -88,6 +88,63 @@ namespace GMK360.Web.Middleware
                     else
                     {
                         context.Request.Path = "/AgencyStore/Index";
+                    }
+                }
+                else if (!string.IsNullOrEmpty(tenantType))
+                {
+                    bool isAllowedAuthOrShared = path.StartsWith("/Account", StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith("/Profile", StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith("/Pwa", StringComparison.OrdinalIgnoreCase)
+                        || path.Equals("/manifest.webmanifest", StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith("/TenantPortal", StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith("/Error", StringComparison.OrdinalIgnoreCase);
+
+                    if (!isAllowedAuthOrShared)
+                    {
+                        bool isCrossModuleBlocked = false;
+                        if (tenantType == "Site" || tenantType == "ManagementCompany")
+                        {
+                            isCrossModuleBlocked = path.StartsWith("/Dashboard", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/DigitalHome", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Landlord", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/ConstructionProject", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/CustomerDashboard", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/AgencyStore", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Admin", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Usta", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Taseron", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Tedarikci", StringComparison.OrdinalIgnoreCase);
+                        }
+                        else if (tenantType == "Construction")
+                        {
+                            isCrossModuleBlocked = path.StartsWith("/Dashboard/Hub", StringComparison.OrdinalIgnoreCase)
+                                || path.Equals("/Dashboard", StringComparison.OrdinalIgnoreCase)
+                                || path.Equals("/Dashboard/Index", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/DigitalHome", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Landlord", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/BuildingManager", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/FacilityPortal", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/AgencyStore", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Admin", StringComparison.OrdinalIgnoreCase);
+                        }
+                        else if (tenantType == "Agency")
+                        {
+                            isCrossModuleBlocked = path.StartsWith("/Dashboard/Hub", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/DigitalHome", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Landlord", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/BuildingManager", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/FacilityPortal", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/ConstructionProject", StringComparison.OrdinalIgnoreCase)
+                                || path.StartsWith("/Admin", StringComparison.OrdinalIgnoreCase);
+                        }
+
+                        if (isCrossModuleBlocked)
+                        {
+                            var safeTarget = GMK360.Web.Helpers.PropertyPortfolioHelper.GetSubdomainLandingPath(context) ?? "/";
+                            context.Response.Redirect(safeTarget);
+                            return;
+                        }
                     }
                 }
             }

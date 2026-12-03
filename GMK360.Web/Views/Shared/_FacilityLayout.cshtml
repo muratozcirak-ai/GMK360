@@ -9,7 +9,9 @@
     var currentController = ViewContext.RouteData.Values["Controller"]?.ToString() ?? "";
     var currentAction = ViewContext.RouteData.Values["Action"]?.ToString() ?? "";
     var facilityModules = GMK360.Web.Helpers.RoleLandingHelper.ParseModules(currentUser?.ActiveModules);
-    bool showFacilityHub = facilityModules.Length > 1 || User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
+    bool isSubdomainScope = !string.IsNullOrWhiteSpace(Context.Items["Subdomain"] as string);
+    var scopedLayoutBuildingIds = await GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedBuildingIdsAsync(DbContext, Context);
+    bool showFacilityHub = !isSubdomainScope && (facilityModules.Length > 1 || User.IsInRole("Admin") || User.IsInRole("SuperAdmin"));
     GMK360.Web.Services.SubscriptionStatusSummary? facilityTrialSummary = null;
     var sidebarBuildings = new List<GMK360.Core.Entities.Building>();
     int activeLayoutBuildingId = 0;
@@ -32,11 +34,12 @@
         sidebarBuildings = await DbContext.Buildings
             .Include(b => b.HousingComplex)
             .AsNoTracking()
-            .Where(b => isGlobalAdmin
-                ? b.Id == activeLayoutBuildingId || (activeLayoutBuildingId > 0 && b.HousingComplexId != null && DbContext.Buildings.Any(x => x.Id == activeLayoutBuildingId && x.HousingComplexId == b.HousingComplexId))
-                : (b.BuildingManagers.Any(m => m.IsActive)
-                    ? b.BuildingManagers.Any(m => m.UserId == currentUser.Id && m.IsActive)
-                    : (b.ManagerUserId == currentUser.Id || b.CreatedByUserId == currentUser.Id)))
+            .Where(b => (scopedLayoutBuildingIds == null || scopedLayoutBuildingIds.Contains(b.Id))
+                && (isGlobalAdmin
+                    ? b.Id == activeLayoutBuildingId || scopedLayoutBuildingIds != null || (activeLayoutBuildingId > 0 && b.HousingComplexId != null && DbContext.Buildings.Any(x => x.Id == activeLayoutBuildingId && x.HousingComplexId == b.HousingComplexId))
+                    : (b.BuildingManagers.Any(m => m.IsActive)
+                        ? b.BuildingManagers.Any(m => m.UserId == currentUser.Id && m.IsActive)
+                        : (b.ManagerUserId == currentUser.Id || b.CreatedByUserId == currentUser.Id))))
             .OrderBy(b => b.Id)
             .Take(20)
             .ToListAsync();

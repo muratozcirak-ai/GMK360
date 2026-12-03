@@ -345,9 +345,11 @@ namespace GMK360.Web.Controllers
 
             var userId = user.Id;
             ViewBag.CurrentUser = user;
+            var scopedAgencyId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
             var consultant = await _context.AgencyConsultants
                 .Include(c => c.Agency)
-                .Where(c => c.UserId == userId && c.IsActive && !c.IsDeleted && c.Agency != null && !c.Agency.IsDeleted)
+                .Where(c => c.UserId == userId && c.IsActive && !c.IsDeleted && c.Agency != null && !c.Agency.IsDeleted
+                    && (!scopedAgencyId.HasValue || c.AgencyId == scopedAgencyId.Value))
                 .OrderByDescending(c => c.Id)
                 .FirstOrDefaultAsync();
             var previewCookie = Request.Cookies["gmk360_role_preview"];
@@ -357,7 +359,11 @@ namespace GMK360.Web.Controllers
             if (consultant == null)
             {
                 bool isAdminUser = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
-                var fallbackAgency = isAdminUser ? await _context.Agencies.FirstOrDefaultAsync(a => !a.IsDeleted) : null;
+                var fallbackAgency = isAdminUser
+                    ? (scopedAgencyId.HasValue
+                        ? await _context.Agencies.FirstOrDefaultAsync(a => a.Id == scopedAgencyId.Value && !a.IsDeleted)
+                        : await _context.Agencies.FirstOrDefaultAsync(a => !a.IsDeleted))
+                    : null;
                 ViewBag.Agency = fallbackAgency;
                 ViewBag.UserRoleTitle = previewCookie == "engineer" ? "2. Rol: Teknik Ofis / Mühendis (Ön İzleme)" :
                                         previewCookie == "formen" ? "3. Rol: Saha Sorumlusu / Formen (Ön İzleme)" : "1. Rol: Patron / Firma Sahibi";

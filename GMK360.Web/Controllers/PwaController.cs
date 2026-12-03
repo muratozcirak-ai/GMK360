@@ -52,13 +52,14 @@ namespace GMK360.Web.Controllers
             if (!string.IsNullOrEmpty(cleanSub) && !string.IsNullOrWhiteSpace(tenantName))
             {
                 string cleanShort = tenantName.Trim();
-                if (cleanShort.Length > 14) cleanShort = cleanShort.Substring(0, 14).Trim();
+                if (cleanShort.Length > 18) cleanShort = cleanShort.Substring(0, 18).Trim();
+                string appShort = cleanShort.Length <= 14 ? $"GMK360 {cleanShort}" : cleanShort;
 
                 if (tenantType == "Site" || tenantType == "ManagementCompany")
                 {
                     id = $"/?tenant=site-{cleanSub}";
-                    name = $"{tenantName} • Dijital Yönetim & Sakin Portalı";
-                    shortName = cleanShort;
+                    name = $"GMK360 • {tenantName}";
+                    shortName = appShort;
                     description = $"{tenantName} aidat, arıza, duyuru ve yönetim kurulu uygulaması";
                     startUrl = "/TenantPortal/Site";
                     themeColor = "#198754";
@@ -66,16 +67,16 @@ namespace GMK360.Web.Controllers
                 else if (tenantType == "Construction")
                 {
                     id = $"/?tenant=firm-{cleanSub}";
-                    name = $"{tenantName} • Şantiye & Proje Portalı";
-                    shortName = cleanShort;
+                    name = $"GMK360 • {tenantName}";
+                    shortName = appShort;
                     description = $"{tenantName} kurumsal şantiye, proje ve müşteri takip portalı";
                     startUrl = "/TenantPortal/Construction";
                 }
                 else
                 {
                     id = $"/?tenant=agency-{cleanSub}";
-                    name = $"{tenantName} • Gayrimenkul Vitrini";
-                    shortName = cleanShort;
+                    name = $"GMK360 • {tenantName}";
+                    shortName = appShort;
                     description = $"{tenantName} dijital gayrimenkul ve danışmanlık portalı";
                     startUrl = "/AgencyStore/Index";
                 }

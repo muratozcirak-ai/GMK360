@@ -61,6 +61,12 @@ namespace GMK360.Web.Controllers
         private bool CanAccessBuilding(Building? building, string? userId)
         {
             if (building == null) return false;
+            var scopedIds = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedBuildingIdsAsync(_context, HttpContext).GetAwaiter().GetResult();
+            if (scopedIds != null && !scopedIds.Contains(building.Id) && (!building.ParentBuildingId.HasValue || !scopedIds.Contains(building.ParentBuildingId.Value)))
+            {
+                return false;
+            }
+
             if (IsAdminOrSuperAdmin()) return true;
             if (string.IsNullOrEmpty(userId)) return false;
 
@@ -84,6 +90,11 @@ namespace GMK360.Web.Controllers
         private async Task<bool> CanEditGovernanceRecordsAsync(Building? building)
         {
             if (building == null) return false;
+            var scopedIds = await GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedBuildingIdsAsync(_context, HttpContext);
+            if (scopedIds != null && !scopedIds.Contains(building.Id) && (!building.ParentBuildingId.HasValue || !scopedIds.Contains(building.ParentBuildingId.Value)))
+            {
+                return false;
+            }
             if (IsAdminOrSuperAdmin()) return true;
             var userId = GetUserId();
             if (string.IsNullOrEmpty(userId)) return false;
@@ -115,10 +126,16 @@ namespace GMK360.Web.Controllers
         private async Task<System.Collections.Generic.List<Building>> GetUserManagedRootBuildingsAsync()
         {
             var userId = GetUserId();
+            var scopedIds = await GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedBuildingIdsAsync(_context, HttpContext);
             var query = _context.Buildings
                 .Include(b => b.HousingComplex)
                 .Where(b => b.ParentBuildingId == null)
                 .AsQueryable();
+
+            if (scopedIds != null)
+            {
+                query = query.Where(b => scopedIds.Contains(b.Id));
+            }
 
             if (!IsAdminOrSuperAdmin())
             {
@@ -155,6 +172,7 @@ namespace GMK360.Web.Controllers
         public async Task<IActionResult> Index()
         {
             var userId = GetUserId();
+            var scopedIds = await GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedBuildingIdsAsync(_context, HttpContext);
             var query = _context.Buildings
                 .Include(b => b.HousingComplex)
                 .Include(b => b.City)
@@ -168,6 +186,11 @@ namespace GMK360.Web.Controllers
                 .Include(b => b.Expenses)
                 .Where(b => b.ParentBuildingId == null)
                 .AsQueryable();
+
+            if (scopedIds != null)
+            {
+                query = query.Where(b => scopedIds.Contains(b.Id));
+            }
 
             bool allowFacilityFallback = HasFacilityFallbackAccess(userId);
             if (!User.IsInRole("Admin") && !User.IsInRole("SuperAdmin"))

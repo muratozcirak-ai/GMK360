@@ -7,8 +7,17 @@
 
 @{
     var currentUser = await UserManager.GetUserAsync(User);
-    var currentConsultant = currentUser != null ? await DbContext.AgencyConsultants.Include(c => c.Agency).FirstOrDefaultAsync(c => c.UserId == currentUser.Id && c.IsActive) : null;
-    var currentAgency = currentConsultant?.Agency ?? (ViewBag.Agency as GMK360.Core.Entities.Agency);
+    var scopedLayoutAgencyId = Context.Items["TenantAgencyId"] as int?;
+    var currentConsultant = currentUser != null
+        ? await DbContext.AgencyConsultants.Include(c => c.Agency)
+            .FirstOrDefaultAsync(c => c.UserId == currentUser.Id && c.IsActive && (!scopedLayoutAgencyId.HasValue || c.AgencyId == scopedLayoutAgencyId.Value))
+        : null;
+    var currentAgency = (scopedLayoutAgencyId.HasValue
+            ? await DbContext.Agencies.AsNoTracking().FirstOrDefaultAsync(a => a.Id == scopedLayoutAgencyId.Value && !a.IsDeleted)
+            : null)
+        ?? currentConsultant?.Agency
+        ?? (ViewBag.Agency as GMK360.Core.Entities.Agency);
+    bool isSubdomainLayout = !string.IsNullOrWhiteSpace(Context.Items["Subdomain"] as string);
     var currentCompanyName = currentAgency?.CompanyName ?? "Şantiye & İnşaat ERP";
     var hasLogo = !string.IsNullOrEmpty(currentAgency?.LogoUrl) && !currentAgency.LogoUrl.Contains("default-logo");
 
@@ -214,7 +223,10 @@
                                 <small class="text-muted" style="font-size: 0.72rem;"><i class="bi bi-person me-1"></i> @( (await UserManager.GetUserAsync(User))?.DisplayName ?? User.Identity.Name )</small>
                             </li>
                             <li><a class="dropdown-item" href="/Dashboard/Construction" style="font-size: 0.80rem;"><i class="ph ph-chart-line-up me-2 text-primary"></i>Şirket Özeti (Dashboard)</a></li>
-                            <li><a class="dropdown-item" href="/CustomerDashboard" style="font-size: 0.80rem;"><i class="ph ph-squares-four me-2 text-secondary"></i>Çalışma Alanı (Hub)</a></li>
+                            @if (!isSubdomainLayout)
+                            {
+                                <li><a class="dropdown-item" href="/CustomerDashboard" style="font-size: 0.80rem;"><i class="ph ph-squares-four me-2 text-secondary"></i>Çalışma Alanı (Hub)</a></li>
+                            }
                             <li><a class="dropdown-item" href="/Profile" style="font-size: 0.80rem;"><i class="ph ph-user me-2 text-secondary"></i>Kişisel Profil & Güvenlik</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li>

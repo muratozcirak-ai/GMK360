@@ -45,11 +45,13 @@ namespace GMK360.Web.Controllers
             bool isManager = IsManagerOrAdmin();
 
             var todayPortal = DateTime.Today;
+            var scopedBuildingIds = await GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedBuildingIdsAsync(_context, HttpContext);
 
             // Yöneticinin yönettiği binalar
             var managedBuildings = isManager
                 ? await _context.Buildings
                     .Where(b => b.ParentBuildingId == null
+                        && (scopedBuildingIds == null || scopedBuildingIds.Contains(b.Id))
                         && (User.IsInRole("Admin") || User.IsInRole("SuperAdmin")
                             || (b.BuildingManagers.Any(m => m.IsActive)
                                 ? b.BuildingManagers.Any(m => m.UserId == userId && m.IsActive
@@ -68,6 +70,7 @@ namespace GMK360.Web.Controllers
                 .Include(s => s.Leaves)
                 .Include(s => s.MonthlyPayrolls)
                 .FirstOrDefaultAsync(s => s.IsActive && !s.IsDeleted
+                    && (scopedBuildingIds == null || scopedBuildingIds.Contains(s.BuildingId))
                     && ((userId != null && s.UserId == userId)
                         || (normPhone != "" && s.PhoneNumber != null && s.PhoneNumber.Contains(normPhone))));
 
@@ -77,6 +80,7 @@ namespace GMK360.Web.Controllers
                 .Include(u => u.Debts)
                     .ThenInclude(d => d.BuildingExpense)
                 .Where(u => !(u.Category ?? "").StartsWith("OrtakAlan")
+                    && (scopedBuildingIds == null || scopedBuildingIds.Contains(u.BuildingId))
                     && ((userId != null && (u.OwnerUserId == userId || u.TenantUserId == userId))
                         || (!string.IsNullOrEmpty(userEmail) && (u.OwnerEmail == userEmail || u.TenantEmail == userEmail))))
                 .ToListAsync();
@@ -85,7 +89,9 @@ namespace GMK360.Web.Controllers
             var allBoardMemberships = userId != null
                 ? await _context.BuildingManagers
                     .Include(m => m.Building)
-                    .Where(m => m.UserId == userId && m.IsActive && (!m.TermEndDate.HasValue || m.TermEndDate.Value.Date >= todayPortal))
+                    .Where(m => m.UserId == userId && m.IsActive
+                        && (scopedBuildingIds == null || scopedBuildingIds.Contains(m.BuildingId))
+                        && (!m.TermEndDate.HasValue || m.TermEndDate.Value.Date >= todayPortal))
                     .OrderBy(m => m.Role)
                     .ToListAsync()
                 : new List<BuildingManager>();
@@ -104,7 +110,7 @@ namespace GMK360.Web.Controllers
                 ?? staffProfile?.BuildingId
                 ?? 0;
 
-            if (targetBuildingId > 0 && !portalBuildingsMap.ContainsKey(targetBuildingId) && !isManager)
+            if (targetBuildingId > 0 && !portalBuildingsMap.ContainsKey(targetBuildingId) && (!isManager || scopedBuildingIds != null))
             {
                 targetBuildingId = portalBuildings.FirstOrDefault()?.Id ?? 0;
             }

@@ -188,6 +188,14 @@ namespace GMK360.Web.Controllers
 
 
 
+            var scopedAgencyId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
+            if (scopedAgencyId.HasValue)
+            {
+                if (User.IsInRole("Admin") || User.IsInRole("SuperAdmin")) return scopedAgencyId.Value;
+                bool isMember = await _context.AgencyConsultants.AnyAsync(a => a.UserId == user.Id && a.AgencyId == scopedAgencyId.Value && a.IsActive && !a.IsDeleted);
+                return isMember ? scopedAgencyId.Value : null;
+            }
+
             var agencyConsultant = await _context.AgencyConsultants
 
                 .FirstOrDefaultAsync(a => a.UserId == user.Id);
@@ -497,6 +505,8 @@ namespace GMK360.Web.Controllers
 
 
 
+            var scopedCheckId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
+            if (scopedCheckId.HasValue && project.AgencyId != scopedCheckId.Value) return Unauthorized();
             if (!User.IsInRole("Admin") && project.AgencyId != agencyId)
 
 
@@ -3525,6 +3535,8 @@ namespace GMK360.Web.Controllers
 
 
 
+            var scopedCheckId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
+            if (scopedCheckId.HasValue && project.AgencyId != scopedCheckId.Value) return Unauthorized();
             if (!User.IsInRole("Admin") && project.AgencyId != agencyId) return Unauthorized();
 
 
@@ -6241,6 +6253,8 @@ namespace GMK360.Web.Controllers
 
 
 
+            var scopedCheckId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
+            if (scopedCheckId.HasValue && project.AgencyId != scopedCheckId.Value) return Unauthorized();
             if (!User.IsInRole("Admin") && project.AgencyId != agencyId)
 
 
@@ -6305,6 +6319,8 @@ namespace GMK360.Web.Controllers
 
 
 
+            var scopedCheckId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
+            if (scopedCheckId.HasValue && project.AgencyId != scopedCheckId.Value) return Unauthorized();
             if (!User.IsInRole("Admin") && project.AgencyId != agencyId)
 
 
@@ -6521,6 +6537,8 @@ namespace GMK360.Web.Controllers
 
 
 
+            var scopedCheckId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
+            if (scopedCheckId.HasValue && project.AgencyId != scopedCheckId.Value) return Unauthorized();
             if (!User.IsInRole("Admin") && project.AgencyId != agencyId)
 
 
@@ -6669,6 +6687,8 @@ namespace GMK360.Web.Controllers
 
 
 
+            var scopedCheckId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
+            if (scopedCheckId.HasValue && project.AgencyId != scopedCheckId.Value) return Unauthorized();
             if (!User.IsInRole("Admin") && project.AgencyId != agencyId) return Unauthorized();
 
 
@@ -6805,6 +6825,8 @@ namespace GMK360.Web.Controllers
 
 
 
+            var scopedCheckId = GMK360.Web.Helpers.PropertyPortfolioHelper.GetScopedAgencyId(HttpContext);
+            if (scopedCheckId.HasValue && project.AgencyId != scopedCheckId.Value) return Unauthorized();
             if (!User.IsInRole("Admin") && project.AgencyId != agencyId) return Unauthorized();
 
 
