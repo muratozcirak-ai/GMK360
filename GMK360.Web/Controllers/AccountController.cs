@@ -138,6 +138,74 @@ namespace GMK360.Web.Controllers
 
 
 
+        private async Task<bool> UserHasTenantSubdomainAccessAsync(ApplicationUser user, string cleanSub, string? knownTenantType = null)
+        {
+            if (string.IsNullOrWhiteSpace(cleanSub)) return true;
+
+            var tcId = HttpContext.Items["TenantComplexId"] as int?;
+            var tbId = HttpContext.Items["TenantBuildingId"] as int?;
+            var tmId = HttpContext.Items["TenantManagementCompanyId"] as int?;
+            var taId = HttpContext.Items["TenantAgencyId"] as int?;
+
+            if (knownTenantType == "Site" || (!string.IsNullOrEmpty(knownTenantType) && (tcId.HasValue || tbId.HasValue)))
+            {
+                var siteBlockIds = tcId.HasValue
+                    ? await _context.Buildings.Where(b => b.HousingComplexId == tcId.Value).Select(b => b.Id).ToListAsync()
+                    : (tbId.HasValue ? new List<int> { tbId.Value } : new List<int>());
+                return siteBlockIds.Any() && (
+                    await _context.BuildingManagers.AnyAsync(m => siteBlockIds.Contains(m.BuildingId) && m.UserId == user.Id && m.IsActive)
+                    || await _context.Buildings.AnyAsync(b => siteBlockIds.Contains(b.Id) && (b.ManagerUserId == user.Id || b.CreatedByUserId == user.Id))
+                    || await _context.BuildingStaffs.AnyAsync(s => siteBlockIds.Contains(s.BuildingId) && s.UserId == user.Id && s.IsActive && !s.IsDeleted)
+                    || await _context.BuildingUnits.AnyAsync(u => siteBlockIds.Contains(u.BuildingId)
+                        && (u.OwnerUserId == user.Id || u.TenantUserId == user.Id
+                            || (!string.IsNullOrEmpty(user.Email) && (u.OwnerEmail == user.Email || u.TenantEmail == user.Email)))));
+            }
+
+            if (knownTenantType == "ManagementCompany" && tmId.HasValue)
+            {
+                return await _context.ManagementCompanies.AnyAsync(m => m.Id == tmId.Value && m.ContactEmail == user.Email)
+                    || await _context.Buildings.AnyAsync(b => b.HousingComplex != null && b.HousingComplex.ManagementCompanyId == tmId.Value
+                        && (b.ManagerUserId == user.Id || b.BuildingManagers.Any(m => m.UserId == user.Id && m.IsActive)));
+            }
+
+            if ((knownTenantType == "Construction" || knownTenantType == "Agency") && taId.HasValue)
+            {
+                return await _context.AgencyConsultants.AnyAsync(ac => ac.UserId == user.Id && ac.AgencyId == taId.Value && ac.IsActive);
+            }
+
+            var complex = await _context.HousingComplexes.AsNoTracking().FirstOrDefaultAsync(c => !c.IsDeleted && c.Subdomain == cleanSub);
+            var bld = complex == null ? await _context.Buildings.AsNoTracking().FirstOrDefaultAsync(b => b.Subdomain == cleanSub) : null;
+            if (complex != null || bld != null)
+            {
+                var bIds = complex != null
+                    ? await _context.Buildings.Where(b => b.HousingComplexId == complex.Id).Select(b => b.Id).ToListAsync()
+                    : new List<int> { bld!.Id };
+                return bIds.Any() && (
+                    await _context.BuildingManagers.AnyAsync(m => bIds.Contains(m.BuildingId) && m.UserId == user.Id && m.IsActive)
+                    || await _context.Buildings.AnyAsync(b => bIds.Contains(b.Id) && (b.ManagerUserId == user.Id || b.CreatedByUserId == user.Id))
+                    || await _context.BuildingStaffs.AnyAsync(s => bIds.Contains(s.BuildingId) && s.UserId == user.Id && s.IsActive && !s.IsDeleted)
+                    || await _context.BuildingUnits.AnyAsync(u => bIds.Contains(u.BuildingId)
+                        && (u.OwnerUserId == user.Id || u.TenantUserId == user.Id
+                            || (!string.IsNullOrEmpty(user.Email) && (u.OwnerEmail == user.Email || u.TenantEmail == user.Email)))));
+            }
+
+            var agency = await _context.Agencies.AsNoTracking().FirstOrDefaultAsync(a => !a.IsDeleted && a.Subdomain == cleanSub);
+            if (agency != null)
+            {
+                return await _context.AgencyConsultants.AnyAsync(ac => ac.AgencyId == agency.Id && ac.UserId == user.Id && ac.IsActive);
+            }
+
+            var mgmt = await _context.ManagementCompanies.AsNoTracking().FirstOrDefaultAsync(m => !m.IsDeleted && m.Subdomain == cleanSub);
+            if (mgmt != null)
+            {
+                return string.Equals(mgmt.ContactEmail, user.Email, StringComparison.OrdinalIgnoreCase)
+                    || await _context.Buildings.AnyAsync(b => b.HousingComplex != null && b.HousingComplex.ManagementCompanyId == mgmt.Id
+                        && (b.ManagerUserId == user.Id || b.BuildingManagers.Any(m => m.UserId == user.Id && m.IsActive)));
+            }
+
+            return false;
+        }
+
         [HttpGet("/KurumsalGiris")]
         [AllowAnonymous]
         public IActionResult CorporateLogin(string? returnUrl = null)
@@ -171,35 +239,16 @@ namespace GMK360.Web.Controllers
                 .Replace((companySubdomain ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9\-]", "")
                 .Trim('-');
 
+            var hostSubdomain = HttpContext.Items["Subdomain"] as string;
+            var hostTenantType = HttpContext.Items["TenantType"] as string;
+            if (string.IsNullOrEmpty(cleanSub) && !string.IsNullOrEmpty(hostSubdomain) && !string.IsNullOrEmpty(hostTenantType))
+            {
+                cleanSub = hostSubdomain;
+            }
+
             if (!string.IsNullOrEmpty(cleanSub) && !await _userManager.IsInRoleAsync(user, "Admin") && !await _userManager.IsInRoleAsync(user, "SuperAdmin"))
             {
-                var complex = await _context.HousingComplexes.AsNoTracking().FirstOrDefaultAsync(c => !c.IsDeleted && c.Subdomain == cleanSub);
-                var bld = complex == null ? await _context.Buildings.AsNoTracking().FirstOrDefaultAsync(b => b.Subdomain == cleanSub) : null;
-                var agency = (complex == null && bld == null) ? await _context.Agencies.AsNoTracking().FirstOrDefaultAsync(a => !a.IsDeleted && a.Subdomain == cleanSub) : null;
-                var mgmt = (complex == null && bld == null && agency == null) ? await _context.ManagementCompanies.AsNoTracking().FirstOrDefaultAsync(m => !m.IsDeleted && m.Subdomain == cleanSub) : null;
-
-                bool authorized = false;
-                if (complex != null || bld != null)
-                {
-                    var bIds = complex != null
-                        ? await _context.Buildings.Where(b => b.HousingComplexId == complex.Id).Select(b => b.Id).ToListAsync()
-                        : new List<int> { bld!.Id };
-                    authorized = bIds.Any() && (
-                        await _context.BuildingManagers.AnyAsync(m => bIds.Contains(m.BuildingId) && m.UserId == user.Id && m.IsActive)
-                        || await _context.Buildings.AnyAsync(b => bIds.Contains(b.Id) && (b.ManagerUserId == user.Id || b.CreatedByUserId == user.Id))
-                        || await _context.BuildingStaffs.AnyAsync(s => bIds.Contains(s.BuildingId) && s.UserId == user.Id && s.IsActive && !s.IsDeleted)
-                        || await _context.BuildingUnits.AnyAsync(u => bIds.Contains(u.BuildingId) && (u.OwnerUserId == user.Id || u.TenantUserId == user.Id || u.OwnerEmail == user.Email || u.TenantEmail == user.Email)));
-                }
-                else if (agency != null)
-                {
-                    authorized = await _context.AgencyConsultants.AnyAsync(ac => ac.AgencyId == agency.Id && ac.UserId == user.Id && ac.IsActive);
-                }
-                else if (mgmt != null)
-                {
-                    authorized = string.Equals(mgmt.ContactEmail, user.Email, StringComparison.OrdinalIgnoreCase)
-                        || await _context.Buildings.AnyAsync(b => b.HousingComplex != null && b.HousingComplex.ManagementCompanyId == mgmt.Id && (b.ManagerUserId == user.Id || b.BuildingManagers.Any(m => m.UserId == user.Id && m.IsActive)));
-                }
-
+                bool authorized = await UserHasTenantSubdomainAccessAsync(user, cleanSub);
                 if (!authorized)
                 {
                     ModelState.AddModelError(string.Empty, $"'{cleanSub}' alt domaini için yetkiniz bulunmuyor.");
@@ -296,41 +345,9 @@ namespace GMK360.Web.Controllers
                 {
                     var subdomain = HttpContext.Items["Subdomain"] as string;
                     var tenantType = HttpContext.Items["TenantType"] as string;
-                    if (!string.IsNullOrEmpty(subdomain) && !await _userManager.IsInRoleAsync(user, "Admin") && !await _userManager.IsInRoleAsync(user, "SuperAdmin"))
+                    if (!string.IsNullOrEmpty(subdomain) && !string.IsNullOrEmpty(tenantType) && !await _userManager.IsInRoleAsync(user, "Admin") && !await _userManager.IsInRoleAsync(user, "SuperAdmin"))
                     {
-                        bool hasAccess = false;
-                        if (tenantType == "Site")
-                        {
-                            var tcId = HttpContext.Items["TenantComplexId"] as int?;
-                            var tbId = HttpContext.Items["TenantBuildingId"] as int?;
-                            var siteBlockIds = tcId.HasValue
-                                ? await _context.Buildings.Where(b => b.HousingComplexId == tcId.Value).Select(b => b.Id).ToListAsync()
-                                : (tbId.HasValue ? new List<int> { tbId.Value } : new List<int>());
-
-                            hasAccess = siteBlockIds.Any() && (
-                                await _context.BuildingManagers.AnyAsync(m => siteBlockIds.Contains(m.BuildingId) && m.UserId == user.Id && m.IsActive)
-                                || await _context.Buildings.AnyAsync(b => siteBlockIds.Contains(b.Id) && (b.ManagerUserId == user.Id || b.CreatedByUserId == user.Id))
-                                || await _context.BuildingStaffs.AnyAsync(s => siteBlockIds.Contains(s.BuildingId) && s.UserId == user.Id && s.IsActive && !s.IsDeleted)
-                                || await _context.BuildingUnits.AnyAsync(u => siteBlockIds.Contains(u.BuildingId)
-                                    && (u.OwnerUserId == user.Id || u.TenantUserId == user.Id
-                                        || (!string.IsNullOrEmpty(user.Email) && (u.OwnerEmail == user.Email || u.TenantEmail == user.Email))))
-                            );
-                        }
-                        else if (tenantType == "ManagementCompany")
-                        {
-                            var mgmtId = HttpContext.Items["TenantManagementCompanyId"] as int?;
-                            hasAccess = mgmtId.HasValue && (
-                                await _context.ManagementCompanies.AnyAsync(m => m.Id == mgmtId.Value && m.ContactEmail == user.Email)
-                                || await _context.Buildings.AnyAsync(b => b.HousingComplex != null && b.HousingComplex.ManagementCompanyId == mgmtId.Value
-                                    && (b.ManagerUserId == user.Id || b.BuildingManagers.Any(m => m.UserId == user.Id && m.IsActive)))
-                            );
-                        }
-                        else
-                        {
-                            hasAccess = await _context.AgencyConsultants
-                                .AnyAsync(ac => ac.UserId == user.Id && ac.Agency.Subdomain == subdomain && ac.IsActive);
-                        }
-
+                        bool hasAccess = await UserHasTenantSubdomainAccessAsync(user, subdomain, tenantType);
                         if (!hasAccess)
                         {
                             ModelState.AddModelError(string.Empty, "Bu kurumsal panele / site adresine giriş yetkiniz bulunmuyor.");
