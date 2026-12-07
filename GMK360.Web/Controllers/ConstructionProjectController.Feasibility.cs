@@ -1277,11 +1277,11 @@ namespace GMK360.Web.Controllers
             else if (imarNotlari != null) project.PublicDescription = imarNotlari.Trim();
 
             var rentPolicy = project.RentAndRontgenPolicy;
-            if (unitsPerFloor.HasValue && unitsPerFloor.Value > 0) rentPolicy.UnitsPerFloor = unitsPerFloor.Value;
+            if (unitsPerFloor.HasValue && unitsPerFloor.Value >= 0) rentPolicy.UnitsPerFloor = unitsPerFloor.Value;
             if (basementFloors.HasValue && basementFloors.Value >= 0) rentPolicy.BasementFloors = basementFloors.Value;
             if (coreLossSqm.HasValue && coreLossSqm.Value >= 0) rentPolicy.CoreLossSqm = (decimal)coreLossSqm.Value;
-            if (ownerSharePercent.HasValue && ownerSharePercent.Value > 0) rentPolicy.OwnerSharePercent = ownerSharePercent.Value;
-            if (firmUnitCostPerSqm.HasValue && firmUnitCostPerSqm.Value > 0) rentPolicy.FirmUnitCostPerSqm = firmUnitCostPerSqm.Value;
+            if (ownerSharePercent.HasValue && ownerSharePercent.Value >= 0) rentPolicy.OwnerSharePercent = ownerSharePercent.Value;
+            if (firmUnitCostPerSqm.HasValue && firmUnitCostPerSqm.Value >= 0) rentPolicy.FirmUnitCostPerSqm = firmUnitCostPerSqm.Value;
             if (plannedNewShops.HasValue && plannedNewShops.Value >= 0)
             {
                 rentPolicy.PlannedNewShops = plannedNewShops.Value;
@@ -1290,7 +1290,7 @@ namespace GMK360.Web.Controllers
             if (ownerGivenShops.HasValue && ownerGivenShops.Value >= 0) rentPolicy.OwnerGivenShops = ownerGivenShops.Value;
             if (estimatedShopSalePrice.HasValue && estimatedShopSalePrice.Value >= 0) rentPolicy.EstimatedShopSalePrice = estimatedShopSalePrice.Value;
             if (includeRentInFeasibility.HasValue) rentPolicy.IncludeRentInFeasibility = includeRentInFeasibility.Value;
-            if (rentDurationMonths.HasValue && rentDurationMonths.Value > 0) rentPolicy.RentDurationMonths = rentDurationMonths.Value;
+            if (rentDurationMonths.HasValue && rentDurationMonths.Value >= 0) rentPolicy.RentDurationMonths = rentDurationMonths.Value;
             if (onayliEmsal.HasValue && onayliEmsal.Value > 0) rentPolicy.OnayliEmsal = (decimal)onayliEmsal.Value;
             if (tabanOturumuTaks.HasValue && tabanOturumuTaks.Value > 0) rentPolicy.TabanOturumuTaks = (decimal)tabanOturumuTaks.Value;
             if (targetFlatGrossSqm.HasValue && targetFlatGrossSqm.Value > 0) rentPolicy.TargetFlatGrossSqm = (int)Math.Round(targetFlatGrossSqm.Value);
@@ -1568,12 +1568,12 @@ namespace GMK360.Web.Controllers
             var city = project.CityId.HasValue ? await _context.Cities.FindAsync(project.CityId.Value) : null;
             var dist = project.DistrictId.HasValue ? await _context.Districts.FindAsync(project.DistrictId.Value) : null;
             var neigh = project.NeighborhoodId.HasValue ? await _context.Neighborhoods.FindAsync(project.NeighborhoodId.Value) : null;
-            double calcLandArea = project.TotalLandArea ?? 850;
-            double calcEmsal = emsal ?? 2.00;
-            double calcTaks = taks ?? 0.35;
-            int calcFloors = totalFloors ?? project.TotalFloors ?? 8;
+            double calcLandArea = project.TotalLandArea ?? 0;
+            double calcEmsal = emsal ?? (double)(project.RentAndRontgenPolicy.OnayliEmsal > 0 ? project.RentAndRontgenPolicy.OnayliEmsal : 2.00m);
+            double calcTaks = taks ?? (double)(project.RentAndRontgenPolicy.TabanOturumuTaks > 0 ? project.RentAndRontgenPolicy.TabanOturumuTaks : 0.35m);
+            int calcFloors = totalFloors ?? project.TotalFloors ?? 0;
             double calcFlatSqm = flatSqm ?? 100;
-            int oldUnits = project.EskiDaireSayisi ?? 4;
+            int oldUnits = project.EskiDaireSayisi ?? 0;
             double totalBuildingArea = calcLandArea * calcEmsal;
             double groundBaseArea = calcLandArea * calcTaks;
             int estimatedUnits = calcFlatSqm > 0 ? (int)Math.Floor(totalBuildingArea / calcFlatSqm) : 0;
@@ -1583,12 +1583,12 @@ namespace GMK360.Web.Controllers
                 ProjectId = project.Id,
                 ProjectName = project.Name,
                 CompanyName = project.Agency?.CompanyName ?? "GMK360 İNŞAAT & MÜHENDİSLİK",
-                CityName = city?.Name ?? "İstanbul",
-                DistrictName = dist?.Name ?? "Maltepe",
-                NeighborhoodName = neigh?.Name ?? "Atış Okulu",
+                CityName = city?.Name ?? "-",
+                DistrictName = dist?.Name ?? "-",
+                NeighborhoodName = neigh?.Name ?? "-",
                 Ada = project.Ada,
                 Parsel = project.Parsel,
-                Pafta = "65/1",
+                Pafta = "-",
                 Nitelik = project.ProjectType ?? "Arsa",
                 Latitude = project.Latitude,
                 Longitude = project.Longitude,

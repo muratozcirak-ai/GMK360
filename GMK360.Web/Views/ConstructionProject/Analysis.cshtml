@@ -2403,21 +2403,23 @@
 </script>
 
 @{
-    int rFloors = Model.TotalFloors ?? 15;
-    int rUnitsPerFloor = rentPolicy.UnitsPerFloor > 0 ? rentPolicy.UnitsPerFloor : 2;
+    int rFloors = Model.TotalFloors ?? 0;
+    int rUnitsPerFloor = rentPolicy.UnitsPerFloor > 0 ? rentPolicy.UnitsPerFloor : 0;
     int rTotalUnits = Model.TargetTotalApartments ?? (rFloors * rUnitsPerFloor);
-    decimal rOwnerShare = rentPolicy.OwnerSharePercent > 0 ? rentPolicy.OwnerSharePercent : 50m;
+    decimal rOwnerShare = rentPolicy.OwnerSharePercent > 0 ? rentPolicy.OwnerSharePercent : 0m;
     int rOwnerUnits = (int)Math.Round(rTotalUnits * (rOwnerShare / 100m));
     int rContractorUnits = Math.Max(0, rTotalUnits - rOwnerUnits);
-    decimal rFlatPrice = Model.AverageFlatSalePrice > 0 ? Model.AverageFlatSalePrice : 10000000m;
+    decimal rFlatPrice = Model.AverageFlatSalePrice > 0 ? Model.AverageFlatSalePrice : 0m;
     int rContractorShops = Math.Max(0, rentPolicy.PlannedNewShops - rentPolicy.OwnerGivenShops);
-    decimal rShopPrice = rentPolicy.EstimatedShopSalePrice > 0 ? rentPolicy.EstimatedShopSalePrice : 15000000m;
+    decimal rShopPrice = rentPolicy.EstimatedShopSalePrice > 0 ? rentPolicy.EstimatedShopSalePrice : 0m;
     decimal rRevenue = (rContractorUnits * rFlatPrice) + (rContractorShops * rShopPrice);
-    int rCostFloors = rFloors + rentPolicy.BasementFloors + 2;
-    decimal rFirmUnit = rentPolicy.FirmUnitCostPerSqm > 0 ? rentPolicy.FirmUnitCostPerSqm : 25000m;
-    decimal rConstCost = rCostFloors * 271m * rFirmUnit;
+    int rCostFloors = rFloors > 0 ? (rFloors + rentPolicy.BasementFloors + 2) : 0;
+    decimal rTaks = rentPolicy.TabanOturumuTaks > 0 ? rentPolicy.TabanOturumuTaks : 0.35m;
+    decimal rFootprint = (Model.TotalLandArea ?? 0) > 0 ? Math.Round((decimal)(Model.TotalLandArea ?? 0) * rTaks) : 0m;
+    decimal rFirmUnit = rentPolicy.FirmUnitCostPerSqm > 0 ? rentPolicy.FirmUnitCostPerSqm : 0m;
+    decimal rConstCost = rCostFloors * rFootprint * rFirmUnit;
     decimal rRentBurden = rentPolicy.IncludeRentInFeasibility
-        ? (((Model.EskiDaireSayisi ?? 4) * ((rentPolicy.FlatMonthlyRent * rentPolicy.RentDurationMonths) + rentPolicy.FlatRelocationFee))
+        ? (((Model.EskiDaireSayisi ?? 0) * ((rentPolicy.FlatMonthlyRent * rentPolicy.RentDurationMonths) + rentPolicy.FlatRelocationFee))
            + ((Model.EskiDukkanSayisi ?? 0) * ((rentPolicy.ShopMonthlyRent * rentPolicy.RentDurationMonths) + rentPolicy.ShopRelocationFee)))
         : 0m;
     decimal rBaseNetProfit = rRevenue - (rConstCost + rRentBurden);

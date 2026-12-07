@@ -5,6 +5,11 @@
     Layout = "_ProjectLayout";
 
     var landArea = Model.TotalLandArea ?? 0;
+    var policy = Model.RentAndRontgenPolicy;
+    var effectiveTaks = policy.TabanOturumuTaks > 0 ? policy.TabanOturumuTaks : 0.35m;
+    var floorFootprint = landArea > 0 ? Math.Round(landArea * (double)effectiveTaks) : 0;
+    var openGardenArea = landArea > 0 ? Math.Max(0, Math.Round(landArea - floorFootprint)) : 0;
+    var hasSavedPlan = !string.IsNullOrWhiteSpace(Model.RentPolicyJson) || (Model.TotalFloors ?? 0) > 0 || Model.AverageFlatSalePrice > 0;
     var cityName = (ViewBag.CityName as string) ?? "İl Seçilmedi";
     var distName = (ViewBag.DistrictName as string) ?? "İlçe Seçilmedi";
     var neighName = (ViewBag.NeighborhoodName as string) ?? "";
@@ -73,14 +78,23 @@
                 <span class="mx-1 text-muted">/</span>
                 Parsel: <b class="text-dark" id="dispParsel">@(string.IsNullOrWhiteSpace(Model.Parsel) ? "-" : Model.Parsel)</b>
                 <span class="mx-2 text-muted">|</span>
-                Tapu Alanı: <b class="text-dark">@landArea.ToString("N2") m²</b>
+                Tapu Alanı: <b class="text-dark" id="dispTapuArea">@landArea.ToString("N2") m²</b>
             </div>
         </div>
 
         <div id="simAutosaveStatus">
-            <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1 small">
-                <i class="bi bi-check2-circle me-1"></i>Otomatik Kaydedildi
-            </span>
+            @if (hasSavedPlan)
+            {
+                <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1 small">
+                    <i class="bi bi-check2-circle me-1"></i>Kayıtlı Ön Plan
+                </span>
+            }
+            else
+            {
+                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary px-2 py-1 small">
+                    <i class="bi bi-pencil-square me-1"></i>Taslak (Henüz Kaydedilmedi)
+                </span>
+            }
         </div>
     </div>
 
@@ -291,7 +305,7 @@
                             MEGSİS Canlı Parsel
                         </span>
                     </h6>
-                    <small class="text-muted" style="font-size: 0.74rem;">Resmi kadastro sınırları, parsel ebatları ve dairelerin oturacağı kat alanı (~270 m²)</small>
+                    <small class="text-muted" style="font-size: 0.74rem;">Resmi kadastro sınırları, parsel ebatları ve dairelerin oturacağı kat alanı (<span id="mapHeaderFloorSqmHint">@(floorFootprint > 0 ? "~" + floorFootprint.ToString("N0") + " m²" : "Arsa m² bekleniyor")</span>)</small>
                 </div>
             </div>
 
@@ -351,15 +365,15 @@
                                 <span class="fw-bold text-dark small">
                                     <i class="bi bi-rulers text-primary me-1"></i>Arsa & Kat Oturum Ebatları
                                 </span>
-                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-2 py-1 rounded-pill fw-bold" style="font-size: 0.68rem;">
-                                    @landArea.ToString("N2") m² Arsa
+                                <span id="badgeSchemLandArea" class="badge bg-primary bg-opacity-10 text-primary border border-primary px-2 py-1 rounded-pill fw-bold" style="font-size: 0.68rem;">
+                                    @(landArea > 0 ? landArea.ToString("N2") + " m² Arsa" : "Arsa m² Girilmedi")
                                 </span>
                             </div>
 
                             <!-- Şematik Arsa Kutusu -->
                             <div class="mx-auto position-relative p-3 rounded-3 my-2" style="max-width: 320px; border: 2px dashed #0d6efd; background-color: rgba(13, 110, 253, 0.02);">
                                 <div class="text-primary fw-bold small mb-2" style="font-size: 0.76rem;">
-                                    <i class="bi bi-arrows-expand me-1"></i>Ön Cephe: <b>~24,5 m</b>
+                                    <i class="bi bi-arrows-expand me-1"></i>Ön Cephe: <b id="schemFrontWidth">@(landArea > 0 ? "~" + Math.Sqrt(landArea / 1.25).ToString("N1") + " m" : "-")</b>
                                 </div>
 
                                 <!-- Dairelerin Oturacağı Kat Alanı Kutusu (Çıkmalar Dahil) -->
@@ -367,23 +381,23 @@
                                     <div class="text-success fw-bold small mb-1" style="font-size: 0.80rem;">
                                         <i class="bi bi-building me-1"></i>DAİRELERİN KAT OTURUMU
                                     </div>
-                                    <div class="text-dark fw-bold fs-6" id="badgeFootprintDims">~14,0 m × 19,5 m</div>
+                                    <div class="text-dark fw-bold fs-6" id="badgeFootprintDims">@(floorFootprint > 0 ? "~" + Math.Sqrt(floorFootprint / 1.39).ToString("N1") + " m × " + (floorFootprint / Math.Sqrt(floorFootprint / 1.39)).ToString("N1") + " m" : "Arsa m² Bekleniyor")</div>
                                     <span class="badge bg-success text-white rounded-pill px-2 py-1 mt-1" style="font-size: 0.70rem;" id="badgeFootprintArea">
-                                        Kat Başına Brüt Alan: ~271 m²
+                                        @(floorFootprint > 0 ? "Kat Başına Brüt Alan: ~" + floorFootprint.ToString("N0") + " m²" : "Kat Başına Brüt Alan: 0 m²")
                                     </span>
                                 </div>
 
                                 <div class="text-dark fw-bold small mt-2" style="font-size: 0.74rem;">
-                                    Derinlik: <b>~30,5 m</b>
+                                    Derinlik: <b id="schemDepth">@(landArea > 0 ? "~" + (landArea / Math.Sqrt(landArea / 1.25)).ToString("N1") + " m" : "-")</b>
                                 </div>
                             </div>
 
                             <div class="d-flex justify-content-center gap-2 mt-2 pt-1 flex-wrap">
-                                <span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-2 fw-bold" style="font-size: 0.80rem;">
-                                    <i class="bi bi-building me-1"></i>KAT OTURUMU: ~271 m²
+                                <span id="schemBottomFootprint" class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-2 fw-bold" style="font-size: 0.80rem;">
+                                    <i class="bi bi-building me-1"></i>KAT OTURUMU: @(floorFootprint > 0 ? "~" + floorFootprint.ToString("N0") + " m²" : "0 m²")
                                 </span>
-                                <span class="badge bg-secondary bg-opacity-10 text-dark border px-3 py-2 fw-bold" style="font-size: 0.80rem;">
-                                    <i class="bi bi-tree me-1"></i>AÇIK BAHÇE: ~503 m²
+                                <span id="schemBottomGarden" class="badge bg-secondary bg-opacity-10 text-dark border px-3 py-2 fw-bold" style="font-size: 0.80rem;">
+                                    <i class="bi bi-tree me-1"></i>AÇIK BAHÇE: @(openGardenArea > 0 ? "~" + openGardenArea.ToString("N0") + " m²" : "0 m²")
                                 </span>
                             </div>
                         </div>
@@ -428,12 +442,14 @@
                 </div>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span id="simAutosaveStatus"></span>
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold shadow-xs" onclick="fillSampleScenario()" title="Örnek demo değerlerini tek tıkla doldurur">
+                    <i class="bi bi-magic me-1"></i>Örnek Senaryo Doldur
+                </button>
                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-2.5 py-2 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                    <i class="bi bi-bricks me-1"></i>@(Model.RentAndRontgenPolicy.BuildingOrderType) | Ön Uzlaşı: %@(Model.RentAndRontgenPolicy.OwnerPreConsensusRate)
+                    <i class="bi bi-bricks me-1"></i>@(string.IsNullOrWhiteSpace(policy.BuildingOrderType) ? "Nizam Belirtilmedi" : policy.BuildingOrderType) | Ön Uzlaşı: %@(policy.OwnerPreConsensusRate)
                 </span>
                 <span class="badge bg-danger bg-opacity-10 text-danger border border-danger px-3 py-2 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                    <i class="bi bi-people-fill me-1"></i>Künyedeki Hak Sahibi: @(Model.EskiDaireSayisi ?? 4) Daire + @(Model.EskiDukkanSayisi ?? 0) Dükkan
+                    <i class="bi bi-people-fill me-1"></i>Künyedeki Hak Sahibi: @(Model.EskiDaireSayisi ?? 0) Daire + @(Model.EskiDukkanSayisi ?? 0) Dükkan
                 </span>
             </div>
         </div>
@@ -445,7 +461,7 @@
             <input type="hidden" name="ada" id="calcAda" value="@Model.Ada" />
             <input type="hidden" name="parsel" id="calcParsel" value="@Model.Parsel" />
             <input type="hidden" name="totalLandArea" id="calcLandArea" value="@landArea.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)" />
-            <input type="hidden" name="TargetTotalApartments" id="hiddenTargetUnits" value="@(Model.TargetTotalApartments ?? 30)" />
+            <input type="hidden" name="TargetTotalApartments" id="hiddenTargetUnits" value="@(Model.TargetTotalApartments ?? 0)" />
 
             <div class="row g-2 mb-2">
                 <!-- 1. Girdi: İzinli Kat & Bodrum (Kullanıcı Çizimine Birebir Uygun) -->
@@ -456,7 +472,7 @@
                                 <i class="bi bi-building text-primary me-1"></i>İzinli Kat
                             </label>
                             <div class="input-group input-group-sm">
-                                <input type="number" id="calcTotalFloors" name="totalFloors" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.TotalFloors ?? 15)" min="1" max="50" oninput="runContractorEstimate(true)" />
+                                <input type="number" id="calcTotalFloors" name="totalFloors" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.TotalFloors ?? 0)" min="0" max="50" oninput="runContractorEstimate(true)" />
                                 <span class="input-group-text rounded-end-3 text-muted">Kat</span>
                             </div>
                             <small class="text-muted d-block" style="font-size: 0.65rem;">İmar izin katı</small>
@@ -467,11 +483,11 @@
                                 <i class="bi bi-layers text-secondary me-1"></i>Bodrum
                             </label>
                             <div class="input-group input-group-sm">
-                                <input type="number" id="calcBasementFloors" name="basementFloors" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.RentAndRontgenPolicy.BasementFloors)" min="0" max="10" oninput="runContractorEstimate(true)" />
+                                <input type="number" id="calcBasementFloors" name="basementFloors" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(policy.BasementFloors)" min="0" max="10" oninput="runContractorEstimate(true)" />
                                 <span class="input-group-text rounded-end-3 text-muted">Kat</span>
                             </div>
                             <small class="text-muted d-block mt-1" id="resTotalFloorsWithZeminCati" style="font-size: 0.63rem; line-height: 1.25;">
-                                Zemin ve çatı dahil edilince <b>19 kat</b> olur maliyet birim hesabı için
+                                Kat girildiğinde zemin ve çatı dahil toplam hacim hesaplanır
                             </small>
                         </div>
                     </div>
@@ -484,15 +500,15 @@
                             <i class="bi bi-grid-3x2-gap-fill text-primary me-1"></i>Kata Düşen Daire
                         </label>
                         <div class="d-flex gap-1 mb-1">
-                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setUnitsPerFloor(2, this)" id="btnUnitPreset2">
+                            <button type="button" class="btn btn-sm @(policy.UnitsPerFloor == 2 ? "btn-primary" : "btn-outline-primary") rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setUnitsPerFloor(2, this)" id="btnUnitPreset2">
                                 2 Daire (~120 m²)
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setUnitsPerFloor(3, this)" id="btnUnitPreset3">
+                            <button type="button" class="btn btn-sm @(policy.UnitsPerFloor == 3 ? "btn-primary" : "btn-outline-primary") rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setUnitsPerFloor(3, this)" id="btnUnitPreset3">
                                 3 Daire (~80 m²)
                             </button>
                         </div>
                         <div class="input-group input-group-sm">
-                            <input type="number" id="calcUnitsPerFloor" name="unitsPerFloor" class="form-control rounded-start-3 fw-bold fs-6 text-primary" value="@(Model.RentAndRontgenPolicy.UnitsPerFloor > 0 ? Model.RentAndRontgenPolicy.UnitsPerFloor : 2)" min="1" max="10" oninput="onUnitsPerFloorChange(this.value)" />
+                            <input type="number" id="calcUnitsPerFloor" name="unitsPerFloor" class="form-control rounded-start-3 fw-bold fs-6 text-primary" value="@(policy.UnitsPerFloor)" min="0" max="10" oninput="onUnitsPerFloorChange(this.value)" />
                             <span class="input-group-text rounded-end-3 text-muted">Daire / Kat</span>
                         </div>
                     </div>
@@ -506,16 +522,16 @@
                                 <i class="bi bi-shield-shaded text-danger me-1"></i>Ortak Kat Alanı
                             </label>
                             <div class="input-group input-group-sm">
-                                <input type="number" id="calcCoreLossSqm" name="coreLossSqm" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.RentAndRontgenPolicy.CoreLossSqm > 0 ? Model.RentAndRontgenPolicy.CoreLossSqm : 35)" min="15" max="100" oninput="runContractorEstimate(true)" />
+                                <input type="number" id="calcCoreLossSqm" name="coreLossSqm" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(policy.CoreLossSqm.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" min="0" max="100" oninput="runContractorEstimate(true)" />
                                 <span class="input-group-text rounded-end-3 text-muted">m²</span>
                             </div>
                             <small class="text-muted d-block" style="font-size: 0.63rem;">Asansör, yangın merv. & hol</small>
                         </div>
 
                         <div class="mt-2 pt-2 border-top text-center">
-                            <span class="fs-6 fw-bold text-primary" id="resUnitAvgSqm">~118 m² / Daire</span>
-                            <span class="d-block fw-bold text-success" id="resUnitArchitecturalType" style="font-size: 0.72rem;">Ferah 3+1</span>
-                            <small class="text-success text-center d-block fw-semibold" id="resUnitFeasibilityHint" style="font-size: 0.63rem;">Tabana rahat sığar</small>
+                            <span class="fs-6 fw-bold text-primary" id="resUnitAvgSqm">0 m² / Daire</span>
+                            <span class="d-block fw-bold text-muted" id="resUnitArchitecturalType" style="font-size: 0.72rem;">Veri Bekleniyor</span>
+                            <small class="text-muted text-center d-block fw-semibold" id="resUnitFeasibilityHint" style="font-size: 0.63rem;">Arsa & kat girin</small>
                         </div>
                     </div>
                 </div>
@@ -532,13 +548,13 @@
                             <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setOwnerShare(60, this)">%60 (İşi Al)</button>
                         </div>
                         <div class="input-group input-group-sm">
-                            <input type="number" id="calcOwnerShare" name="ownerSharePercent" class="form-control rounded-start-3 fw-bold fs-6 text-success" value="@(Model.RentAndRontgenPolicy.OwnerSharePercent > 0 ? Model.RentAndRontgenPolicy.OwnerSharePercent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "50")" min="10" max="90" oninput="runContractorEstimate(true)" />
+                            <input type="number" id="calcOwnerShare" name="ownerSharePercent" class="form-control rounded-start-3 fw-bold fs-6 text-success" value="@(policy.OwnerSharePercent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" min="0" max="90" oninput="runContractorEstimate(true)" />
                             <span class="input-group-text rounded-end-3 text-muted fw-bold">% Malik</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- 5. Girdi: Daire Satış Fiyatı (2+1 vs 3+1 Akıllı Fiyatlandırma) -->
+                <!-- 5. Girdi: Daire Satış Fiyatı -->
                 <div class="col-xl-2 col-md-6 col-sm-6">
                     <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100 d-flex flex-column justify-content-between">
                         <div>
@@ -546,13 +562,13 @@
                                 <i class="bi bi-tag-fill text-dark me-1"></i>Satış Fiyatı
                             </label>
                             <div class="input-group input-group-sm">
-                                <input type="number" id="calcFlatSalePrice" name="averageFlatSalePrice" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@((Model.AverageFlatSalePrice > 0 ? Model.AverageFlatSalePrice : 10000000).ToString("0"))" step="250000" oninput="runContractorEstimate(true)" />
+                                <input type="number" id="calcFlatSalePrice" name="averageFlatSalePrice" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.AverageFlatSalePrice.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="250000" min="0" oninput="runContractorEstimate(true)" />
                                 <span class="input-group-text rounded-end-3 text-muted">₺</span>
                             </div>
-                            <small class="text-muted d-block fw-semibold" id="resFlatPriceTypeNote" style="font-size: 0.64rem;">3+1 Sıfır Daire Rayici</small>
+                            <small class="text-muted d-block fw-semibold" id="resFlatPriceTypeNote" style="font-size: 0.64rem;">Öngörülen Daire Rayici</small>
                         </div>
                         <div class="mt-2 pt-2 border-top text-center">
-                            <span class="badge bg-white text-primary border border-primary border-opacity-25 px-2 py-1 fw-bold" style="font-size: 0.72rem;" id="resPriceSqmRayicBadge">~83.000 ₺/m² Rayiç</span>
+                            <span class="badge bg-white text-primary border border-primary border-opacity-25 px-2 py-1 fw-bold" style="font-size: 0.72rem;" id="resPriceSqmRayicBadge">0 ₺/m² Rayiç</span>
                             <small class="text-muted d-block mt-1" style="font-size: 0.58rem; line-height: 1.25;">
                                 <i class="bi bi-info-circle text-primary me-1"></i>Sıfır bina ve lüks oranına göre fiyat esneyebilir.
                             </small>
@@ -569,7 +585,7 @@
                             <i class="bi bi-shop text-warning me-1"></i>Yeni Dükkan Üretimi
                         </label>
                         <div class="input-group input-group-sm">
-                            <input type="number" id="calcPlannedNewShops" name="plannedNewShops" class="form-control fw-bold text-dark" value="@(Model.RentAndRontgenPolicy.PlannedNewShops > 0 ? Model.RentAndRontgenPolicy.PlannedNewShops : (Model.EskiDukkanSayisi ?? 0))" min="0" max="50" oninput="runContractorEstimate(true)" />
+                            <input type="number" id="calcPlannedNewShops" name="plannedNewShops" class="form-control fw-bold text-dark" value="@(policy.PlannedNewShops > 0 ? policy.PlannedNewShops : (Model.EskiDukkanSayisi ?? 0))" min="0" max="50" oninput="runContractorEstimate(true)" />
                             <span class="input-group-text text-muted">Adet</span>
                         </div>
                     </div>
@@ -578,7 +594,7 @@
                             <i class="bi bi-people text-secondary me-1"></i>Maliklere Dükkan
                         </label>
                         <div class="input-group input-group-sm">
-                            <input type="number" id="calcOwnerGivenShops" name="ownerGivenShops" class="form-control fw-bold text-secondary" value="@(Model.RentAndRontgenPolicy.OwnerGivenShops > 0 ? Model.RentAndRontgenPolicy.OwnerGivenShops : (Model.EskiDukkanSayisi ?? 0))" min="0" max="50" oninput="runContractorEstimate(true)" />
+                            <input type="number" id="calcOwnerGivenShops" name="ownerGivenShops" class="form-control fw-bold text-secondary" value="@(policy.OwnerGivenShops > 0 ? policy.OwnerGivenShops : (Model.EskiDukkanSayisi ?? 0))" min="0" max="50" oninput="runContractorEstimate(true)" />
                             <span class="input-group-text text-muted">Adet</span>
                         </div>
                     </div>
@@ -587,7 +603,7 @@
                             <i class="bi bi-cash-coin text-success me-1"></i>Dükkan Satış Rayici (Birim)
                         </label>
                         <div class="input-group input-group-sm">
-                            <input type="number" id="calcShopSalePrice" name="estimatedShopSalePrice" class="form-control fw-bold text-success" value="@((Model.RentAndRontgenPolicy.EstimatedShopSalePrice > 0 ? Model.RentAndRontgenPolicy.EstimatedShopSalePrice : 15000000).ToString("0"))" step="500000" oninput="runContractorEstimate(true)" />
+                            <input type="number" id="calcShopSalePrice" name="estimatedShopSalePrice" class="form-control fw-bold text-success" value="@(policy.EstimatedShopSalePrice.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="500000" min="0" oninput="runContractorEstimate(true)" />
                             <span class="input-group-text text-muted">₺</span>
                         </div>
                     </div>
@@ -596,14 +612,14 @@
                             <i class="bi bi-calendar-range text-primary me-1"></i>Kira Süresi
                         </label>
                         <div class="input-group input-group-sm">
-                            <input type="number" id="calcRentMonths" name="rentDurationMonths" class="form-control fw-bold text-primary" value="@(Model.RentAndRontgenPolicy.RentDurationMonths > 0 ? Model.RentAndRontgenPolicy.RentDurationMonths : 18)" min="6" max="48" oninput="runContractorEstimate(true)" />
+                            <input type="number" id="calcRentMonths" name="rentDurationMonths" class="form-control fw-bold text-primary" value="@(policy.RentDurationMonths)" min="0" max="48" oninput="runContractorEstimate(true)" />
                             <span class="input-group-text text-muted">Ay</span>
                         </div>
                     </div>
                     <div class="col-xl-3 col-md-8 col-6">
                         <div class="p-2 rounded-3 bg-white border d-flex align-items-center justify-content-between h-100">
                             <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="calcIncludeRent" name="includeRentInFeasibility" value="true" @(Model.RentAndRontgenPolicy.IncludeRentInFeasibility ? "checked" : "") onchange="runContractorEstimate(true)" />
+                                <input class="form-check-input" type="checkbox" id="calcIncludeRent" name="includeRentInFeasibility" value="true" @(policy.IncludeRentInFeasibility ? "checked" : "") onchange="runContractorEstimate(true)" />
                                 <label class="form-check-label fw-bold text-dark" for="calcIncludeRent" style="font-size: 0.72rem;">
                                     Kira & Taşınma Yükü
                                 </label>
@@ -616,34 +632,34 @@
             </div>
         </form>
 
-        <!-- BÜYÜK CANLI SONUÇ TERAZİSİ (KULLANICI ÇİZİMİNE BİREBİR UYGUN) -->
+        <!-- BÜYÜK CANLI SONUÇ TERAZİSİ -->
         <div class="p-3 p-md-4 rounded-4 border mb-3 shadow-xs" style="background: linear-gradient(135deg, #f0fdf4 0%, #e6f9ed 100%); border-color: #86efac !important;">
             <div class="row g-2 text-center align-items-center">
 
                 <!-- 1. YENİ TOPLAM BİNA -->
                 <div class="col-xl-2 col-md-4 col-6">
                     <small class="text-muted d-block fw-semibold" style="font-size: 0.70rem;">YENİ TOPLAM BİNA</small>
-                    <span class="fs-3 fw-bold text-dark" id="resTotalBuildingUnits">30</span>
+                    <span class="fs-3 fw-bold text-dark" id="resTotalBuildingUnits">0</span>
                     <span class="text-muted small"> Daire</span>
-                    <div class="text-muted" style="font-size: 0.65rem;" id="resFloorsDetailText">15 Kat × 2 Daire</div>
+                    <div class="text-muted" style="font-size: 0.65rem;" id="resFloorsDetailText">0 Kat × 0 Daire</div>
                 </div>
 
                 <!-- 2. MALİKLERE GİDEN -->
                 <div class="col-xl-2 col-md-4 col-6 border-start">
                     <small class="text-muted d-block fw-semibold" style="font-size: 0.70rem;">MALİKLERE GİDEN</small>
-                    <span class="fs-3 fw-bold text-secondary" id="resOwnerGivenUnits">15</span>
+                    <span class="fs-3 fw-bold text-secondary" id="resOwnerGivenUnits">0</span>
                     <span class="text-muted small"> Daire</span>
-                    <div class="text-muted" style="font-size: 0.65rem;" id="resOwnerPerHeadNote">(4 Malike ~3.8 Daire)</div>
+                    <div class="text-muted" style="font-size: 0.65rem;" id="resOwnerPerHeadNote">(0 Malike 0 Daire)</div>
                 </div>
 
                 <!-- 3. SİZE KALAN (MÜTEAHHİT) -->
                 <div class="col-xl-2 col-md-4 col-12 border-start bg-success bg-opacity-10 py-2 rounded-3 border border-success border-opacity-25">
                     <small class="text-success fw-bold d-block" style="font-size: 0.72rem;">⭐ SİZE KALAN</small>
-                    <span class="fs-3 fw-extrabold text-success" id="resContractorKeptUnits">15 DAİRE</span>
-                    <div class="text-success small fw-semibold" style="font-size: 0.66rem;" id="resContractorShareText">(Toplamın %50'si)</div>
+                    <span class="fs-3 fw-extrabold text-success" id="resContractorKeptUnits">0 DAİRE</span>
+                    <div class="text-success small fw-semibold" style="font-size: 0.66rem;" id="resContractorShareText">(Toplamın %0'si)</div>
                 </div>
 
-                <!-- 4. ORTA BLOK (DEVLET BİRİM, FİRMAMIZIN BİRİMİ, TOPLAM m²) - YEŞİL İLE TAM UYUMLU -->
+                <!-- 4. ORTA BLOK (DEVLET BİRİM, FİRMAMIZIN BİRİMİ, TOPLAM m²) -->
                 <div class="col-xl-3 col-md-6 col-12 border-start">
                     <div class="p-1 h-100 d-flex flex-column justify-content-between">
                         <div class="row g-1 text-start align-items-center">
@@ -655,17 +671,17 @@
                             <div class="col-6">
                                 <label class="text-dark d-block fw-bold" style="font-size: 0.64rem;">FİRMAMIZIN BİRİMİ</label>
                                 <div class="input-group input-group-sm">
-                                    <input type="number" id="calcFirmUnitCost" name="firmUnitCostPerSqm" form="simForm" class="form-control form-control-sm px-1 text-center fw-bold text-dark border-success bg-white bg-opacity-75" value="@((Model.RentAndRontgenPolicy.FirmUnitCostPerSqm > 0 ? Model.RentAndRontgenPolicy.FirmUnitCostPerSqm : (decimal)(ViewBag.DefaultFirmUnitCostPerSqm ?? 25000m)).ToString("0"))" step="500" placeholder="Örn: 25000" oninput="runContractorEstimate(true)" style="font-size: 0.76rem;" />
+                                    <input type="number" id="calcFirmUnitCost" name="firmUnitCostPerSqm" form="simForm" class="form-control form-control-sm px-1 text-center fw-bold text-dark border-success bg-white bg-opacity-75" value="@(policy.FirmUnitCostPerSqm.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="500" min="0" placeholder="Örn: 25000" oninput="runContractorEstimate(true)" style="font-size: 0.76rem;" />
                                     <span class="input-group-text px-1 text-muted" style="font-size: 0.65rem;">₺/m²</span>
                                 </div>
-                                <small class="text-muted d-block text-center" style="font-size: 0.58rem;">Şantiye Birim Girdisi</small>
+                                <button type="button" class="btn btn-link p-0 text-decoration-none d-block mx-auto text-success fw-semibold" style="font-size: 0.58rem;" onclick="document.getElementById('calcFirmUnitCost').value = '@((ViewBag.DefaultFirmUnitCostPerSqm ?? 25000m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))'; runContractorEstimate(true);">Şirket Rayici Uygula</button>
                             </div>
                         </div>
 
                         <div class="mt-2 pt-1 border-top border-success border-opacity-25 text-center">
                             <small class="text-muted d-block fw-semibold" style="font-size: 0.66rem;">TOPLAM İNŞAAT ALANI</small>
-                            <span class="fs-6 fw-bold text-dark" id="resTotalConstSqm">5.149 m²</span>
-                            <div class="text-muted" style="font-size: 0.62rem;" id="resConstCalcDetail">19 Kat × 271 m² (Zemin, Çatı, Bodrum Dahil)</div>
+                            <span class="fs-6 fw-bold text-dark" id="resTotalConstSqm">0 m²</span>
+                            <div class="text-muted" style="font-size: 0.62rem;" id="resConstCalcDetail">Arsa ve kat verisi bekleniyor</div>
                         </div>
                     </div>
                 </div>
@@ -673,40 +689,47 @@
                 <!-- 5. TAHMİNİ MÜTEAHHİT CİROSU -->
                 <div class="col-xl-3 col-md-6 col-12 border-start">
                     <small class="text-muted d-block fw-semibold" style="font-size: 0.70rem;">TAHMİNİ MÜTEAHHİT CİROSU</small>
-                    <span class="fs-4 fw-extrabold text-dark" id="resContractorTotalRevenue">150.000.000 ₺</span>
-                    <div class="text-muted" style="font-size: 0.65rem;" id="resRevenueCalcDetail">15 Daire × 10.000.000 ₺</div>
+                    <span class="fs-4 fw-extrabold text-dark" id="resContractorTotalRevenue">0 ₺</span>
+                    <div class="text-muted" style="font-size: 0.65rem;" id="resRevenueCalcDetail">0 Daire × 0 ₺</div>
                 </div>
 
             </div>
 
-            <!-- NET PROJE KÂRI FORMÜL SATIRI (YEŞİL İLE BÜTÜNLEŞİK) -->
+            <!-- NET PROJE KÂRI FORMÜL SATIRI -->
             <div class="p-2 px-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-50 mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div class="fw-bold text-dark" style="font-size: 0.83rem;" id="resNetProfitFormulaText">
                     <i class="bi bi-calculator-fill text-success me-1"></i><b>Net Proje Kârı:</b> 
-                    <span class="text-primary fw-bold" id="resFormulaRevenue">150.000.000 TL (Ciro)</span> - 
-                    <span class="text-danger fw-bold" id="resFormulaCost">128.725.000 TL (Maliyet)</span> = 
-                    <span class="text-success fs-6 fw-extrabold" id="resFormulaProfit">21.275.000 TL</span>
+                    <span class="text-primary fw-bold" id="resFormulaRevenue">0 TL (Ciro)</span> - 
+                    <span class="text-danger fw-bold" id="resFormulaCost">0 TL (Maliyet)</span> = 
+                    <span class="text-muted fs-6 fw-extrabold" id="resFormulaProfit">0 TL</span>
                 </div>
                 <div>
-                    <span class="badge bg-success text-white px-3 py-2 fw-bold" id="resNetProfitBadge">
-                        <i class="bi bi-check-circle-fill me-1"></i>KÂRLI PROJE
+                    <span class="badge bg-secondary text-white px-3 py-2 fw-bold" id="resNetProfitBadge">
+                        <i class="bi bi-hourglass-split me-1"></i>VERİ BEKLENİYOR
                     </span>
                 </div>
             </div>
 
             <!-- Canlı Senaryo Yorumu & Karar Notu -->
-            <div class="p-2 px-3 rounded-3 bg-white border border-success border-opacity-25 d-flex align-items-center gap-2" style="font-size: 0.78rem;">
+            <div class="p-2 px-3 rounded-3 bg-white border border-success border-opacity-25 d-flex align-items-center gap-2 mt-2" style="font-size: 0.78rem;">
                 <i class="bi bi-lightbulb-fill text-warning fs-5"></i>
                 <div id="resQuickScenarioNote">
-                    <b>Ön Karar Notu:</b> 15 katta 2'şer daireden toplam 30 daire üretilir. %50 payla maliklere 15 daire verilir (künyedeki 4 hak sahibini fazlasıyla karşılar); <b>müteahhide 15 satılabilir daire (150.000.000 ₺ ciro)</b> kalır.
+                    <b>Senaryo Bekleniyor:</b> Gerçek hesaplama için arsa m², kat adedi ve daire bilgilerini girin veya sağ üstteki <b>"Örnek Senaryo Doldur"</b> butonunu kullanın.
                 </div>
             </div>
 
-            <!-- ZEMİN KAT EMNİYET PAYI & RİSK REZERVİ NOTU -->
-            <div class="p-2 px-3 rounded-3 bg-warning bg-opacity-10 border border-warning border-opacity-50 d-flex align-items-start gap-2 mt-2" style="font-size: 0.74rem;">
-                <i class="bi bi-shield-check text-warning fs-5 flex-shrink-0 mt-1"></i>
-                <div class="text-dark">
-                    <b>Zemin Kat Emniyet Payı (Risk Rezervi):</b> Zemin kat şantiye inşaat maliyet hacmine dahil edilmiş olup, daire üretim hesabına <b>bilinçli olarak katılmamıştır</b>. Bu alan; şantiyede oluşabilecek öngörülemeyen ekstra maliyetler, zemin ticari/dükkan potansiyeli ve piyasa dalgalanmalarına karşı müteahhit için <b>mali tampon (güvenlik payı)</b> niteliğindedir. Projenin kesinleşen mimari ve statik projelendirmesinde netleşecektir.
+            <!-- ZEMİN KAT EMNİYET PAYI & RİSK REZERVİ NOTU (KOMPAKT AÇILIR) -->
+            <div class="mt-2">
+                <button type="button" class="btn btn-sm btn-outline-warning text-dark border-warning border-opacity-50 rounded-pill px-3 py-1 fw-semibold" style="font-size: 0.72rem;" data-bs-toggle="collapse" data-bs-target="#groundRiskReserveNote" aria-expanded="false">
+                    <i class="bi bi-shield-check text-warning me-1"></i>Zemin Kat Emniyet Payı & Maliyet Metodolojisi Hakkında
+                </button>
+                <div class="collapse mt-2" id="groundRiskReserveNote">
+                    <div class="p-2 px-3 rounded-3 bg-warning bg-opacity-10 border border-warning border-opacity-50 d-flex align-items-start gap-2" style="font-size: 0.74rem;">
+                        <i class="bi bi-shield-check text-warning fs-5 flex-shrink-0 mt-1"></i>
+                        <div class="text-dark">
+                            <b>Zemin Kat Emniyet Payı (Risk Rezervi):</b> Zemin kat şantiye inşaat maliyet hacmine dahil edilmiş olup, daire üretim hesabına <b>bilinçli olarak katılmamıştır</b>. Bu alan; şantiyede oluşabilecek öngörülemeyen ekstra maliyetler, zemin ticari/dükkan potansiyeli ve piyasa dalgalanmalarına karşı müteahhit için <b>mali tampon (güvenlik payı)</b> niteliğindedir. Projenin kesinleşen mimari ve statik projelendirmesinde netleşecektir.
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1266,18 +1289,155 @@
         // ==========================================
     // MÜTEAHHİT HIZLI KARAR & ÖN FİZİBİLİTE TERAZİSİ
     // ==========================================
-    function updateFlatPriceForUnits(units) {
-        var priceInp = document.getElementById('calcFlatSalePrice');
-        if (!priceInp) return;
-        if (units === 2) {
-            priceInp.value = 10000000;
-        } else if (units === 3) {
-            priceInp.value = 6800000;
-        } else if (units === 1) {
-            priceInp.value = 18000000;
-        } else if (units >= 4) {
-            priceInp.value = 4500000;
+    var DEFAULT_TAKS = @((policy.TabanOturumuTaks > 0 ? policy.TabanOturumuTaks : 0.35m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+
+    function updateSchematicGeometry(landArea, taks) {
+        var effTaks = taks > 0 ? taks : 0.35;
+        var grossFloorArea = landArea > 0 ? Math.round(landArea * effTaks) : 0;
+        var openGardenArea = landArea > 0 ? Math.max(0, Math.round(landArea - grossFloorArea)) : 0;
+
+        var headerHint = document.getElementById('mapHeaderFloorSqmHint');
+        if (headerHint) {
+            headerHint.innerText = grossFloorArea > 0 ? ('~' + grossFloorArea.toLocaleString('tr-TR') + ' m²') : 'Arsa m² bekleniyor';
         }
+        var schemLandBadge = document.getElementById('badgeSchemLandArea');
+        if (schemLandBadge) {
+            schemLandBadge.innerText = landArea > 0 ? (landArea.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m² Arsa') : 'Arsa m² Girilmedi';
+        }
+
+        var elFront = document.getElementById('schemFrontWidth');
+        var elDepth = document.getElementById('schemDepth');
+        var elFootDims = document.getElementById('badgeFootprintDims');
+        var elFootArea = document.getElementById('badgeFootprintArea');
+        var elBotFoot = document.getElementById('schemBottomFootprint');
+        var elBotGarden = document.getElementById('schemBottomGarden');
+
+        if (landArea > 0 && grossFloorArea > 0) {
+            var frontM = Math.sqrt(landArea / 1.25);
+            var depthM = landArea / frontM;
+            var footW = Math.sqrt(grossFloorArea / 1.39);
+            var footD = grossFloorArea / footW;
+
+            if (elFront) elFront.innerText = '~' + frontM.toFixed(1).replace('.', ',') + ' m';
+            if (elDepth) elDepth.innerText = '~' + depthM.toFixed(1).replace('.', ',') + ' m';
+            if (elFootDims) elFootDims.innerText = '~' + footW.toFixed(1).replace('.', ',') + ' m × ' + footD.toFixed(1).replace('.', ',') + ' m';
+            if (elFootArea) elFootArea.innerText = 'Kat Başına Brüt Alan: ~' + grossFloorArea.toLocaleString('tr-TR') + ' m²';
+            if (elBotFoot) elBotFoot.innerHTML = '<i class="bi bi-building me-1"></i>KAT OTURUMU: ~' + grossFloorArea.toLocaleString('tr-TR') + ' m²';
+            if (elBotGarden) elBotGarden.innerHTML = '<i class="bi bi-tree me-1"></i>AÇIK BAHÇE: ~' + openGardenArea.toLocaleString('tr-TR') + ' m²';
+        } else {
+            if (elFront) elFront.innerText = '-';
+            if (elDepth) elDepth.innerText = '-';
+            if (elFootDims) elFootDims.innerText = 'Arsa m² Bekleniyor';
+            if (elFootArea) elFootArea.innerText = 'Kat Başına Brüt Alan: 0 m²';
+            if (elBotFoot) elBotFoot.innerHTML = '<i class="bi bi-building me-1"></i>KAT OTURUMU: 0 m²';
+            if (elBotGarden) elBotGarden.innerHTML = '<i class="bi bi-tree me-1"></i>AÇIK BAHÇE: 0 m²';
+        }
+        return grossFloorArea;
+    }
+
+    function fillSampleScenario() {
+        var landInp = document.getElementById('calcLandArea');
+        var currentLand = landInp ? (parseFloat(landInp.value) || 0) : 0;
+        if (currentLand <= 0 && landInp) {
+            landInp.value = '774.00';
+        }
+        document.getElementById('calcTotalFloors').value = 15;
+        document.getElementById('calcBasementFloors').value = 2;
+        document.getElementById('calcUnitsPerFloor').value = 2;
+        syncUnitsPresetButtons(2);
+        document.getElementById('calcCoreLossSqm').value = 35;
+        document.getElementById('calcOwnerShare').value = 50;
+        document.getElementById('calcFlatSalePrice').value = 10000000;
+        document.getElementById('calcPlannedNewShops').value = 2;
+        document.getElementById('calcOwnerGivenShops').value = 1;
+        document.getElementById('calcShopSalePrice').value = 15000000;
+        document.getElementById('calcRentMonths').value = 18;
+        document.getElementById('calcFirmUnitCost').value = '@((ViewBag.DefaultFirmUnitCostPerSqm ?? 25000m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))';
+
+        runContractorEstimate(false);
+
+        var statusEl = document.getElementById('simAutosaveStatus');
+        if (statusEl) {
+            statusEl.innerHTML = '<span class="badge bg-info bg-opacity-10 text-info border border-info px-2 py-1 small"><i class="bi bi-magic me-1"></i>Örnek Senaryo Yüklendi (Kaydedilmedi)</span>';
+        }
+    }
+
+    function computeFeasibilityMetrics() {
+        var landArea = parseFloat(document.getElementById('calcLandArea')?.value) || 0;
+        var grossFloorArea = landArea > 0 ? Math.round(landArea * DEFAULT_TAKS) : 0;
+        var floors = parseInt(document.getElementById('calcTotalFloors')?.value) || 0;
+        var basementFloors = parseInt(document.getElementById('calcBasementFloors')?.value) || 0;
+        var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor')?.value) || 0;
+        var coreLoss = parseFloat(document.getElementById('calcCoreLossSqm')?.value) || 0;
+        var ownerSharePercent = parseFloat(document.getElementById('calcOwnerShare')?.value) || 0;
+        var flatSalePrice = parseFloat(document.getElementById('calcFlatSalePrice')?.value) || 0;
+        var firmUnitCost = parseFloat(document.getElementById('calcFirmUnitCost')?.value) || 0;
+
+        var oldOwners = @(Model.EskiDaireSayisi ?? 0);
+        var oldShops = @(Model.EskiDukkanSayisi ?? 0);
+
+        var plannedNewShops = parseInt(document.getElementById('calcPlannedNewShops')?.value) || 0;
+        var ownerGivenShops = parseInt(document.getElementById('calcOwnerGivenShops')?.value) || 0;
+        var shopSalePrice = parseFloat(document.getElementById('calcShopSalePrice')?.value) || 0;
+        var rentMonths = parseInt(document.getElementById('calcRentMonths')?.value) || 0;
+        var includeRent = document.getElementById('calcIncludeRent')?.checked || false;
+
+        var flatMonthlyRent = @(policy.FlatMonthlyRent.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+        var flatRelocFee = @(policy.FlatRelocationFee.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+        var shopMonthlyRent = @(policy.ShopMonthlyRent.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+        var shopRelocFee = @(policy.ShopRelocationFee.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+
+        var totalRentAndRelocBurden = (oldOwners * ((flatMonthlyRent * rentMonths) + flatRelocFee)) + (oldShops * ((shopMonthlyRent * rentMonths) + shopRelocFee));
+        var totalCostFloors = floors > 0 ? (floors + basementFloors + 2) : 0;
+        var totalUnits = floors * unitsPerFloor;
+        var ownerGivenUnits = Math.round(totalUnits * (ownerSharePercent / 100.0));
+        var contractorKeptUnits = Math.max(0, totalUnits - ownerGivenUnits);
+        var contractorKeptShops = Math.max(0, plannedNewShops - ownerGivenShops);
+        var totalRevenue = (contractorKeptUnits * flatSalePrice) + (contractorKeptShops * shopSalePrice);
+
+        var usableFloorArea = grossFloorArea > 0 ? Math.max(0, grossFloorArea - coreLoss) : 0;
+        var unitSqm = (unitsPerFloor > 0 && usableFloorArea > 0) ? Math.round(usableFloorArea / unitsPerFloor) : 0;
+        var unitType = unitSqm >= 100 ? 'Ferah 3+1' : (unitSqm >= 65 ? 'Kompakt 2+1' : (unitSqm > 0 ? 'Stüdyo / 1+1' : 'Veri Bekleniyor'));
+
+        var totalConstSqm = (totalCostFloors > 0 && grossFloorArea > 0) ? (totalCostFloors * grossFloorArea) : 0;
+        var constructionCostOnly = totalConstSqm * firmUnitCost;
+        var totalCost = constructionCostOnly + (includeRent ? totalRentAndRelocBurden : 0);
+        var netProfit = totalRevenue - totalCost;
+
+        return {
+            landArea: landArea,
+            grossFloorArea: grossFloorArea,
+            floors: floors,
+            basementFloors: basementFloors,
+            unitsPerFloor: unitsPerFloor,
+            coreLoss: coreLoss,
+            ownerSharePercent: ownerSharePercent,
+            flatSalePrice: flatSalePrice,
+            firmUnitCost: firmUnitCost,
+            oldOwners: oldOwners,
+            oldShops: oldShops,
+            plannedNewShops: plannedNewShops,
+            ownerGivenShops: ownerGivenShops,
+            shopSalePrice: shopSalePrice,
+            rentMonths: rentMonths,
+            includeRent: includeRent,
+            totalRentAndRelocBurden: totalRentAndRelocBurden,
+            totalCostFloors: totalCostFloors,
+            totalUnits: totalUnits,
+            ownerGivenUnits: ownerGivenUnits,
+            contractorKeptUnits: contractorKeptUnits,
+            contractorKeptShops: contractorKeptShops,
+            totalRevenue: totalRevenue,
+            unitSqm: unitSqm,
+            unitType: unitType,
+            totalConstSqm: totalConstSqm,
+            totalCost: totalCost,
+            netProfit: netProfit
+        };
+    }
+
+    function updateFlatPriceForUnits(units) {
+        // Satış fiyatını kullanıcının manuel girişine bırak; otomatik sahte rayiç enjekte etme.
     }
 
     function syncUnitsPresetButtons(units) {
@@ -1302,7 +1462,7 @@
     }
 
     function onUnitsPerFloorChange(val) {
-        var units = parseInt(val) || 2;
+        var units = parseInt(val) || 0;
         syncUnitsPresetButtons(units);
         updateFlatPriceForUnits(units);
         runContractorEstimate(true);
@@ -1327,83 +1487,43 @@
     }
 
     function runContractorEstimate(isUserAction) {
-        var floors = parseInt(document.getElementById('calcTotalFloors').value) || 0;
-        var basementInp = document.getElementById('calcBasementFloors');
-        var basementFloors = basementInp ? (parseInt(basementInp.value) || 0) : 2;
-        var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor').value) || 0;
-        var coreLossInp = document.getElementById('calcCoreLossSqm');
-        var coreLoss = coreLossInp ? (parseFloat(coreLossInp.value) || 35) : 35;
-        var ownerSharePercent = parseFloat(document.getElementById('calcOwnerShare').value) || 0;
-        var flatSalePrice = parseFloat(document.getElementById('calcFlatSalePrice').value) || 0;
-        var firmUnitInp = document.getElementById('calcFirmUnitCost');
-        var firmUnitCost = firmUnitInp ? (parseFloat(firmUnitInp.value) || 0) : 25000;
-        var oldOwners = @(Model.EskiDaireSayisi ?? 4);
-        var oldShops = @(Model.EskiDukkanSayisi ?? 0);
+        var m = computeFeasibilityMetrics();
+        updateSchematicGeometry(m.landArea, DEFAULT_TAKS);
 
-        var plannedShopsInp = document.getElementById('calcPlannedNewShops');
-        var plannedNewShops = plannedShopsInp ? (parseInt(plannedShopsInp.value) || 0) : 0;
-        var ownerShopsInp = document.getElementById('calcOwnerGivenShops');
-        var ownerGivenShops = ownerShopsInp ? (parseInt(ownerShopsInp.value) || 0) : 0;
-        var shopPriceInp = document.getElementById('calcShopSalePrice');
-        var shopSalePrice = shopPriceInp ? (parseFloat(shopPriceInp.value) || 0) : 0;
-        var rentMonthsInp = document.getElementById('calcRentMonths');
-        var rentMonths = rentMonthsInp ? (parseInt(rentMonthsInp.value) || 18) : 18;
-        var includeRentInp = document.getElementById('calcIncludeRent');
-        var includeRent = includeRentInp ? includeRentInp.checked : true;
-
-        var flatMonthlyRent = @(Model.RentAndRontgenPolicy.FlatMonthlyRent.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
-        var flatRelocFee = @(Model.RentAndRontgenPolicy.FlatRelocationFee.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
-        var shopMonthlyRent = @(Model.RentAndRontgenPolicy.ShopMonthlyRent.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
-        var shopRelocFee = @(Model.RentAndRontgenPolicy.ShopRelocationFee.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
-
-        var totalRentAndRelocBurden = (oldOwners * ((flatMonthlyRent * rentMonths) + flatRelocFee)) + (oldShops * ((shopMonthlyRent * rentMonths) + shopRelocFee));
         var elRentRelocText = document.getElementById('resRentRelocationTotalText');
         if (elRentRelocText) {
-            elRentRelocText.innerText = (includeRent ? '+' : '(Hariç) ') + totalRentAndRelocBurden.toLocaleString('tr-TR') + ' ₺';
+            elRentRelocText.innerText = (m.includeRent ? '+' : '(Hariç) ') + m.totalRentAndRelocBurden.toLocaleString('tr-TR') + ' ₺';
         }
 
-        // Zemin ve çatı dahil toplam kat hacmi (Maliyet hesabı için)
-        var totalCostFloors = floors + basementFloors + 1 + 1; // +1 Zemin + 1 Çatı
         var noteCostFloors = document.getElementById('resTotalFloorsWithZeminCati');
         if (noteCostFloors) {
-            noteCostFloors.innerHTML = 'Zemin ve çatı dahil edilince <b>' + totalCostFloors + ' kat</b> olur maliyet birim hesabı için';
+            noteCostFloors.innerHTML = m.floors > 0
+                ? 'Zemin ve çatı dahil edilince <b>' + m.totalCostFloors + ' kat</b> olur maliyet birim hesabı için'
+                : 'Kat girildiğinde zemin ve çatı dahil toplam hacim hesaplanır';
         }
 
-        // Toplam Üretilen Daire = Kat x Kata Düşen Daire
-        var totalUnits = floors * unitsPerFloor;
-
-        // Maliklere Verilecek Daire
-        var ownerGivenUnits = Math.round(totalUnits * (ownerSharePercent / 100.0));
-
-        // Müteahhide Kalan Daire ve Dükkan
-        var contractorKeptUnits = totalUnits - ownerGivenUnits;
-        var contractorKeptShops = Math.max(0, plannedNewShops - ownerGivenShops);
-
-        // Müteahhit Satış Cirosu (Daire + Kalan Dükkanlar)
-        var totalRevenue = (contractorKeptUnits * flatSalePrice) + (contractorKeptShops * shopSalePrice);
-
-        // Kat alanı ~271 m², merdiven, yangın merdiveni ve asansör çekirdeği düşüldüğünde net daire alanı:
-        var grossFloorArea = 271;
-        var usableFloorArea = Math.max(0, grossFloorArea - coreLoss);
-        var unitSqm = unitsPerFloor > 0 ? Math.round(usableFloorArea / unitsPerFloor) : 0;
-
         var elUnitSqm = document.getElementById('resUnitAvgSqm');
-        if (elUnitSqm) elUnitSqm.innerText = '~' + unitSqm + ' m² / Daire';
+        if (elUnitSqm) elUnitSqm.innerText = m.unitSqm > 0 ? ('~' + m.unitSqm + ' m² / Daire') : '0 m² / Daire';
 
         var elArchType = document.getElementById('resUnitArchitecturalType');
         var elHint = document.getElementById('resUnitFeasibilityHint');
 
         if (elArchType && elHint) {
-            if (unitSqm >= 100) {
+            if (m.unitSqm <= 0) {
+                elArchType.className = 'd-block fw-bold text-muted';
+                elArchType.innerText = 'Veri Bekleniyor';
+                elHint.className = 'text-muted text-center d-block fw-semibold';
+                elHint.innerText = m.landArea <= 0 ? 'Arsa m² bekleniyor' : 'Kata düşen daire girin';
+            } else if (m.unitSqm >= 100) {
                 elArchType.className = 'd-block fw-bold text-success';
                 elArchType.innerText = 'Ferah 3+1';
                 elHint.className = 'text-success text-center d-block fw-semibold';
                 elHint.innerText = 'Tabana rahat sığar';
-            } else if (unitSqm >= 65) {
+            } else if (m.unitSqm >= 65) {
                 elArchType.className = 'd-block fw-bold text-warning';
                 elArchType.innerText = 'Kompakt 2+1';
                 elHint.className = 'text-danger text-center d-block fw-semibold';
-                elHint.innerText = unitsPerFloor >= 3 ? '3 daire zorlayabilir' : 'Kompakt plan';
+                elHint.innerText = m.unitsPerFloor >= 3 ? '3 daire zorlayabilir' : 'Kompakt plan';
             } else {
                 elArchType.className = 'd-block fw-bold text-danger';
                 elArchType.innerText = 'Stüdyo / 1+1';
@@ -1412,100 +1532,101 @@
             }
         }
 
-        // Satış Fiyatı Kutusu Altındaki m² Rayici ve Daire Tipi Notu
         var elPriceNote = document.getElementById('resFlatPriceTypeNote');
         var elPriceBadge = document.getElementById('resPriceSqmRayicBadge');
-        var unitPricePerSqm = unitSqm > 0 ? Math.round(flatSalePrice / unitSqm) : 0;
+        var unitPricePerSqm = (m.unitSqm > 0 && m.flatSalePrice > 0) ? Math.round(m.flatSalePrice / m.unitSqm) : 0;
         if (elPriceBadge) {
-            elPriceBadge.innerText = '~' + unitPricePerSqm.toLocaleString('tr-TR') + ' ₺/m² Rayiç';
+            elPriceBadge.innerText = unitPricePerSqm > 0 ? ('~' + unitPricePerSqm.toLocaleString('tr-TR') + ' ₺/m² Rayiç') : '0 ₺/m² Rayiç';
         }
         if (elPriceNote) {
-            if (unitSqm >= 100) {
+            if (m.unitSqm >= 100) {
                 elPriceNote.innerText = '3+1 Sıfır Daire Rayici';
-            } else if (unitSqm >= 65) {
+            } else if (m.unitSqm >= 65) {
                 elPriceNote.innerText = '2+1 Sıfır Daire Rayici';
-            } else {
+            } else if (m.unitSqm > 0) {
                 elPriceNote.innerText = 'Stüdyo / 1+1 Daire Rayici';
+            } else {
+                elPriceNote.innerText = 'Öngörülen Daire Rayici';
             }
         }
 
-        // Malik Başına Düşen
-        var perHead = oldOwners > 0 ? (ownerGivenUnits / oldOwners).toFixed(1) : 0;
+        var perHead = m.oldOwners > 0 ? (m.ownerGivenUnits / m.oldOwners).toFixed(1) : '0';
 
-        // DOM Güncellemeleri
         var elTotal = document.getElementById('resTotalBuildingUnits');
-        if (elTotal) elTotal.innerText = totalUnits;
+        if (elTotal) elTotal.innerText = m.totalUnits;
 
         var elTarget = document.getElementById('hiddenTargetUnits');
-        if (elTarget) elTarget.value = totalUnits;
+        if (elTarget) elTarget.value = m.totalUnits;
 
         var elFloorsDetail = document.getElementById('resFloorsDetailText');
         if (elFloorsDetail) {
-            elFloorsDetail.innerText = floors + ' Kat × ' + unitsPerFloor + ' Daire' + (plannedNewShops > 0 ? (' + ' + plannedNewShops + ' Dükkan') : '');
+            elFloorsDetail.innerText = m.floors + ' Kat × ' + m.unitsPerFloor + ' Daire' + (m.plannedNewShops > 0 ? (' + ' + m.plannedNewShops + ' Dükkan') : '');
         }
 
         var elOwnerUnits = document.getElementById('resOwnerGivenUnits');
-        if (elOwnerUnits) elOwnerUnits.innerText = ownerGivenUnits;
+        if (elOwnerUnits) elOwnerUnits.innerText = m.ownerGivenUnits;
 
         var elPerHead = document.getElementById('resOwnerPerHeadNote');
         if (elPerHead) {
-            elPerHead.innerText = '(' + oldOwners + ' Malike ~' + perHead + ' Daire' + (ownerGivenShops > 0 ? (' + ' + ownerGivenShops + ' Dükkan') : '') + ')';
+            elPerHead.innerText = '(' + m.oldOwners + ' Malike ~' + perHead + ' Daire' + (m.ownerGivenShops > 0 ? (' + ' + m.ownerGivenShops + ' Dükkan') : '') + ')';
         }
 
         var elContractor = document.getElementById('resContractorKeptUnits');
         if (elContractor) {
-            elContractor.innerText = contractorKeptUnits + ' DAİRE' + (contractorKeptShops > 0 ? (' + ' + contractorKeptShops + ' DÜKKAN') : '');
+            elContractor.innerText = m.contractorKeptUnits + ' DAİRE' + (m.contractorKeptShops > 0 ? (' + ' + m.contractorKeptShops + ' DÜKKAN') : '');
         }
 
-        var contractorSharePercent = 100 - ownerSharePercent;
+        var contractorSharePercent = m.totalUnits > 0 ? Math.max(0, 100 - m.ownerSharePercent) : 0;
         var elContractorShare = document.getElementById('resContractorShareText');
         if (elContractorShare) elContractorShare.innerText = '(Toplamın %' + contractorSharePercent + "\'si)";
 
         var elRevenue = document.getElementById('resContractorTotalRevenue');
-        if (elRevenue) elRevenue.innerText = totalRevenue.toLocaleString('tr-TR') + ' ₺';
+        if (elRevenue) elRevenue.innerText = m.totalRevenue.toLocaleString('tr-TR') + ' ₺';
 
         var elRevCalc = document.getElementById('resRevenueCalcDetail');
         if (elRevCalc) {
-            elRevCalc.innerText = contractorKeptUnits + ' Daire × ' + flatSalePrice.toLocaleString('tr-TR') + ' ₺' + (contractorKeptShops > 0 ? (' + ' + contractorKeptShops + ' Dükkan') : '');
+            elRevCalc.innerText = m.contractorKeptUnits + ' Daire × ' + m.flatSalePrice.toLocaleString('tr-TR') + ' ₺' + (m.contractorKeptShops > 0 ? (' + ' + m.contractorKeptShops + ' Dükkan') : '');
         }
 
-        // Toplam İnşaat Alanı (m²) = Toplam Kat Hacmi x Kat Oturumu (271 m²)
-        var totalConstSqm = totalCostFloors * 271;
         var elConstSqm = document.getElementById('resTotalConstSqm');
-        if (elConstSqm) elConstSqm.innerText = totalConstSqm.toLocaleString('tr-TR') + ' m²';
+        if (elConstSqm) elConstSqm.innerText = m.totalConstSqm.toLocaleString('tr-TR') + ' m²';
 
         var elConstCalc = document.getElementById('resConstCalcDetail');
-        if (elConstCalc) elConstCalc.innerText = totalCostFloors + ' Kat × 271 m² (Zemin, Çatı, Bodrum Dahil)';
-
-        // Firma Şantiye Maliyeti = (Toplam m² x Firma Birim Maliyeti) + (Varsa Kira & Taşınma Yükü)
-        var effFirmUnit = firmUnitCost > 0 ? firmUnitCost : 25000;
-        var constructionCostOnly = totalConstSqm * effFirmUnit;
-        var totalCost = constructionCostOnly + (includeRent ? totalRentAndRelocBurden : 0);
-
-        // Net Proje Kârı = Ciro - Maliyet
-        var netProfit = totalRevenue - totalCost;
+        if (elConstCalc) {
+            elConstCalc.innerText = (m.totalCostFloors > 0 && m.grossFloorArea > 0)
+                ? (m.totalCostFloors + ' Kat × ' + m.grossFloorArea.toLocaleString('tr-TR') + ' m² (Zemin, Çatı, Bodrum Dahil)')
+                : 'Arsa m² ve kat verisi bekleniyor';
+        }
 
         var elFormRev = document.getElementById('resFormulaRevenue');
-        if (elFormRev) elFormRev.innerText = totalRevenue.toLocaleString('tr-TR') + ' TL (Ciro)';
+        if (elFormRev) elFormRev.innerText = m.totalRevenue.toLocaleString('tr-TR') + ' TL (Ciro)';
 
         var elFormCost = document.getElementById('resFormulaCost');
         if (elFormCost) {
-            elFormCost.innerText = totalCost.toLocaleString('tr-TR') + ' TL (' + (includeRent ? 'İnşaat + Kira/Taşınma Maliyeti' : 'İnşaat Maliyeti') + ')';
+            elFormCost.innerText = m.totalCost.toLocaleString('tr-TR') + ' TL (' + (m.includeRent ? 'İnşaat + Kira/Taşınma Maliyeti' : 'İnşaat Maliyeti') + ')';
         }
 
+        var hasReadyInputs = m.landArea > 0 && m.floors > 0 && m.unitsPerFloor > 0 && (m.flatSalePrice > 0 || m.firmUnitCost > 0);
         var elFormProfit = document.getElementById('resFormulaProfit');
         var elProfitBadge = document.getElementById('resNetProfitBadge');
         if (elFormProfit) {
-            if (netProfit >= 0) {
+            if (!hasReadyInputs) {
+                elFormProfit.className = 'text-muted fs-6 fw-extrabold';
+                elFormProfit.innerText = '0 TL';
+                if (elProfitBadge) {
+                    elProfitBadge.className = 'badge bg-secondary text-white px-3 py-2 fw-bold';
+                    elProfitBadge.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>VERİ BEKLENİYOR';
+                }
+            } else if (m.netProfit >= 0) {
                 elFormProfit.className = 'text-success fs-6 fw-extrabold';
-                elFormProfit.innerText = netProfit.toLocaleString('tr-TR') + ' TL';
+                elFormProfit.innerText = m.netProfit.toLocaleString('tr-TR') + ' TL';
                 if (elProfitBadge) {
                     elProfitBadge.className = 'badge bg-success text-white px-3 py-2 fw-bold';
                     elProfitBadge.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>KÂRLI PROJE';
                 }
             } else {
                 elFormProfit.className = 'text-danger fs-6 fw-extrabold';
-                elFormProfit.innerText = netProfit.toLocaleString('tr-TR') + ' TL (ZARAR)';
+                elFormProfit.innerText = m.netProfit.toLocaleString('tr-TR') + ' TL (ZARAR)';
                 if (elProfitBadge) {
                     elProfitBadge.className = 'badge bg-danger text-white px-3 py-2 fw-bold';
                     elProfitBadge.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>ZARAR RİSKİ';
@@ -1513,13 +1634,20 @@
             }
         }
 
-        // Canlı Karar Yorumu
         var noteEl = document.getElementById('resQuickScenarioNote');
         if (noteEl) {
-            if (contractorKeptUnits > 0 && ownerGivenUnits >= oldOwners) {
-                noteEl.innerHTML = '<b>Ön Karar Notu:</b> ' + floors + ' katta ' + unitsPerFloor + "\'şer daireden <b>" + totalUnits + ' daire' + (plannedNewShops > 0 ? (' + ' + plannedNewShops + ' dükkan') : '') + '</b> üretilir. %' + ownerSharePercent + ' payla maliklere ' + ownerGivenUnits + ' daire' + (ownerGivenShops > 0 ? (' + ' + ownerGivenShops + ' dükkan') : '') + ' verilir; <b>müteahhide ' + contractorKeptUnits + ' daire' + (contractorKeptShops > 0 ? (' + ' + contractorKeptShops + ' dükkan') : '') + ' (' + totalRevenue.toLocaleString('tr-TR') + ' ₺ ciro)</b> kalır.';
-            } else if (ownerGivenUnits < oldOwners) {
-                noteEl.innerHTML = '<span class="text-danger"><b>Kritik Emsal Uyarısı:</b></span> Maliklere verilen ' + ownerGivenUnits + ' daire, mevcut ' + oldOwners + ' malikin hak edişini karşılamıyor. Kat sayısını artırın veya malik payını yükseltin.';
+            var missing = [];
+            if (m.landArea <= 0) missing.push("Arsa m² (Künye veya TKGM'den çekin)");
+            if (m.floors <= 0) missing.push('İzinli Kat');
+            if (m.unitsPerFloor <= 0) missing.push('Kata Düşen Daire');
+            if (m.firmUnitCost <= 0) missing.push('Firmamızın Birim Maliyeti');
+
+            if (missing.length > 0) {
+                noteEl.innerHTML = '<b>Veri Bekleniyor:</b> Gerçek hesap için eksik alanlar: <span class="text-danger fw-semibold">' + missing.join(', ') + '</span>. Dilerseniz sağ üstten <b>"Örnek Senaryo Doldur"</b> ile demo hesaplayabilirsiniz.';
+            } else if (m.contractorKeptUnits > 0 && m.ownerGivenUnits >= m.oldOwners) {
+                noteEl.innerHTML = '<b>Ön Karar Notu:</b> ' + m.floors + ' katta ' + m.unitsPerFloor + "\'şer daireden <b>" + m.totalUnits + ' daire' + (m.plannedNewShops > 0 ? (' + ' + m.plannedNewShops + ' dükkan') : '') + '</b> üretilir. %' + m.ownerSharePercent + ' payla maliklere ' + m.ownerGivenUnits + ' daire' + (m.ownerGivenShops > 0 ? (' + ' + m.ownerGivenShops + ' dükkan') : '') + ' verilir; <b>müteahhide ' + m.contractorKeptUnits + ' daire' + (m.contractorKeptShops > 0 ? (' + ' + m.contractorKeptShops + ' dükkan') : '') + ' (' + m.totalRevenue.toLocaleString('tr-TR') + ' ₺ ciro)</b> kalır.';
+            } else if (m.ownerGivenUnits < m.oldOwners) {
+                noteEl.innerHTML = '<span class="text-danger"><b>Kritik Emsal Uyarısı:</b></span> Maliklere verilen ' + m.ownerGivenUnits + ' daire, mevcut ' + m.oldOwners + ' malikin hak edişini karşılamıyor. Kat sayısını artırın veya malik payını yükseltin.';
             } else {
                 noteEl.innerHTML = '<b>Senaryo:</b> Değerleri girdiğinizde müteahhit ve malik terazi dağılımı burada anlık hesaplanacaktır.';
             }
@@ -1596,48 +1724,31 @@
     }
 
     function addCurrentScenarioToComparison() {
-        var floors = parseInt(document.getElementById('calcTotalFloors').value) || 15;
-        var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor').value) || 2;
-        var ownerSharePercent = parseFloat(document.getElementById('calcOwnerShare').value) || 50;
-        var flatSalePrice = parseFloat(document.getElementById('calcFlatSalePrice').value) || 10000000;
-        var firmUnitCost = parseFloat(document.getElementById('calcFirmUnitCost').value) || 25000;
-        var basementInp = document.getElementById('calcBasementFloors');
-        var basementFloors = basementInp ? (parseInt(basementInp.value) || 2) : 2;
-        var coreLossInp = document.getElementById('calcCoreLossSqm');
-        var coreLoss = coreLossInp ? (parseFloat(coreLossInp.value) || 35) : 35;
-
-        var totalCostFloors = floors + basementFloors + 2;
-        var totalUnits = floors * unitsPerFloor;
-        var ownerUnits = Math.round(totalUnits * (ownerSharePercent / 100.0));
-        var contractorUnits = totalUnits - ownerUnits;
-        var totalRevenue = contractorUnits * flatSalePrice;
-        var totalConstSqm = totalCostFloors * 271;
-        var totalCost = totalConstSqm * firmUnitCost;
-        var netProfit = totalRevenue - totalCost;
-
-        var grossFloorArea = 271;
-        var usableFloorArea = Math.max(0, grossFloorArea - coreLoss);
-        var unitSqm = unitsPerFloor > 0 ? Math.round(usableFloorArea / unitsPerFloor) : 0;
-        var unitType = unitSqm >= 100 ? 'Ferah 3+1' : (unitSqm >= 65 ? 'Kompakt 2+1' : '1+1');
+        var m = computeFeasibilityMetrics();
+        if (m.floors <= 0 || m.unitsPerFloor <= 0) {
+            alert('Karşılaştırma listesine model eklemek için lütfen önce kat ve daire bilgilerini girin.');
+            return;
+        }
 
         var modelLetter = String.fromCharCode(65 + savedScenarios.length);
-        var modelTitle = 'Model ' + modelLetter + ' (' + unitsPerFloor + ' Daire - ' + unitType + ')';
+        var modelTitle = 'Model ' + modelLetter + ' (' + m.unitsPerFloor + ' Daire - ' + m.unitType + ')';
 
         savedScenarios.push({
             title: modelTitle,
-            floors: floors,
-            unitsPerFloor: unitsPerFloor,
-            totalUnits: totalUnits,
-            ownerUnits: ownerUnits,
-            contractorUnits: contractorUnits,
-            ownerSharePercent: ownerSharePercent,
-            unitSqm: unitSqm,
-            unitType: unitType,
-            unitPrice: flatSalePrice,
-            totalRevenue: totalRevenue,
-            totalConstSqm: totalConstSqm,
-            firmCost: totalCost,
-            netProfit: netProfit
+            floors: m.floors,
+            unitsPerFloor: m.unitsPerFloor,
+            totalUnits: m.totalUnits,
+            ownerUnits: m.ownerGivenUnits,
+            contractorUnits: m.contractorKeptUnits,
+            ownerSharePercent: m.ownerSharePercent,
+            unitSqm: m.unitSqm,
+            unitType: m.unitType,
+            unitPrice: m.flatSalePrice,
+            totalRevenue: m.totalRevenue,
+            totalConstSqm: m.totalConstSqm,
+            firmCost: m.totalCost,
+            netProfit: m.netProfit,
+            floorFootprint: m.grossFloorArea
         });
 
         saveScenariosToStorage();
@@ -1831,52 +1942,31 @@
     }
 
     function getCurrentActiveScenario() {
-        var floors = parseInt(document.getElementById('calcTotalFloors').value) || 15;
-        var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor').value) || 2;
-        var ownerSharePercent = parseFloat(document.getElementById('calcOwnerShare').value) || 50;
-        var flatSalePrice = parseFloat(document.getElementById('calcFlatSalePrice').value) || 10000000;
-        var firmUnitCost = parseFloat(document.getElementById('calcFirmUnitCost').value) || 25000;
-        var basementInp = document.getElementById('calcBasementFloors');
-        var basementFloors = basementInp ? (parseInt(basementInp.value) || 2) : 2;
-        var coreLossInp = document.getElementById('calcCoreLossSqm');
-        var coreLoss = coreLossInp ? (parseFloat(coreLossInp.value) || 35) : 35;
-
-        var totalCostFloors = floors + basementFloors + 2;
-        var totalUnits = floors * unitsPerFloor;
-        var ownerUnits = Math.round(totalUnits * (ownerSharePercent / 100.0));
-        var contractorUnits = totalUnits - ownerUnits;
-        var totalRevenue = contractorUnits * flatSalePrice;
-        var totalConstSqm = totalCostFloors * 271;
-        var totalCost = totalConstSqm * firmUnitCost;
-        var netProfit = totalRevenue - totalCost;
-
-        var grossFloorArea = 271;
-        var usableFloorArea = Math.max(0, grossFloorArea - coreLoss);
-        var unitSqm = unitsPerFloor > 0 ? Math.round(usableFloorArea / unitsPerFloor) : 0;
-        var unitType = unitSqm >= 100 ? 'Ferah 3+1' : (unitSqm >= 65 ? 'Kompakt 2+1' : '1+1');
+        var m = computeFeasibilityMetrics();
 
         return {
-            title: 'Aktif Teklif Planı (' + unitsPerFloor + ' Daire - ' + unitType + ')',
-            floors: floors,
-            unitsPerFloor: unitsPerFloor,
-            totalUnits: totalUnits,
-            ownerUnits: ownerUnits,
-            contractorUnits: contractorUnits,
-            ownerSharePercent: ownerSharePercent,
-            unitSqm: unitSqm,
-            unitType: unitType,
-            unitPrice: flatSalePrice,
-            totalRevenue: totalRevenue,
-            totalConstSqm: totalConstSqm,
-            firmCost: totalCost,
-            netProfit: netProfit
+            title: 'Aktif Teklif Planı (' + m.unitsPerFloor + ' Daire - ' + m.unitType + ')',
+            floors: m.floors,
+            unitsPerFloor: m.unitsPerFloor,
+            totalUnits: m.totalUnits,
+            ownerUnits: m.ownerGivenUnits,
+            contractorUnits: m.contractorKeptUnits,
+            ownerSharePercent: m.ownerSharePercent,
+            unitSqm: m.unitSqm,
+            unitType: m.unitType,
+            unitPrice: m.flatSalePrice,
+            totalRevenue: m.totalRevenue,
+            totalConstSqm: m.totalConstSqm,
+            firmCost: m.totalCost,
+            netProfit: m.netProfit,
+            floorFootprint: m.grossFloorArea
         };
     }
 
     function downloadFeasibilityPdf() {
-        var floors = parseInt(document.getElementById('calcTotalFloors').value) || 15;
-        var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor').value) || 2;
-        var ownerShare = parseFloat(document.getElementById('calcOwnerShare').value) || 50;
+        var floors = parseInt(document.getElementById('calcTotalFloors').value) || 0;
+        var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor').value) || 0;
+        var ownerShare = parseFloat(document.getElementById('calcOwnerShare').value) || 0;
 
         var form = document.createElement('form');
         form.method = 'POST';
@@ -2038,7 +2128,8 @@
 
         lines.push('');
         lines.push('-----------------------------------------');
-        lines.push('📎 NOT: Detaylı TKGM MEGSİS uydu vaziyet krokisi, kat oturum şeması (~271 m²), şantiye inşaat maliyeti ve emniyet rezervi hesapları ekteki GMK360 PDF Raporunda yer almaktadır.');
+        var firstFootprint = (models.length > 0 && models[0].floorFootprint > 0) ? ('~' + models[0].floorFootprint + ' m²') : 'imar planına göre';
+        lines.push('📎 NOT: Detaylı TKGM MEGSİS uydu vaziyet krokisi, kat oturum şeması (' + firstFootprint + '), şantiye inşaat maliyeti ve emniyet rezervi hesapları ekteki GMK360 PDF Raporunda yer almaktadır.');
         lines.push('=========================================');
         lines.push('Görüşlerinize sunar, iyi çalışmalar dileriz.');
 
@@ -2055,9 +2146,9 @@
 
     function downloadSelectedSharePdf() {
         var models = getSelectedShareModels();
-        var floors = parseInt(document.getElementById('calcTotalFloors').value) || 15;
-        var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor').value) || 2;
-        var ownerShare = parseFloat(document.getElementById('calcOwnerShare').value) || 50;
+        var floors = parseInt(document.getElementById('calcTotalFloors').value) || 0;
+        var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor').value) || 0;
+        var ownerShare = parseFloat(document.getElementById('calcOwnerShare').value) || 0;
 
         var form = document.createElement('form');
         form.method = 'POST';
@@ -2487,6 +2578,8 @@
         .then(function (data) {
             if (data.success) {
                 document.getElementById('calcLandArea').value = lastFoundTkgmDto.alan;
+                var tapuAreaEl = document.getElementById('dispTapuArea');
+                if (tapuAreaEl) tapuAreaEl.innerText = lastFoundTkgmDto.alan.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m²';
                 document.getElementById('mapAreaText').innerText = lastFoundTkgmDto.alan.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
                 document.getElementById('mapAdaText').innerText = lastFoundTkgmDto.ada;
                 document.getElementById('mapParselText').innerText = lastFoundTkgmDto.parsel;
