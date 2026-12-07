@@ -36,6 +36,22 @@ namespace GMK360.Core.DTOs.Construction
         public string? FeasibilityDecisionNote { get; set; }
         public DateTime? FeasibilityDecisionAt { get; set; }
 
+        // RESMİ İMAR DURUMU BELGESİ (ÇAP) DEĞİŞMEZ KATI KURALLAR TABLOSU
+        public bool HasOfficialImarRules { get; set; }
+        public string? ImarMunicipality { get; set; }
+        public string? ImarDocumentNo { get; set; }
+        public DateTime? ImarDocumentDate { get; set; }
+        public string? ImarFunctionType { get; set; }
+        public decimal? ImarHmaxMeters { get; set; }
+        public int? ImarMaxFloors { get; set; }
+        public decimal? ImarFrontSetback { get; set; }
+        public decimal? ImarSideSetback { get; set; }
+        public decimal? ImarRearSetback { get; set; }
+        public decimal? ImarMaxBuildingDepth { get; set; }
+        public bool ImarGroundCommercialRequired { get; set; }
+        public string? ImarBasementEmsalNote { get; set; }
+        public string? ImarPlanNotes { get; set; }
+
         // ====================================================================
         // 2. SAYFA (HIZLI ÖN ETÜD): TERAZİ & DÜKKAN / KİRA SİMÜLASYONU
         // ====================================================================

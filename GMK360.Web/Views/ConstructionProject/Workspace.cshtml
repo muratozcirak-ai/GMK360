@@ -880,12 +880,21 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
                 <b>Neden:</b> "Bu bina yıkılınca yerine ne yapılabiliyor, müteahhide pay kalıyor mu?" sorusunun resmi cevabı için.
             </small>
             <input type="file" name="imarCapiDocumentFile" class="form-control form-control-sm rounded-3" accept="image/*,.pdf" />
-            @if (hasImarCapi)
-            {
-                <div class="mt-2">
-                    <a href="@ViewBag.ImarCapiDocumentUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.74rem;">
+            <div class="mt-2 d-flex align-items-center justify-content-between flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2.5 rounded-pill fw-bold" style="font-size: 0.72rem;" onclick="openImarRulesModal()">
+                    <i class="bi bi-table me-1"></i>@(kunyePolicy.HasOfficialImarRules ? "Katı Kurallar Tablosunu Düzenle" : "Katı Kurallar Tablosunu Gir")
+                </button>
+                @if (hasImarCapi && !string.IsNullOrWhiteSpace(ViewBag.ImarCapiDocumentUrl as string))
+                {
+                    <a href="@ViewBag.ImarCapiDocumentUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">
                         <i class="bi bi-file-earmark-ruled me-1"></i>Kayıtlı İmar Çapını Gör
                     </a>
+                }
+            </div>
+            @if (kunyePolicy.HasOfficialImarRules)
+            {
+                <div class="mt-1 small text-success fw-semibold" style="font-size: 0.68rem;">
+                    <i class="bi bi-check2-circle me-1"></i>Belge: @(kunyePolicy.ImarDocumentNo ?? "-") | TAKS: @kunyePolicy.TabanOturumuTaks.ToString("0.00") | Emsal: @kunyePolicy.OnayliEmsal.ToString("0.00") @(kunyePolicy.ImarMaxFloors > 0 ? $"| Maks. {kunyePolicy.ImarMaxFloors} Kat" : "")
                 </div>
             }
         </div>
@@ -1432,6 +1441,8 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 </div>
 
 </div>
+
+<partial name="_ImarRulesModalPartial" model="Model" />
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 

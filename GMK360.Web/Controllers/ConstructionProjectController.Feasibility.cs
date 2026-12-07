@@ -527,6 +527,120 @@ namespace GMK360.Web.Controllers
             });
         }
 
+        [HttpPost]
+        public async Task<IActionResult> SaveOfficialImarRules(
+            int projectId,
+            string? imarMunicipality,
+            string? imarDocumentNo,
+            DateTime? imarDocumentDate,
+            string? imarFunctionType,
+            string? buildingOrderType,
+            decimal? tabanOturumuTaks,
+            decimal? onayliEmsal,
+            decimal? imarHmaxMeters,
+            int? imarMaxFloors,
+            decimal? imarFrontSetback,
+            decimal? imarSideSetback,
+            decimal? imarRearSetback,
+            decimal? imarMaxBuildingDepth,
+            bool imarGroundCommercialRequired,
+            string? imarBasementEmsalNote,
+            string? imarPlanNotes,
+            bool applyFloorsIfEmpty,
+            IFormFile? imarCapiDocumentFile)
+        {
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+            var project = await _context.ConstructionProjects
+                .FirstOrDefaultAsync(p => p.Id == projectId && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            var policy = project.RentAndRontgenPolicy;
+            policy.ImarMunicipality = string.IsNullOrWhiteSpace(imarMunicipality) ? null : imarMunicipality.Trim();
+            policy.ImarDocumentNo = string.IsNullOrWhiteSpace(imarDocumentNo) ? null : imarDocumentNo.Trim();
+            policy.ImarDocumentDate = imarDocumentDate;
+            policy.ImarFunctionType = string.IsNullOrWhiteSpace(imarFunctionType) ? null : imarFunctionType.Trim();
+            if (buildingOrderType != null) policy.BuildingOrderType = buildingOrderType.Trim();
+            if (tabanOturumuTaks.HasValue && tabanOturumuTaks.Value >= 0) policy.TabanOturumuTaks = tabanOturumuTaks.Value;
+            if (onayliEmsal.HasValue && onayliEmsal.Value >= 0) policy.OnayliEmsal = onayliEmsal.Value;
+            policy.ImarHmaxMeters = imarHmaxMeters;
+            policy.ImarMaxFloors = imarMaxFloors;
+            policy.ImarFrontSetback = imarFrontSetback;
+            policy.ImarSideSetback = imarSideSetback;
+            policy.ImarRearSetback = imarRearSetback;
+            policy.ImarMaxBuildingDepth = imarMaxBuildingDepth;
+            policy.ImarGroundCommercialRequired = imarGroundCommercialRequired;
+            policy.ImarBasementEmsalNote = string.IsNullOrWhiteSpace(imarBasementEmsalNote) ? null : imarBasementEmsalNote.Trim();
+            policy.ImarPlanNotes = string.IsNullOrWhiteSpace(imarPlanNotes) ? null : imarPlanNotes.Trim();
+
+            if (!string.IsNullOrWhiteSpace(policy.ImarPlanNotes))
+            {
+                project.PublicDescription = policy.ImarPlanNotes;
+            }
+            if (applyFloorsIfEmpty && imarMaxFloors.HasValue && imarMaxFloors.Value > 0 && (!project.TotalFloors.HasValue || project.TotalFloors.Value == 0))
+            {
+                project.TotalFloors = imarMaxFloors.Value;
+            }
+
+            string? uploadedDocUrl = null;
+            if (imarCapiDocumentFile != null && imarCapiDocumentFile.Length > 0)
+            {
+                var allowedDocExts = new[] { ".pdf", ".jpg", ".jpeg", ".png", ".webp" };
+                var extension = Path.GetExtension(imarCapiDocumentFile.FileName).ToLowerInvariant();
+                if (allowedDocExts.Contains(extension))
+                {
+                    var uploadsFolder = Path.Combine(_hostEnvironment.WebRootPath, "uploads", $"Agency_{agencyId.Value}", $"Project_{project.Id}", "documents");
+                    if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
+                    var standardizedName = $"Imar_Capi_{DateTime.Now:yyyyMMdd_HHmmss}{extension}";
+                    var filePath = Path.Combine(uploadsFolder, standardizedName);
+                    using (var stream = new FileStream(filePath, FileMode.Create))
+                    {
+                        await imarCapiDocumentFile.CopyToAsync(stream);
+                    }
+                    uploadedDocUrl = $"/uploads/Agency_{agencyId.Value}/Project_{project.Id}/documents/{standardizedName}";
+                    policy.ImarCapiDocumentUrl = uploadedDocUrl;
+                    _context.DocumentArchives.Add(new GMK360.Core.Entities.DocumentArchive
+                    {
+                        AgencyId = agencyId.Value,
+                        ProjectId = project.Id,
+                        Title = "İmar Durum Belgesi (İmar Çapı)",
+                        Category = "Resmi Evraklar",
+                        SourceModule = "Construction",
+                        DocumentUrl = uploadedDocUrl,
+                        FileName = standardizedName,
+                        FileExtension = extension,
+                        Year = DateTime.Now.Year,
+                        UploadDate = DateTime.UtcNow,
+                        Status = "Tamamlandı"
+                    });
+                }
+            }
+
+            policy.HasOfficialImarRules =
+                !string.IsNullOrWhiteSpace(policy.ImarDocumentNo)
+                || !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl)
+                || (tabanOturumuTaks.HasValue && tabanOturumuTaks.Value > 0)
+                || (onayliEmsal.HasValue && onayliEmsal.Value > 0)
+                || (imarMaxFloors.HasValue && imarMaxFloors.Value > 0);
+
+            DateTime? expiry = imarDocumentDate?.AddYears(1);
+            if (!string.IsNullOrWhiteSpace(uploadedDocUrl) || policy.HasOfficialImarRules)
+            {
+                string docStatus = !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl) ? "Tamamlandı" : "Kurumda / İşlendi";
+                await MarkMatchingLegalDocAsync(project.Id, new[] { "imar durum", "imar çap", "imar" }, uploadedDocUrl, docStatus, "Resmi İmar Çapı", expiryDate: expiry);
+            }
+
+            project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
+            await _context.SaveChangesAsync();
+
+            return Json(new
+            {
+                success = true,
+                documentUrl = policy.ImarCapiDocumentUrl,
+                message = "Resmi İmar Çapı ve değişmez katı kurallar tablosu kaydedildi."
+            });
+        }
+
         private async Task PopulateLocationAndStageOneViewBagsAsync(ConstructionProject project)
         {
             if (project.CityId.HasValue)
@@ -553,12 +667,17 @@ namespace GMK360.Web.Controllers
                 .ToListAsync();
 
             var policy = project.RentAndRontgenPolicy;
+            var imarDocMatch = docs.FirstOrDefault(d => d.Title == "İmar Durum Belgesi (İmar Çapı)" || (d.Title != null && d.Title.Contains("İmar")));
             bool hasTapu = docs.Any(d => d.Title == "Tapu Belgesi" || (d.Title != null && d.Title.Contains("Tapu")));
-            bool hasImarCapi = !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl) || docs.Any(d => d.Title == "İmar Durum Belgesi (İmar Çapı)" || (d.Title != null && d.Title.Contains("İmar")));
+            bool hasImarCapi = policy.HasOfficialImarRules || !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl) || imarDocMatch != null;
             bool hasKararDefteri = !string.IsNullOrWhiteSpace(policy.KararDefteriDocumentUrl) || docs.Any(d => d.Title == "Apartman Karar Defteri / Ön Uzlaşı" || (d.Title != null && d.Title.Contains("Karar Defteri")));
             bool hasKarot = !string.IsNullOrWhiteSpace(policy.KarotDocumentUrl) || docs.Any(d => d.Title == "Karot / Riskli Yapı Tespit Raporu" || (d.Title != null && (d.Title.Contains("Karot") || d.Title.Contains("Riskli Yapı"))));
             bool hasCepheFoto = !string.IsNullOrWhiteSpace(project.CurrentStateImageUrl) || docs.Any(d => d.Category == "Bina Görselleri" || (d.Title != null && (d.Title.Contains("Bina Cephe") || d.Title.Contains("Sokak Foto"))));
 
+            if (string.IsNullOrWhiteSpace(ViewBag.ImarCapiDocumentUrl as string))
+            {
+                ViewBag.ImarCapiDocumentUrl = !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl) ? policy.ImarCapiDocumentUrl : imarDocMatch?.DocumentUrl;
+            }
             ViewBag.HasTapuDoc = hasTapu;
             ViewBag.HasImarCapiDoc = hasImarCapi;
             ViewBag.HasKararDefteriDoc = hasKararDefteri;
@@ -675,7 +794,7 @@ namespace GMK360.Web.Controllers
             }
         }
 
-        private async Task MarkMatchingLegalDocAsync(int projectId, string[] nameKeywords, string? fileUrl, string targetStatus, string? trackingTag = null, bool onlyIfPending = false)
+        private async Task MarkMatchingLegalDocAsync(int projectId, string[] nameKeywords, string? fileUrl, string targetStatus, string? trackingTag = null, bool onlyIfPending = false, DateTime? expiryDate = null)
         {
             await EnsureProjectLegalDocsSeededAsync(projectId);
             var docs = await _context.ProjectLegalDocuments
@@ -703,6 +822,10 @@ namespace GMK360.Web.Controllers
             if (!string.IsNullOrWhiteSpace(fileUrl))
             {
                 match.FilePath = fileUrl;
+            }
+            if (expiryDate.HasValue)
+            {
+                match.ExpiryDate = expiryDate.Value;
             }
             if (!string.IsNullOrWhiteSpace(trackingTag) && string.IsNullOrWhiteSpace(match.TrackingTag))
             {

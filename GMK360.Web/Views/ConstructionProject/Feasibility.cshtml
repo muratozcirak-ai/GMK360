@@ -159,6 +159,9 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold shadow-xs" onclick="openImarRulesModal()">
+                    <i class="bi bi-file-earmark-ruled me-1"></i>@(policy.HasOfficialImarRules ? "Resmi İmar Kuralları (Düzenle)" : "Resmi İmar Çapı & Kuralları İşle")
+                </button>
                 @if (!hasImarCapi)
                 {
                     <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-xs" onclick="saveFeasibilityDecision('ImarTalepEdildi')">
@@ -179,6 +182,40 @@
                 }
             </div>
         </div>
+
+        @if (policy.HasOfficialImarRules)
+        {
+            <div class="mt-2 pt-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge bg-dark text-white px-2 py-1 rounded-pill"><i class="bi bi-shield-lock me-1"></i>Katı İmar Kuralları</span>
+                    <span><b>Belge:</b> @(policy.ImarMunicipality ?? "-") / @(policy.ImarDocumentNo ?? "-") @(policy.ImarDocumentDate.HasValue ? "(" + policy.ImarDocumentDate.Value.ToString("dd.MM.yyyy") + ")" : "")</span>
+                    <span class="text-muted">|</span>
+                    <span><b>Fonksiyon:</b> @(policy.ImarFunctionType ?? "-") — @(string.IsNullOrWhiteSpace(policy.BuildingOrderType) ? "-" : policy.BuildingOrderType)</span>
+                    <span class="text-muted">|</span>
+                    <span><b>TAKS:</b> @policy.TabanOturumuTaks.ToString("0.00")</span>
+                    <span><b>KAKS/Emsal:</b> @policy.OnayliEmsal.ToString("0.00")</span>
+                    @if (policy.ImarMaxFloors > 0 || policy.ImarHmaxMeters > 0)
+                    {
+                        <span><b>Limit:</b> @(policy.ImarMaxFloors > 0 ? policy.ImarMaxFloors + " Kat" : "") @(policy.ImarHmaxMeters > 0 ? "/ Hmax " + policy.ImarHmaxMeters.Value.ToString("0.##") + " m" : "")</span>
+                    }
+                    @if (policy.ImarFrontSetback > 0 || policy.ImarSideSetback > 0 || policy.ImarRearSetback > 0)
+                    {
+                        <span class="text-muted">|</span>
+                        <span><b>Çekmeler:</b> Ön @(policy.ImarFrontSetback?.ToString("0.#") ?? "-")m / Yan @(policy.ImarSideSetback?.ToString("0.#") ?? "-")m / Arka @(policy.ImarRearSetback?.ToString("0.#") ?? "-")m</span>
+                    }
+                    @if (policy.ImarGroundCommercialRequired)
+                    {
+                        <span class="badge bg-warning text-dark">Zemin Ticari Zorunlu</span>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl))
+                {
+                    <a href="@policy.ImarCapiDocumentUrl" target="_blank" class="btn btn-xs btn-outline-success rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.72rem;">
+                        <i class="bi bi-file-earmark-pdf-fill me-1"></i>İmar Çapı PDF
+                    </a>
+                }
+            </div>
+        }
     </div>
 
         <!-- 3. BÖLÜM: TKGM HARİTASI & ARSA / KAT OTURUM KROKİSİ (TAM GENİŞLİK KART) -->
@@ -628,8 +665,8 @@
             </div>
         </div>
 
-        <!-- ÇOKLU SENARYO & MODEL KARŞILAŞTIRMA TEPSİSİ (KALICI HAFIZA & PAYLAŞIM) -->
-        <div class="p-3 rounded-4 bg-light bg-opacity-75 border mb-3" id="scenarioTrayContainer" style="border-color: #cbd5e1 !important;">
+        <!-- ÇOKLU SENARYO & MODEL KARŞILAŞTIRMA TEPSİSİ (VARSAYILAN GİZLİ — SEÇENEK A KOMPAKT) -->
+        <div class="p-3 rounded-4 bg-light bg-opacity-75 border mb-3" id="scenarioTrayContainer" style="border-color: #cbd5e1 !important; display: none;">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 pb-2 border-bottom">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <span class="badge bg-primary bg-opacity-10 text-primary rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
@@ -637,55 +674,53 @@
                     </span>
                     <div>
                         <span class="fw-bold text-dark small d-block">
-                            Kayıtlı Fizibilite & Teklif Modelleri
+                            Kayıtlı Alternatif Modeller
                         </span>
-                        <small class="text-muted" style="font-size: 0.72rem;">Sayfadan ayrılsanız dahi modeller masanızda saklanır; tek tıkla inceleyebilir, PDF alabilir veya ortağınıza gönderebilirsiniz.</small>
+                        <small class="text-muted" style="font-size: 0.72rem;">Farklı daire/oran senaryolarını kıyaslayıp ortağa veya mühendise gönderebilirsiniz.</small>
                     </div>
                 </div>
 
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <!-- GÖSTER & İNCELE BUTONU -->
                     <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs" onclick="openScenarioComparisonModal()" id="btnShowScenarios" style="display: none;">
                         <i class="bi bi-eye-fill"></i>
-                        <span>Modelleri Göster & Karşılaştır (<span id="modalScenarioCountBadge">0</span>)</span>
+                        <span>Tabloda Karşılaştır (<span id="modalScenarioCountBadge">0</span>)</span>
                     </button>
-
-                    <!-- BU MODELİ EKLE BUTONU -->
                     <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs" onclick="addCurrentScenarioToComparison()">
                         <i class="bi bi-plus-circle-fill"></i>
-                        <span>Bu Modeli Listeye Ekle (+ Model)</span>
+                        <span>Aktif Planı Ekle (+ Model)</span>
                     </button>
-
-                    <!-- ORTAĞA & MÜHENDİSE GÖNDER / PAYLAŞ BUTONU -->
-                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs" onclick="openShareModal()" id="btnOpenShareModal" title="Modelleri Seçerek Ortağa veya Mühendise Gönder">
-                        <i class="bi bi-send-fill text-primary"></i>
-                        <span>Ortağa & Mühendise Gönder</span>
-                    </button>
-
-                    <!-- TEMİZLE -->
                     <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 fw-bold" onclick="clearScenariosComparison()" id="btnClearScenarios" style="display: none;" title="Tüm Modelleri Temizle">
                         <i class="bi bi-trash"></i>
                     </button>
                 </div>
             </div>
 
-            <!-- MODEL ROZETLERİ -->
             <div id="scenarioBadgesList" class="d-flex align-items-center gap-2 flex-wrap pt-1">
-                <span class="text-muted small italic" id="emptyScenarioText">Henüz karşılaştırma modeli eklenmedi. Farklı daire veya paylaşım oranları deneyip <b>"+ Model"</b> butonuna basarak kaydedebilirsiniz.</span>
+                <span class="text-muted small italic" id="emptyScenarioText">Henüz alternatif model eklenmedi.</span>
             </div>
         </div>
 
-        <!-- AKSİYON BUTONLARI -->
+        <!-- AKSİYON BUTONLARI (TEK KOMPAKT SATIR) -->
         <div class="d-flex justify-content-between align-items-center pt-2 flex-wrap gap-2">
-            <button type="button" class="btn btn-outline-success rounded-pill px-4 fw-bold shadow-xs d-flex align-items-center gap-2" onclick="saveQuickContractorPlan(false)" id="btnSaveSimParams">
-                <i class="bi bi-floppy2-fill"></i>
-                <span>Bu Ön Planı Projeye Kaydet</span>
-            </button>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-success rounded-pill px-4 fw-bold shadow-xs d-flex align-items-center gap-2" onclick="saveQuickContractorPlan(false)" id="btnSaveSimParams">
+                    <i class="bi bi-floppy2-fill"></i>
+                    <span>Bu Ön Planı Projeye Kaydet</span>
+                </button>
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-3 fw-bold shadow-xs d-flex align-items-center gap-1" onclick="toggleAlternativeTray()" id="btnToggleAltTray">
+                    <i class="bi bi-layers-half"></i>
+                    <span>+ Alternatif Kıyasla (<span id="compactScenarioCount">0</span>)</span>
+                </button>
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-bold shadow-xs d-flex align-items-center gap-1" onclick="openShareModal()" id="btnOpenShareModal" title="Aktif planı veya alternatifleri ortağa/mühendise gönder">
+                    <i class="bi bi-send-fill"></i>
+                    <span>Ortağa &amp; Mühendise Gönder</span>
+                </button>
+            </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm d-flex align-items-center gap-2" onclick="downloadFeasibilityPdf()" id="btnDownloadPdfMain">
                     <i class="bi bi-file-earmark-pdf-fill"></i>
-                    <span id="btnDownloadPdfText">Ön Teklif & Fizibilite Raporu (PDF)</span>
+                    <span id="btnDownloadPdfText">Ön Teklif &amp; Fizibilite Raporu (PDF)</span>
                 </button>
                 <a href="/ConstructionProject/Analysis/@Model.Id" class="btn btn-dark rounded-pill px-4 fw-bold shadow-sm d-flex align-items-center gap-2">
                     <i class="bi bi-clipboard2-pulse-fill text-warning"></i>
@@ -967,6 +1002,8 @@
     </div>
 </div>
 
+<partial name="_ImarRulesModalPartial" model="Model" />
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
     var mapInstance = null;
@@ -1178,6 +1215,18 @@
     // MÜTEAHHİT HIZLI KARAR & ÖN FİZİBİLİTE TERAZİSİ
     // ==========================================
     var DEFAULT_TAKS = @((policy.TabanOturumuTaks > 0 ? policy.TabanOturumuTaks : 0.35m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+    var HAS_OFFICIAL_IMAR = @(policy.HasOfficialImarRules ? "true" : "false");
+    var OFFICIAL_EMSAL = @policy.OnayliEmsal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    var OFFICIAL_MAX_FLOORS = @(policy.ImarMaxFloors ?? 0);
+    var OFFICIAL_FRONT_SETBACK = @((policy.ImarFrontSetback ?? 0m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+    var OFFICIAL_SIDE_SETBACK = @((policy.ImarSideSetback ?? 0m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+    var OFFICIAL_REAR_SETBACK = @((policy.ImarRearSetback ?? 0m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+
+    function toggleAlternativeTray() {
+        var tray = document.getElementById('scenarioTrayContainer');
+        if (!tray) return;
+        tray.style.display = (tray.style.display === 'none') ? 'block' : 'none';
+    }
 
     function updateSchematicGeometry(landArea, taks) {
         var effTaks = taks > 0 ? taks : 0.35;
@@ -1524,6 +1573,29 @@
 
         var noteEl = document.getElementById('resQuickScenarioNote');
         if (noteEl) {
+            var limitWarnings = [];
+            if (HAS_OFFICIAL_IMAR && m.landArea > 0) {
+                if (OFFICIAL_MAX_FLOORS > 0 && m.floors > OFFICIAL_MAX_FLOORS) {
+                    limitWarnings.push('İzinli kat sınırı (' + OFFICIAL_MAX_FLOORS + ' Kat) aşıldı!');
+                }
+                if (OFFICIAL_EMSAL > 0 && m.grossFloorArea > 0 && (m.floors * m.grossFloorArea) > Math.round(m.landArea * OFFICIAL_EMSAL)) {
+                    limitWarnings.push('Resmi KAKS/Emsal alanı (' + Math.round(m.landArea * OFFICIAL_EMSAL).toLocaleString('tr-TR') + ' m²) aşıldı!');
+                }
+                if (OFFICIAL_FRONT_SETBACK > 0 || OFFICIAL_SIDE_SETBACK > 0 || OFFICIAL_REAR_SETBACK > 0) {
+                    var frontM = Math.sqrt(m.landArea / 1.25);
+                    var depthM = m.landArea / frontM;
+                    var netW = Math.max(0, frontM - (2 * OFFICIAL_SIDE_SETBACK));
+                    var netD = Math.max(0, depthM - OFFICIAL_FRONT_SETBACK - OFFICIAL_REAR_SETBACK);
+                    var setbackCap = Math.round(netW * netD);
+                    if (setbackCap > 0 && setbackCap < m.grossFloorArea) {
+                        limitWarnings.push('Çekme mesafeleri nedeniyle net oturum ~' + setbackCap.toLocaleString('tr-TR') + ' m² sınırında kalabilir.');
+                    }
+                }
+            }
+            var limitHtml = limitWarnings.length > 0
+                ? '<div class="text-danger fw-bold mt-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>Resmi İmar Sınır Uyarısı: ' + limitWarnings.join(' ') + '</div>'
+                : '';
+
             var missing = [];
             if (m.landArea <= 0) missing.push("Arsa m² (Künye veya TKGM'den çekin)");
             if (m.floors <= 0) missing.push('İzinli Kat');
@@ -1531,13 +1603,13 @@
             if (m.firmUnitCost <= 0) missing.push('Firmamızın Birim Maliyeti');
 
             if (missing.length > 0) {
-                noteEl.innerHTML = '<b>Veri Bekleniyor:</b> Gerçek hesap için eksik alanlar: <span class="text-danger fw-semibold">' + missing.join(', ') + '</span>. Dilerseniz sağ üstten <b>"Örnek Senaryo Doldur"</b> ile demo hesaplayabilirsiniz.';
+                noteEl.innerHTML = '<b>Veri Bekleniyor:</b> Gerçek hesap için eksik alanlar: <span class="text-danger fw-semibold">' + missing.join(', ') + '</span>. Dilerseniz sağ üstten <b>"Örnek Senaryo Doldur"</b> ile demo hesaplayabilirsiniz.' + limitHtml;
             } else if (m.contractorKeptUnits > 0 && m.ownerGivenUnits >= m.oldOwners) {
-                noteEl.innerHTML = '<b>Ön Karar Notu:</b> ' + m.floors + ' katta ' + m.unitsPerFloor + "\'şer daireden <b>" + m.totalUnits + ' daire' + (m.plannedNewShops > 0 ? (' + ' + m.plannedNewShops + ' dükkan') : '') + '</b> üretilir. %' + m.ownerSharePercent + ' payla maliklere ' + m.ownerGivenUnits + ' daire' + (m.ownerGivenShops > 0 ? (' + ' + m.ownerGivenShops + ' dükkan') : '') + ' verilir; <b>müteahhide ' + m.contractorKeptUnits + ' daire' + (m.contractorKeptShops > 0 ? (' + ' + m.contractorKeptShops + ' dükkan') : '') + ' (' + m.totalRevenue.toLocaleString('tr-TR') + ' ₺ ciro)</b> kalır.';
+                noteEl.innerHTML = '<b>Ön Karar Notu:</b> ' + m.floors + ' katta ' + m.unitsPerFloor + "\'şer daireden <b>" + m.totalUnits + ' daire' + (m.plannedNewShops > 0 ? (' + ' + m.plannedNewShops + ' dükkan') : '') + '</b> üretilir. %' + m.ownerSharePercent + ' payla maliklere ' + m.ownerGivenUnits + ' daire' + (m.ownerGivenShops > 0 ? (' + ' + m.ownerGivenShops + ' dükkan') : '') + ' verilir; <b>müteahhide ' + m.contractorKeptUnits + ' daire' + (m.contractorKeptShops > 0 ? (' + ' + m.contractorKeptShops + ' dükkan') : '') + ' (' + m.totalRevenue.toLocaleString('tr-TR') + ' ₺ ciro)</b> kalır.' + limitHtml;
             } else if (m.ownerGivenUnits < m.oldOwners) {
-                noteEl.innerHTML = '<span class="text-danger"><b>Kritik Emsal Uyarısı:</b></span> Maliklere verilen ' + m.ownerGivenUnits + ' daire, mevcut ' + m.oldOwners + ' malikin hak edişini karşılamıyor. Kat sayısını artırın veya malik payını yükseltin.';
+                noteEl.innerHTML = '<span class="text-danger"><b>Kritik Emsal Uyarısı:</b></span> Maliklere verilen ' + m.ownerGivenUnits + ' daire, mevcut ' + m.oldOwners + ' malikin hak edişini karşılamıyor. Kat sayısını artırın veya malik payını yükseltin.' + limitHtml;
             } else {
-                noteEl.innerHTML = '<b>Senaryo:</b> Değerleri girdiğinizde müteahhit ve malik terazi dağılımı burada anlık hesaplanacaktır.';
+                noteEl.innerHTML = '<b>Senaryo:</b> Değerleri girdiğinizde müteahhit ve malik terazi dağılımı burada anlık hesaplanacaktır.' + limitHtml;
             }
         }
 
@@ -1645,21 +1717,26 @@
 
     function renderScenarioTray() {
         var container = document.getElementById('scenarioBadgesList');
+        var tray = document.getElementById('scenarioTrayContainer');
         var clearBtn = document.getElementById('btnClearScenarios');
         var showBtn = document.getElementById('btnShowScenarios');
         var countBadge = document.getElementById('modalScenarioCountBadge');
+        var compactCnt = document.getElementById('compactScenarioCount');
         var pdfBtnText = document.getElementById('btnDownloadPdfText');
 
         if (!container) return;
+        if (compactCnt) compactCnt.innerText = savedScenarios.length;
 
         if (savedScenarios.length === 0) {
             if (clearBtn) clearBtn.style.display = 'none';
             if (showBtn) showBtn.style.display = 'none';
+            if (tray) tray.style.display = 'none';
             if (pdfBtnText) pdfBtnText.innerText = 'Ön Teklif & Fizibilite Raporu (PDF)';
-            container.innerHTML = '<span class="text-muted small italic" id="emptyScenarioText">Henüz karşılaştırma modeli eklenmedi. Farklı daire veya paylaşım oranları deneyip <b>"+ Model"</b> butonuna basarak kaydedebilirsiniz.</span>';
+            container.innerHTML = '<span class="text-muted small italic" id="emptyScenarioText">Henüz alternatif model eklenmedi.</span>';
             return;
         }
 
+        if (tray) tray.style.display = 'block';
         if (clearBtn) clearBtn.style.display = 'inline-block';
         if (showBtn) showBtn.style.display = 'inline-flex';
         if (countBadge) countBadge.innerText = savedScenarios.length;
