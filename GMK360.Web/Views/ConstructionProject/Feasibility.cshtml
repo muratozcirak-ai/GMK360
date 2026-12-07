@@ -10,6 +10,9 @@
     var floorFootprint = landArea > 0 ? Math.Round(landArea * (double)effectiveTaks) : 0;
     var openGardenArea = landArea > 0 ? Math.Max(0, Math.Round(landArea - floorFootprint)) : 0;
     var hasSavedPlan = !string.IsNullOrWhiteSpace(Model.RentPolicyJson) || (Model.TotalFloors ?? 0) > 0 || Model.AverageFlatSalePrice > 0;
+    var hasImarCapi = (ViewBag.HasImarCapiDoc as bool?) ?? !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl);
+    var stageOneAlerts = ViewBag.StageOneAlerts as List<string> ?? new List<string>();
+    var decisionStage = policy.FeasibilityDecisionStage ?? "";
     var cityName = (ViewBag.CityName as string) ?? "İl Seçilmedi";
     var distName = (ViewBag.DistrictName as string) ?? "İlçe Seçilmedi";
     var neighName = (ViewBag.NeighborhoodName as string) ?? "";
@@ -98,191 +101,82 @@
         </div>
     </div>
 
-    <!-- 1. BÖLÜM: YAPAY ZEKA DESTEKLİ BÖLGE & MAHALLE DEĞERLENDİRMESİ (VARSAYILAN KAPALI) -->
-    <div class="card border border-light-subtle rounded-4 p-2 p-md-3 bg-white mb-2 shadow-sm" id="cardAiNeighborhood">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom card-accordion-header" 
-             role="button" 
-             onclick="toggleSection('aiSectionCollapse')"
-             title="Yapay zeka analizini açmak / kapatmak için tıklayın"
-             style="cursor: pointer; user-select: none;">
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-primary bg-opacity-10 text-primary rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
-                    <i class="bi bi-cpu-fill fs-5"></i>
-                </span>
-                <div>
-                    <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
-                        Yapay Zeka Destekli Bölge & Mahalle Değerlendirmesi
-                        <span class="badge bg-info bg-opacity-10 text-info border border-info px-2 py-0 rounded-pill fw-bold" style="font-size: 0.68rem;">
-                            <i class="bi bi-stars me-1"></i>Gemini AI
-                        </span>
-                    </h6>
-                    <small class="text-muted" style="font-size: 0.74rem;">@cityName / @distName @(!string.IsNullOrWhiteSpace(neighName) ? " — " + neighName + " Mahallesi" : "") gayrimenkul rayiçleri, kira endeksi ve kentsel dönüşüm stratejisi</small>
+    <!-- 1. BÖLÜM: ÖN EVRAK & DÖNÜŞÜM SEBEBİ DİKKAT ŞERİDİ (ENGEL OLMAZ, BİLGİLENDİRİR) -->
+    @if (stageOneAlerts.Count > 0)
+    {
+        <div class="alert alert-warning border-warning rounded-3 py-2 px-3 mb-2 shadow-xs" role="alert">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
+                    <div>
+                        <span class="fw-bold text-dark small">Dikkat — Ön Evrak &amp; Hukuki Dayanak Kontrolü (@stageOneAlerts.Count Not):</span>
+                        <small class="text-muted ms-1">Ön etüde devam edebilirsiniz; teklif öncesi bu başlıkları netleştirin.</small>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 py-0 fw-semibold" data-bs-toggle="collapse" data-bs-target="#stageOneAlertsCollapse" style="font-size: 0.72rem;">
+                        Detayları Gör (@stageOneAlerts.Count)
+                    </button>
+                    <a href="/ConstructionProject/Workspace/@Model.Id" class="btn btn-sm btn-warning text-dark rounded-pill px-3 py-0 fw-bold" style="font-size: 0.72rem;">
+                        Künye &amp; Evraklara Git
+                    </a>
                 </div>
             </div>
+            <div class="collapse mt-2 pt-2 border-top border-warning border-opacity-50" id="stageOneAlertsCollapse">
+                <ul class="mb-0 ps-3 small text-dark">
+                    @foreach (var alertMsg in stageOneAlerts)
+                    {
+                        <li>@alertMsg</li>
+                    }
+                </ul>
+            </div>
+        </div>
+    }
 
-            <div class="d-flex align-items-center gap-2" id="aiTopActionContainer" onclick="event.stopPropagation();">
-                @if (!string.IsNullOrWhiteSpace(ViewBag.AiReport as string))
+    <!-- 2. BÖLÜM: ÖN ETÜT MODU & TAMAM MI / DEVAM MI KARAR KAPISI -->
+    <div class="card border border-light-subtle rounded-3 bg-white mb-2 shadow-xs p-2.5 px-3" id="cardFeasibilityGate">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                @if (hasImarCapi)
                 {
-                    <span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-2 rounded-pill fw-bold" id="badgeAiStatus">
-                        <i class="bi bi-check-circle-fill me-1"></i>Analiz Kayıtlı
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-1.5 rounded-pill fw-bold" style="font-size: 0.76rem;">
+                        <i class="bi bi-patch-check-fill me-1"></i>Resmi İmar Çapı Yüklü — Gerçek Verilerle Kesin Etüt
                     </span>
                 }
                 else
                 {
-                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-xs d-flex align-items-center gap-1" id="btnTriggerAiTop" onclick="triggerNeighborhoodAi()">
-                        <i class="bi bi-stars"></i>
-                        <span>Analizi Başlat</span>
+                    <span class="badge bg-warning bg-opacity-15 text-dark border border-warning px-3 py-1.5 rounded-pill fw-bold" style="font-size: 0.76rem;">
+                        <i class="bi bi-compass me-1"></i>Tecrübeye Dayalı Ön Tahmin Modu (Resmi İmar Çapı Henüz Yok)
+                    </span>
+                }
+                <span id="badgeFeasibilityDecision" class="badge @(decisionStage == "ImarTalepEdildi" ? "bg-primary text-white" : decisionStage == "TeklifeUygun" ? "bg-success text-white" : (decisionStage == "BeklemeyeAlindi" || decisionStage == "TeklifeUygunDegil") ? "bg-danger text-white" : "bg-light text-muted border") px-3 py-1.5 rounded-pill fw-bold" style="font-size: 0.74rem;">
+                    @(decisionStage == "ImarTalepEdildi" ? "Karar: İmar Çapı İstendi (Devam)"
+                      : decisionStage == "BeklemeyeAlindi" ? "Karar: Kurtarmıyor / Beklemede"
+                      : decisionStage == "TeklifeUygun" ? "Karar: Teklif Aşamasına Geçer"
+                      : decisionStage == "TeklifeUygunDegil" ? "Karar: Teklife Uygun Değil"
+                      : "Karar Henüz Verilmedi")
+                </span>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                @if (!hasImarCapi)
+                {
+                    <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-xs" onclick="saveFeasibilityDecision('ImarTalepEdildi')">
+                        <i class="bi bi-file-earmark-arrow-up me-1"></i>Olumlu → Resmi İmar Çapı İste
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onclick="saveFeasibilityDecision('BeklemeyeAlindi')">
+                        <i class="bi bi-pause-circle me-1"></i>Kurtarmıyor / Bekle
                     </button>
                 }
-                <button class="btn btn-sm btn-light border rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs" 
-                        type="button" 
-                        id="btnAiSectionToggle"
-                        onclick="toggleSection('aiSectionCollapse')">
-                    <i class="bi bi-chevron-down" id="iconAiSectionChevron"></i>
-                    <span id="textAiSectionToggle">Genişlet</span>
-                </button>
-            </div>
-        </div>
-
-        <div class="collapse mt-3" id="aiSectionCollapse">
-            <!-- Spinner / Yükleniyor Göstergesi -->
-            <div id="aiLoadingIndicator" class="text-center py-4 my-2" style="display: none;">
-                <div class="spinner-border text-primary mb-2" role="status" style="width: 2.4rem; height: 2.4rem;"></div>
-                <div class="fw-bold text-dark fs-6">Yapay Zeka Bölge ve Fiyat Analizi Hazırlanıyor...</div>
-                <small class="text-muted">@distName / @neighName için satılık m² rayiçleri, ortalama kiralar ve dönüşüm dinamikleri taranıyor.</small>
-            </div>
-
-            <!-- Boş Başlangıç Durumu -->
-            <div id="aiEmptyContainer" style="@(!string.IsNullOrWhiteSpace(ViewBag.AiReport as string) ? "display: none;" : "display: block;")">
-                <div class="text-center py-4 px-3 rounded-4 bg-light border border-light-subtle">
-                    <div class="mb-3">
-                        <span class="badge bg-primary bg-opacity-10 text-primary p-3 rounded-circle shadow-xs">
-                            <i class="bi bi-robot fs-2"></i>
-                        </span>
-                    </div>
-                    <h6 class="fw-bold text-dark mb-1">Bu Bölge İçin Henüz Yapay Zeka Analizi Başlatılmadı</h6>
-                    <p class="text-muted small mx-auto mb-3" style="max-width: 580px;">
-                        Tek bir tıkla; <b>@distName / @neighName</b> bölgesi için ortalama satılık daire m² birim fiyatları, güncel kira endeksi, kentsel dönüşüm talebi ve müteahhit teklif stratejisi yapay zeka tarafından derlenir.
-                    </p>
-                    <button type="button" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm" onclick="triggerNeighborhoodAi()" id="btnStartAiMain">
-                        <i class="bi bi-stars me-1"></i> @(distName) / @(neighName) Yapay Zeka Bölge Analizini Başlat
+                else
+                {
+                    <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-xs" onclick="saveFeasibilityDecision('TeklifeUygun')">
+                        <i class="bi bi-check2-all me-1"></i>Gerçek Veri Uygun → Teklife Geçer
                     </button>
-                </div>
-            </div>
-
-            <!-- AI Rapor Gösterim Alanı -->
-            <div id="aiReportContainer" style="@(!string.IsNullOrWhiteSpace(ViewBag.AiReport as string) ? "display: block;" : "display: none;")">
-                <div class="p-3 p-md-4 rounded-4 bg-light bg-opacity-75 border border-light-subtle mb-3">
-                    <div id="aiReportBody" class="ai-markdown-content" style="line-height: 1.65; font-size: 0.90rem;">
-                        @if (!string.IsNullOrWhiteSpace(ViewBag.AiReport as string))
-                        {
-                            <div id="rawAiReport" style="display: none;">@Html.Raw(ViewBag.AiReport as string)</div>
-                        }
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center pt-2 mt-3 border-top text-muted flex-wrap gap-2" style="font-size: 0.74rem;">
-                        <span><i class="bi bi-clock-history me-1"></i>Son Analiz: <b id="aiUpdatedAtText">@(ViewBag.AiUpdatedAt != null ? ((DateTime)ViewBag.AiUpdatedAt).ToString("dd.MM.yyyy HH:mm") : "Yeni Üretildi")</b></span>
-                        <span><i class="bi bi-shield-check text-success me-1"></i>GMK360 AI Feasibility Intelligence</span>
-                    </div>
-                </div>
-
-                <!-- CANLI PİYASA DOĞRULAMA & EMLAK PORTALI LİNKLERİ -->
-                <div class="p-3 rounded-4 bg-white border border-light-subtle d-flex justify-content-between align-items-center flex-wrap gap-2 shadow-xs">
-                    <div>
-                        <span class="fw-bold text-dark small d-block">
-                            <i class="bi bi-box-arrow-up-right text-primary me-1"></i>Canlı Piyasa & İlan Doğrulama Portalları:
-                        </span>
-                        <small class="text-muted" style="font-size: 0.72rem;">@distName / @neighName bölgesindeki aktif ilanları ve resmi değerleme endeksini yeni sekmede açın</small>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold rounded-pill px-3 shadow-xs" onclick="openMarketPortal('sahibinden-satilik')">
-                            <i class="bi bi-search me-1"></i>Sahibinden Satılık
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold rounded-pill px-3 shadow-xs" onclick="openMarketPortal('sahibinden-kiralik')">
-                            <i class="bi bi-search me-1"></i>Sahibinden Kiralık
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-primary fw-bold rounded-pill px-3 shadow-xs" onclick="openMarketPortal('endeksa')">
-                            <i class="bi bi-graph-up me-1"></i>Endeksa Değerleme
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- 2. BÖLÜM: BÖLGE İSTİHBARATI & ÇEVRE DONATILARI (VARSAYILAN KAPALI) -->
-    <div class="card border border-light-subtle rounded-4 p-2 p-md-3 bg-white mb-2 shadow-sm" id="cardLocationIntelligence">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom card-accordion-header"
-             role="button" 
-             onclick="toggleSection('poiSectionCollapse')"
-             title="Çevre donatılarını açmak / kapatmak için tıklayın"
-             style="cursor: pointer; user-select: none;">
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-success bg-opacity-10 text-success rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
-                    <i class="bi bi-compass-fill fs-5"></i>
-                </span>
-                <div>
-                    <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
-                        Bölge İstihbaratı & Yakın Çevre Donatıları
-                        <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-0 rounded-pill fw-bold" style="font-size: 0.68rem;" id="badgePoiCount">
-                            <i class="bi bi-geo-alt-fill me-1"></i>20 Donatı
-                        </span>
-                    </h6>
-                    <small class="text-muted" style="font-size: 0.74rem;">Okul, hastane, metro istasyonu, park ve ticari akslara yürüme mesafeleri</small>
-                </div>
-            </div>
-
-            <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
-                <button class="btn btn-sm btn-light border rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs" 
-                        type="button" 
-                        id="btnPoiSectionToggle"
-                        onclick="toggleSection('poiSectionCollapse')">
-                    <i class="bi bi-chevron-down" id="iconPoiSectionChevron"></i>
-                    <span id="textPoiSectionToggle">Genişlet</span>
-                </button>
-            </div>
-        </div>
-
-        <div class="collapse" id="poiSectionCollapse">
-            <!-- KATEGORİ FİLTRE BUTONLARI -->
-            <div class="d-flex align-items-center gap-1 flex-wrap mt-3 mb-3" id="poiFilterButtons">
-                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold filter-btn active" onclick="filterPoiList('all', this)">
-                    <i class="bi bi-grid-fill me-1"></i>Tümü (<span id="cntAll">0</span>)
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('Health', this)">
-                    <i class="bi bi-heart-pulse-fill me-1"></i>Sağlık & Hastane (<span id="cntHealth">0</span>)
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('Education', this)">
-                    <i class="bi bi-mortarboard-fill me-1"></i>Okul & Eğitim (<span id="cntEducation">0</span>)
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('Transport', this)">
-                    <i class="bi bi-train-front-fill me-1"></i>Ulaşım & Metro (<span id="cntTransport">0</span>)
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('SocialAndPark', this)">
-                    <i class="bi bi-tree-fill me-1"></i>Park & Sosyal (<span id="cntPark">0</span>)
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('Shopping', this)">
-                    <i class="bi bi-bag-fill me-1"></i>Alışveriş & Diğer (<span id="cntShopping">0</span>)
-                </button>
-            </div>
-
-            <!-- DONATI LİSTESİ GRID ALANI -->
-            <div id="poiListContainer" class="row g-3">
-                <div class="col-12 text-center py-4 text-muted">
-                    <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                    Bölge donatıları yükleniyor...
-                </div>
-            </div>
-
-            <!-- BİLGİLENDİRME ŞERİDİ -->
-            <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2 text-muted" style="font-size: 0.74rem;">
-                <div>
-                    <i class="bi bi-info-circle-fill text-primary me-1"></i>
-                    <b>Satış & Teklif Değeri:</b> Bu donatılar, projenin prim kabiliyetini gösterir ve maliklere sunulacak kat karşılığı teklif dosyasında yer alır.
-                </div>
-                <div>
-                    <span class="badge bg-light text-muted border">GMK360 Location Intelligence Engine</span>
-                </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onclick="saveFeasibilityDecision('TeklifeUygunDegil')">
+                        <i class="bi bi-x-circle me-1"></i>Gerçek Veri Kurtarmadı → Geçmez
+                    </button>
+                }
             </div>
         </div>
     </div>
@@ -1081,20 +975,8 @@
     var satLayer = null;
     var lastFoundTkgmDto = null;
     var simAutosaveTimer = null;
-    var allPoisData = [];
 
     document.addEventListener('DOMContentLoaded', function () {
-        // Raw AI rapor varsa parse et
-        var rawReportEl = document.getElementById('rawAiReport');
-        if (rawReportEl) {
-            var rawText = rawReportEl.innerText;
-            var reportBody = document.getElementById('aiReportBody');
-            if (reportBody) reportBody.innerHTML = parseAiMarkdown(rawText);
-        }
-
-        // Çevre donatılarını çek
-        loadLocationIntelligence();
-
         // Haritayı başlat (varsayılan container gizli)
         var mapCont = document.getElementById('feasibilityMapCollapse');
         if (mapCont && mapCont.style.display !== 'none') {
@@ -1108,39 +990,45 @@
         loadScenariosFromStorage();
     });
 
-    // ==========================================
-    // AKORDEON AÇ/KAPA (TEK TIKLA BAŞLIKTAN)
-    // ==========================================
-    function toggleSection(sectionId) {
-        var el = document.getElementById(sectionId);
-        if (!el) return;
+    function saveFeasibilityDecision(stage) {
+        var fd = new FormData();
+        fd.append('projectId', '@Model.Id');
+        fd.append('decisionStage', stage);
 
-        var bsCollapse = bootstrap.Collapse.getInstance(el);
-        if (!bsCollapse) {
-            bsCollapse = new bootstrap.Collapse(el, { toggle: false });
-        }
-
-        if (el.classList.contains('show')) {
-            bsCollapse.hide();
-            updateAccordionHeader(sectionId, false);
-        } else {
-            bsCollapse.show();
-            updateAccordionHeader(sectionId, true);
-        }
-    }
-
-    function updateAccordionHeader(sectionId, isOpen) {
-        if (sectionId === 'aiSectionCollapse') {
-            var icon = document.getElementById('iconAiSectionChevron');
-            var text = document.getElementById('textAiSectionToggle');
-            if (icon) icon.className = isOpen ? 'bi bi-chevron-up' : 'bi bi-chevron-down';
-            if (text) text.innerText = isOpen ? 'Daralt' : 'Genişlet';
-        } else if (sectionId === 'poiSectionCollapse') {
-            var icon = document.getElementById('iconPoiSectionChevron');
-            var text = document.getElementById('textPoiSectionToggle');
-            if (icon) icon.className = isOpen ? 'bi bi-chevron-up' : 'bi bi-chevron-down';
-            if (text) text.innerText = isOpen ? 'Daralt' : 'Genişlet';
-        }
+        fetch('/ConstructionProject/SaveFeasibilityDecision', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            if (res && res.success) {
+                var badge = document.getElementById('badgeFeasibilityDecision');
+                if (badge) {
+                    if (stage === 'ImarTalepEdildi') {
+                        badge.className = 'badge bg-primary text-white px-3 py-1.5 rounded-pill fw-bold';
+                        badge.innerText = 'Karar: İmar Çapı İstendi (Devam)';
+                    } else if (stage === 'BeklemeyeAlindi') {
+                        badge.className = 'badge bg-danger text-white px-3 py-1.5 rounded-pill fw-bold';
+                        badge.innerText = 'Karar: Kurtarmıyor / Beklemede';
+                    } else if (stage === 'TeklifeUygun') {
+                        badge.className = 'badge bg-success text-white px-3 py-1.5 rounded-pill fw-bold';
+                        badge.innerText = 'Karar: Teklif Aşamasına Geçer';
+                    } else if (stage === 'TeklifeUygunDegil') {
+                        badge.className = 'badge bg-danger text-white px-3 py-1.5 rounded-pill fw-bold';
+                        badge.innerText = 'Karar: Teklife Uygun Değil';
+                    }
+                }
+                if (stage === 'ImarTalepEdildi') {
+                    alert('Ön etüt olumlu olarak işaretlendi ve Resmi İmar Durumu (İmar Çapı) Evraklar / Evrak Radarı takibinde "Kurumda / Talep Edildi" durumuna alındı.');
+                }
+            } else {
+                alert('Karar kaydedilemedi.');
+            }
+        })
+        .catch(function () {
+            alert('Karar kaydedilirken bağlantı hatası oluştu.');
+        });
     }
 
     // ==========================================
@@ -2193,265 +2081,6 @@
 
         var mailtoUrl = 'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
         window.location.href = mailtoUrl;
-    }
-
-    // ==========================================
-    // YAPAY ZEKA (GEMINI) BÖLGE ANALİZİ
-    // ==========================================
-    function parseAiMarkdown(markdownText) {
-        if (!markdownText) return '';
-        var lines = markdownText.split('\n');
-        var html = '';
-        var inList = false;
-
-        for (var i = 0; i < lines.length; i++) {
-            var line = lines[i].trim();
-            if (!line) {
-                if (inList) { html += '</ul>'; inList = false; }
-                continue;
-            }
-            if (line.startsWith('### ')) {
-                if (inList) { html += '</ul>'; inList = false; }
-                html += '<h6 class="fw-bold text-primary mt-3 mb-2">' + line.substring(4) + '</h6>';
-            } else if (line.startsWith('## ')) {
-                if (inList) { html += '</ul>'; inList = false; }
-                html += '<h5 class="fw-bold text-dark mt-3 mb-2">' + line.substring(3) + '</h5>';
-            } else if (line.startsWith('# ')) {
-                if (inList) { html += '</ul>'; inList = false; }
-                html += '<h5 class="fw-bold text-dark mt-3 mb-2">' + line.substring(2) + '</h5>';
-            } else if (line.startsWith('- ') || line.startsWith('* ')) {
-                if (!inList) { html += '<ul class="ps-3 mb-2">'; inList = true; }
-                var content = line.substring(2);
-                content = content.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-                html += '<li class="mb-1 text-secondary">' + content + '</li>';
-            } else {
-                if (inList) { html += '</ul>'; inList = false; }
-                var pContent = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-                html += '<p class="mb-2 text-secondary">' + pContent + '</p>';
-            }
-        }
-        if (inList) html += '</ul>';
-        return html;
-    }
-
-    function triggerNeighborhoodAi() {
-        var emptyBox = document.getElementById('aiEmptyContainer');
-        var loading = document.getElementById('aiLoadingIndicator');
-        var reportBox = document.getElementById('aiReportContainer');
-        var reportBody = document.getElementById('aiReportBody');
-        var btnTop = document.getElementById('btnTriggerAiTop');
-
-        if (emptyBox) emptyBox.style.display = 'none';
-        if (loading) loading.style.display = 'block';
-        if (reportBox) reportBox.style.display = 'none';
-        if (btnTop) btnTop.disabled = true;
-
-        fetch('/ConstructionProject/RefreshNeighborhoodAi?projectId=@Model.Id', {
-            method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
-        })
-        .then(function(res) { return res.json(); })
-        .then(function(data) {
-            if (loading) loading.style.display = 'none';
-
-            if (data.success && data.report) {
-                if (reportBox) reportBox.style.display = 'block';
-                if (reportBody) reportBody.innerHTML = parseAiMarkdown(data.report);
-                var updatedEl = document.getElementById('aiUpdatedAtText');
-                if (updatedEl && data.updatedAt) updatedEl.innerText = data.updatedAt;
-
-                if (btnTop) {
-                    btnTop.outerHTML = '<span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-2 rounded-pill fw-bold" id="badgeAiStatus"><i class="bi bi-check-circle-fill me-1"></i>Analiz Kayıtlı</span>';
-                }
-            } else {
-                if (emptyBox) emptyBox.style.display = 'block';
-                alert(data.message || 'Yapay zeka analizi oluşturulurken hata meydana geldi.');
-            }
-        })
-        .catch(function(err) {
-            if (loading) loading.style.display = 'none';
-            if (emptyBox) emptyBox.style.display = 'block';
-            alert('Yapay zeka servisine bağlanırken bir hata oluştu.');
-        });
-    }
-
-    function openMarketPortal(portal) {
-        var city = '@cityName';
-        var dist = '@distName';
-        var neigh = '@neighName';
-        var q = '';
-
-        if (portal === 'sahibinden-satilik') {
-            q = 'sahibinden satilik daire ' + city + ' ' + dist + ' ' + neigh;
-        } else if (portal === 'sahibinden-kiralik') {
-            q = 'sahibinden kiralik daire ' + city + ' ' + dist + ' ' + neigh;
-        } else if (portal === 'endeksa') {
-            q = 'endeksa ' + city + ' ' + dist + ' ' + neigh + ' konut fiyati degerleme';
-        }
-
-        var searchUrl = 'https://www.google.com/search?q=' + encodeURIComponent(q);
-        window.open(searchUrl, '_blank');
-    }
-
-    // ==========================================
-    // BÖLGE İSTİHBARATI & DONATILAR (20 POI)
-    // ==========================================
-    function loadLocationIntelligence() {
-        var neighborhoodId = @(Model.NeighborhoodId ?? 0);
-        if (!neighborhoodId) {
-            var container = document.getElementById('poiListContainer');
-            if (container) container.innerHTML = '<div class="col-12 text-center py-3 text-muted">Bu projeye atanmış mahalle bilgisi bulunamadı.</div>';
-            return;
-        }
-
-        fetch('/api/LocationIntelligence/GetNearbyPlaces?neighborhoodId=' + neighborhoodId)
-            .then(function(res) { return res.json(); })
-            .then(function(data) {
-                if (data && data.length > 0) {
-                    allPoisData = data;
-                    renderPoiCards(data);
-                    updatePoiCounts(data);
-                } else {
-                    fetch('/api/Location/POIs/' + neighborhoodId)
-                        .then(function(r) { return r.json(); })
-                        .then(function(data2) {
-                            if (data2 && data2.length > 0) {
-                                var mapped = data2.map(function(item) {
-                                    return {
-                                        id: item.id,
-                                        poiName: item.poiName,
-                                        category: item.categoryName || (item.poiCategory === 1 ? 'Education' : item.poiCategory === 2 ? 'Health' : item.poiCategory === 3 ? 'Transport' : item.poiCategory === 4 ? 'Security' : item.poiCategory === 5 ? 'SocialAndPark' : 'Shopping'),
-                                        subCategory: '',
-                                        distanceInMeters: item.distanceInMeters
-                                    };
-                                });
-                                allPoisData = mapped;
-                                renderPoiCards(mapped);
-                                updatePoiCounts(mapped);
-                            } else {
-                                var container = document.getElementById('poiListContainer');
-                                if (container) container.innerHTML = '<div class="col-12 text-center py-4 text-muted">Bu mahalle için henüz kayıtlı donatı bulunamadı.</div>';
-                            }
-                        });
-                }
-            })
-            .catch(function(err) {
-                console.error('POI yükleme hatası:', err);
-            });
-    }
-
-    function updatePoiCounts(data) {
-        var countBadge = document.getElementById('badgePoiCount');
-        if (countBadge) countBadge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>' + data.length + ' Donatı';
-
-        var cntAll = document.getElementById('cntAll');
-        var cntHealth = document.getElementById('cntHealth');
-        var cntEducation = document.getElementById('cntEducation');
-        var cntTransport = document.getElementById('cntTransport');
-        var cntPark = document.getElementById('cntPark');
-        var cntShopping = document.getElementById('cntShopping');
-
-        if (cntAll) cntAll.innerText = data.length;
-        if (cntHealth) cntHealth.innerText = data.filter(function(x) { return x.category === 'Health'; }).length;
-        if (cntEducation) cntEducation.innerText = data.filter(function(x) { return x.category === 'Education'; }).length;
-        if (cntTransport) cntTransport.innerText = data.filter(function(x) { return x.category === 'Transport'; }).length;
-        if (cntPark) cntPark.innerText = data.filter(function(x) { return x.category === 'SocialAndPark'; }).length;
-        if (cntShopping) cntShopping.innerText = data.filter(function(x) { return x.category === 'Shopping' || x.category === 'Security'; }).length;
-    }
-
-    function renderPoiCards(list) {
-        var container = document.getElementById('poiListContainer');
-        if (!container) return;
-        if (!list || list.length === 0) {
-            container.innerHTML = '<div class="col-12 text-center py-4 text-muted">Bu kategoride donatı bulunamadı.</div>';
-            return;
-        }
-
-        var html = '';
-        list.forEach(function(item) {
-            var iconClass = 'bi-geo-alt';
-            var catLabel = 'Donatı';
-            var badgeBg = 'bg-secondary bg-opacity-10 text-secondary border border-secondary';
-
-            if (item.category === 'Health') {
-                iconClass = 'bi-heart-pulse-fill text-danger';
-                catLabel = 'Sağlık';
-                badgeBg = 'bg-danger bg-opacity-10 text-danger border border-danger';
-            } else if (item.category === 'Education') {
-                iconClass = 'bi-mortarboard-fill text-info';
-                catLabel = 'Eğitim';
-                badgeBg = 'bg-info bg-opacity-10 text-info border border-info';
-            } else if (item.category === 'Transport') {
-                iconClass = 'bi-train-front-fill text-primary';
-                catLabel = 'Ulaşım';
-                badgeBg = 'bg-primary bg-opacity-10 text-primary border border-primary';
-            } else if (item.category === 'SocialAndPark') {
-                iconClass = 'bi-tree-fill text-success';
-                catLabel = 'Park & Sosyal';
-                badgeBg = 'bg-success bg-opacity-10 text-success border border-success';
-            } else if (item.category === 'Shopping') {
-                iconClass = 'bi-bag-fill text-warning';
-                catLabel = 'Alışveriş';
-                badgeBg = 'bg-warning bg-opacity-10 text-dark border border-warning';
-            } else if (item.category === 'Security') {
-                iconClass = 'bi-shield-shaded text-secondary';
-                catLabel = 'Güvenlik';
-                badgeBg = 'bg-secondary bg-opacity-10 text-secondary border border-secondary';
-            }
-
-            var distText = item.distanceInMeters >= 1000 
-                ? (item.distanceInMeters / 1000).toFixed(1) + ' km' 
-                : Math.round(item.distanceInMeters) + ' m';
-
-            var walkMins = Math.max(1, Math.round(item.distanceInMeters / 80));
-
-            html += '<div class="col-md-6 col-xl-4">' +
-                '<div class="card h-100 border border-light-subtle rounded-3 p-3 shadow-xs bg-white poi-card">' +
-                    '<div class="d-flex justify-content-between align-items-start mb-2">' +
-                        '<div class="d-flex align-items-center gap-2">' +
-                            '<span class="d-inline-flex align-items-center justify-content-center rounded-circle p-2 ' + badgeBg + '" style="width: 30px; height: 30px;">' +
-                                '<i class="bi ' + iconClass + ' fs-6"></i>' +
-                            '</span>' +
-                            '<div>' +
-                                '<span class="badge ' + badgeBg + ' px-2 py-0 fw-semibold" style="font-size: 0.66rem;">' + (item.subCategory || catLabel) + '</span>' +
-                            '</div>' +
-                        '</div>' +
-                        '<span class="badge bg-light text-dark border fw-bold px-2 py-1" style="font-size: 0.72rem;">' +
-                            '<i class="bi bi-geo-alt me-1 text-primary"></i>' + distText +
-                        '</span>' +
-                    '</div>' +
-                    '<h6 class="fw-bold text-dark mb-1 text-truncate" title="' + item.poiName + '">' + item.poiName + '</h6>' +
-                    '<div class="text-muted d-flex align-items-center gap-2 mt-auto pt-1" style="font-size: 0.72rem;">' +
-                        '<span><i class="bi bi-person-walking text-primary me-1"></i>~' + walkMins + ' dk yürüme mesafesinde</span>' +
-                    '</div>' +
-                '</div>' +
-            '</div>';
-        });
-
-        container.innerHTML = html;
-    }
-
-    function filterPoiList(category, btn) {
-        var buttons = document.querySelectorAll('#poiFilterButtons .filter-btn');
-        buttons.forEach(function(b) {
-            b.classList.remove('active');
-            b.classList.remove('btn-primary');
-            b.classList.add('btn-outline-primary');
-        });
-
-        btn.classList.add('active');
-        btn.classList.remove('btn-outline-primary');
-        btn.classList.add('btn-primary');
-
-        if (category === 'all') {
-            renderPoiCards(allPoisData);
-        } else if (category === 'Shopping') {
-            var filtered = allPoisData.filter(function(x) { return x.category === 'Shopping' || x.category === 'Security'; });
-            renderPoiCards(filtered);
-        } else {
-            var filtered = allPoisData.filter(function(x) { return x.category === category; });
-            renderPoiCards(filtered);
-        }
     }
 
     // ==========================================

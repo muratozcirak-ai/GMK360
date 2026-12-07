@@ -47,13 +47,20 @@ bool isKentsel = !Model.ProjectOriginId.HasValue || Model.ProjectOriginId == 1;
 
     bool hasContact = Model.BinaYoneticisi != null && (!string.IsNullOrWhiteSpace(Model.BinaYoneticisi.FirstName) || !string.IsNullOrWhiteSpace(Model.BinaYoneticisi.PhoneNumber));
     var kunyePolicy = Model.RentAndRontgenPolicy;
-    string currentOrderType = kunyePolicy.BuildingOrderType ?? "Tek Yandan Bitişik Nizam";
+    string currentOrderType = kunyePolicy.BuildingOrderType ?? "";
     int currentConsensus = kunyePolicy.OwnerPreConsensusRate;
+    string currentReason = kunyePolicy.TransformationReason ?? "";
+    string currentCoreStatus = kunyePolicy.CoreSampleStatus ?? "";
     bool hasTapu = !string.IsNullOrEmpty(ViewBag.TapuDocumentUrl as string);
     bool hasImarCapi = !string.IsNullOrEmpty(ViewBag.ImarCapiDocumentUrl as string);
     bool hasKararDefteri = !string.IsNullOrEmpty(ViewBag.KararDefteriDocumentUrl as string);
+    bool hasKarot = !string.IsNullOrEmpty(ViewBag.KarotDocumentUrl as string);
     bool hasCepheFoto = !string.IsNullOrEmpty(ViewBag.CurrentStateImageUrl as string);
-    int goldenDocCount = (hasTapu ? 1 : 0) + (hasImarCapi ? 1 : 0) + (hasKararDefteri ? 1 : 0) + (hasCepheFoto ? 1 : 0);
+    int goldenDocCount = (hasTapu ? 1 : 0) + (hasImarCapi ? 1 : 0) + (hasKararDefteri ? 1 : 0) + (hasKarot ? 1 : 0) + (hasCepheFoto ? 1 : 0);
+    string cityName = (ViewBag.CityName as string) ?? "İl Seçilmedi";
+    string distName = (ViewBag.DistrictName as string) ?? "İlçe Seçilmedi";
+    string neighName = (ViewBag.NeighborhoodName as string) ?? "";
+    bool hasNeighborhood = Model.NeighborhoodId.HasValue && Model.NeighborhoodId.Value > 0;
     var pList = Model.PartnerList;
     bool openContactFirst = !hasContact;
     bool openKunyeBody = hasContact;
@@ -763,10 +770,37 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
     </div>
 </div>
 
+<div class="row g-3 pt-2 mt-2 border-top border-warning border-opacity-25">
+    <div class="col-md-6">
+        <label class="form-label fw-bold small text-muted">Kentsel Dönüşüm Sebebi / Hukuki Dayanak</label>
+        <select name="transformationReason" id="selTransformationReason" class="form-select rounded-3 fw-semibold" onchange="updateKarotLegalNotice()">
+            <option value="" selected="@(string.IsNullOrWhiteSpace(currentReason))">-- Seçiniz (Dönüşüm Dayanağı) --</option>
+            <option value="6306_RiskliYapi" selected="@(currentReason == "6306_RiskliYapi")">6306 Sayılı Kanun — Riskli Yapı Kararı</option>
+            <option value="KarotSaglam_EkonomikDegil" selected="@(currentReason == "KarotSaglam_EkonomikDegil")">Karot Sağlam — Güçlendirme Ekonomik Değil / Yıkıp Yenileme</option>
+            <option value="KarotSaglam_ImarYenileme" selected="@(currentReason == "KarotSaglam_ImarYenileme")">Karot Sağlam — İmar / Değer Artışı (Kat Karşılığı Yenileme)</option>
+            <option value="Rezerv_OzelAlan" selected="@(currentReason == "Rezerv_OzelAlan")">Riskli Alan / Rezerv Yapı / Özel İmar Uygulaması</option>
+            <option value="KatKarsiligi_Normal" selected="@(currentReason == "KatKarsiligi_Normal")">Sıfır Arsa / Standart Kat Karşılığı</option>
+        </select>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label fw-bold small text-muted">Karot &amp; Teknik Ön Risk Durumu</label>
+        <select name="coreSampleStatus" id="selCoreSampleStatus" class="form-select rounded-3 fw-semibold" onchange="updateKarotLegalNotice()">
+            <option value="" selected="@(string.IsNullOrWhiteSpace(currentCoreStatus))">-- Seçiniz (Karot Durumu) --</option>
+            <option value="HenuzAlinmadi" selected="@(currentCoreStatus == "HenuzAlinmadi")">Henüz Karot Alınmadı / İnceleniyor</option>
+            <option value="RiskliYapiCikti" selected="@(currentCoreStatus == "RiskliYapiCikti")">Karot Alındı — Riskli Yapı Çıktı (6306 Uygun)</option>
+            <option value="SaglamCikti" selected="@(currentCoreStatus == "SaglamCikti")">Karot Alındı — Sağlam / Risksiz Çıktı</option>
+            <option value="EskiYenilenmeli" selected="@(currentCoreStatus == "EskiYenilenmeli")">Eski / Eksik Rapor — Yenilenmeli</option>
+        </select>
+    </div>
+    <div class="col-12" id="karotLegalNoticeContainer" style="display: none;">
+        <div class="alert alert-warning py-2 px-3 mb-0 small rounded-3 border-warning" id="karotLegalNoticeText"></div>
+    </div>
+</div>
+
 </div> <!-- End of #kunyeSubYapiCollapse -->
 </div> <!-- End of #kentselDonusumSection -->
 
-<!-- 3. BÖLÜM: İLK KARŞILAMA — YÖNETİCİDEN İSTENECEK "4 ALTIN EVRAK" VE TARİHLER (BAĞIMSIZ COLLAPSE) -->
+<!-- 3. BÖLÜM: İLK KARŞILAMA EVRAK ZİNCİRİ (5 KRİTİK BELGE) & TARİHLER -->
 
 <div class="card mb-3 rounded-3 border overflow-hidden shadow-xs" style="background-color: #f8fafc; border-color: #cbd5e1 !important;">
 
@@ -774,20 +808,20 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
     <div>
         <h6 class="fw-bold text-dark mb-0 small d-flex align-items-center gap-2">
             <i class="bi bi-shield-fill-check text-primary fs-6"></i>
-            <span>3. İlk Karşılama: "4 Altın Evrak" &amp; Planlanan Tarihler</span>
+            <span>3. İlk Karşılama: İlk Kabul Evrak Zinciri (5 Kritik Belge) &amp; Tarihler</span>
         </h6>
     </div>
     <div class="d-flex align-items-center gap-2">
-        @if (goldenDocCount == 4)
+        @if (goldenDocCount == 5)
         {
             <span class="badge bg-success text-white px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                <i class="bi bi-check-circle-fill me-1"></i>4/4 Tamam
+                <i class="bi bi-check-circle-fill me-1"></i>5/5 Tamam
             </span>
         }
         else
         {
             <span class="badge bg-warning text-dark border border-warning px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                @goldenDocCount / 4 Altın Evrak
+                @goldenDocCount / 5 İlk Evrak
             </span>
         }
         <i class="bi bi-chevron-down text-muted small"></i>
@@ -795,9 +829,14 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 </div>
 
 <div class="collapse p-3 bg-white" id="kunyeSubEvrakCollapse" data-gmk-no-memory="true">
-    <small class="text-muted d-block mb-3" style="font-size: 0.76rem;">
-        Yönetici veya malik kapıdan girdiğinde boş hayallerle vakit kaybetmemek için masaya konması gereken 4 temel şart:
-    </small>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 p-2 px-3 rounded-3 bg-primary bg-opacity-10 border border-primary border-opacity-25">
+        <small class="text-dark" style="font-size: 0.75rem;">
+            <i class="bi bi-link-45deg text-primary me-1"></i>Burada yüklenen her belge projenin <b>Evraklar (Faz 0 → Teslim)</b> zincirine otomatik olarak kaydedilir. Eksikler ilerlemenizi engellemez, uyarı olarak gösterilir.
+        </small>
+        <a href="/PhaseZero/Index/@Model.Id" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" style="font-size: 0.72rem;">
+            <i class="bi bi-folder-check me-1"></i>Tüm Evrak Takibi (@Model.Name)
+        </a>
+    </div>
 
 <div class="row g-3 mb-3">
     <!-- 1. ALTIN EVRAK: TAPU KAYDI -->
@@ -898,6 +937,32 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
                 <div class="mt-2">
                     <a href="@ViewBag.CurrentStateImageUrl" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill fw-bold" style="font-size: 0.74rem;">
                         <i class="bi bi-image me-1"></i>Kayıtlı Cephe / Sokak Görselini Gör
+                    </a>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- 5. İLK EVRAK: KAROT / RİSKLİ YAPI TESPİT RAPORU -->
+    <div class="col-md-12">
+        <div class="p-3 rounded-3 bg-white border @(hasKarot ? "border-success" : "border-warning")">
+            <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+                <label class="form-label fw-bold small text-dark mb-0">
+                    5. Karot / Riskli Yapı Tespit Ön Raporu (Varsa Deprem Performans / Teknik Rapor)
+                </label>
+                <span class="badge @(hasKarot ? "bg-success-subtle text-success border border-success" : "bg-warning-subtle text-dark border border-warning") rounded-pill">
+                    @(hasKarot ? "✓ Yüklendi" : "Bekleniyor / Kontrol Edilecek")
+                </span>
+            </div>
+            <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">
+                <b>Neden:</b> 6306 muafiyeti ve çoğunluk şartı için karot sonucu kritiktir; karot sağlam olsa bile yıkım/yenileme dayanağının belgelenmesi için buraya yükleyin.
+            </small>
+            <input type="file" name="karotDocumentFile" class="form-control form-control-sm rounded-3" accept=".pdf,.jpg,.jpeg,.png,.webp" />
+            @if (hasKarot)
+            {
+                <div class="mt-2">
+                    <a href="@ViewBag.KarotDocumentUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.74rem;">
+                        <i class="bi bi-file-earmark-medical me-1"></i>Kayıtlı Karot / Teknik Raporu Gör
                     </a>
                 </div>
             }
@@ -1067,6 +1132,169 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
                     </table>
                 </div>
             }
+        </div>
+    </div>
+</div>
+
+<!-- 4. BÖLÜM: YAPAY ZEKA DESTEKLİ BÖLGE & MAHALLE DEĞERLENDİRMESİ (ADRES GİRİLİNCE DOLAN ÖN BİLGİ) -->
+<div class="card border border-light-subtle rounded-3 p-2 p-md-3 bg-white mb-2 mt-2 shadow-sm" id="cardAiNeighborhood">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom"
+         role="button"
+         onclick="toggleWorkspaceSection('aiSectionCollapse')"
+         title="Yapay zeka bölge analizini açmak / kapatmak için tıklayın"
+         style="cursor: pointer; user-select: none;">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary bg-opacity-10 text-primary rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;">
+                <i class="bi bi-cpu-fill fs-6"></i>
+            </span>
+            <div>
+                <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2 small">
+                    Yapay Zeka Destekli Bölge &amp; Mahalle Değerlendirmesi
+                    <span class="badge bg-info bg-opacity-10 text-info border border-info px-2 py-0 rounded-pill fw-bold" style="font-size: 0.66rem;">
+                        <i class="bi bi-stars me-1"></i>Gemini AI
+                    </span>
+                </h6>
+                <small class="text-muted" style="font-size: 0.74rem;">@cityName / @distName @(!string.IsNullOrWhiteSpace(neighName) ? " — " + neighName + " Mahallesi" : "") gayrimenkul rayiçleri, kira endeksi ve kentsel dönüşüm stratejisi</small>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2" id="aiTopActionContainer" onclick="event.stopPropagation();">
+            @if (!string.IsNullOrWhiteSpace(ViewBag.AiReport as string))
+            {
+                <span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-1 rounded-pill fw-bold" id="badgeAiStatus" style="font-size: 0.74rem;">
+                    <i class="bi bi-check-circle-fill me-1"></i>Analiz Kayıtlı
+                </span>
+            }
+            else if (hasNeighborhood)
+            {
+                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-xs d-flex align-items-center gap-1" id="btnTriggerAiTop" onclick="triggerNeighborhoodAi()">
+                    <i class="bi bi-stars"></i>
+                    <span>Analizi Başlat</span>
+                </button>
+            }
+            else
+            {
+                <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1 rounded-pill" style="font-size: 0.72rem;">Önce Adres / Mahalle Seçin</span>
+            }
+            <button class="btn btn-sm btn-light border rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs"
+                    type="button"
+                    id="btnAiSectionToggle"
+                    onclick="toggleWorkspaceSection('aiSectionCollapse')">
+                <i class="bi bi-chevron-down" id="iconAiSectionChevron"></i>
+                <span id="textAiSectionToggle">Genişlet</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="collapse mt-3" id="aiSectionCollapse" data-gmk-no-memory="true">
+        <div id="aiLoadingIndicator" class="text-center py-4 my-2" style="display: none;">
+            <div class="spinner-border text-primary mb-2" role="status" style="width: 2.2rem; height: 2.2rem;"></div>
+            <div class="fw-bold text-dark fs-6">Yapay Zeka Bölge ve Fiyat Analizi Hazırlanıyor...</div>
+            <small class="text-muted">@distName / @neighName için satılık m² rayiçleri, ortalama kiralar ve dönüşüm dinamikleri taranıyor.</small>
+        </div>
+
+        <div id="aiEmptyContainer" style="@(!string.IsNullOrWhiteSpace(ViewBag.AiReport as string) ? "display: none;" : "display: block;")">
+            <div class="text-center py-4 px-3 rounded-4 bg-light border border-light-subtle">
+                <div class="mb-2">
+                    <span class="badge bg-primary bg-opacity-10 text-primary p-3 rounded-circle shadow-xs">
+                        <i class="bi bi-robot fs-3"></i>
+                    </span>
+                </div>
+                <h6 class="fw-bold text-dark mb-1">@(hasNeighborhood ? "Bu Bölge İçin Henüz Yapay Zeka Analizi Başlatılmadı" : "Adres & Mahalle Seçildiğinde Bölge Analizi Aktifleşir")</h6>
+                <p class="text-muted small mx-auto mb-3" style="max-width: 580px;">
+                    @if (hasNeighborhood)
+                    {
+                        <span>Tek bir tıkla; <b>@distName / @neighName</b> bölgesi için ortalama satılık daire m² birim fiyatları, güncel kira endeksi, kentsel dönüşüm talebi ve müteahhit teklif stratejisi derlenir.</span>
+                    }
+                    else
+                    {
+                        <span>Yukarıdaki <b>1. Tapu, Kadastro &amp; Konum Bilgileri</b> alanından İl, İlçe ve Mahalle seçip kaydettiğinizde bölge bazlı AI rayiç değerlendirmesi buradan çalıştırılabilir.</span>
+                    }
+                </p>
+                @if (hasNeighborhood)
+                {
+                    <button type="button" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm" onclick="triggerNeighborhoodAi()" id="btnStartAiMain">
+                        <i class="bi bi-stars me-1"></i> @distName / @neighName Yapay Zeka Bölge Analizini Başlat
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div id="aiReportContainer" style="@(!string.IsNullOrWhiteSpace(ViewBag.AiReport as string) ? "display: block;" : "display: none;")">
+            <div class="p-3 p-md-4 rounded-4 bg-light bg-opacity-75 border border-light-subtle mb-3">
+                <div id="aiReportBody" class="ai-markdown-content" style="line-height: 1.65; font-size: 0.90rem;">
+                    @if (!string.IsNullOrWhiteSpace(ViewBag.AiReport as string))
+                    {
+                        <div id="rawAiReport" style="display: none;">@Html.Raw(ViewBag.AiReport as string)</div>
+                    }
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 mt-3 border-top text-muted flex-wrap gap-2" style="font-size: 0.74rem;">
+                    <span><i class="bi bi-clock-history me-1"></i>Son Analiz: <b id="aiUpdatedAtText">@(ViewBag.AiUpdatedAt != null ? ((DateTime)ViewBag.AiUpdatedAt).ToString("dd.MM.yyyy HH:mm") : "Yeni Üretildi")</b></span>
+                    <span><i class="bi bi-shield-check text-success me-1"></i>GMK360 AI Feasibility Intelligence</span>
+                </div>
+            </div>
+
+            <div class="p-3 rounded-4 bg-white border border-light-subtle d-flex justify-content-between align-items-center flex-wrap gap-2 shadow-xs">
+                <div>
+                    <span class="fw-bold text-dark small d-block">
+                        <i class="bi bi-box-arrow-up-right text-primary me-1"></i>Canlı Piyasa &amp; İlan Doğrulama Portalları:
+                    </span>
+                    <small class="text-muted" style="font-size: 0.72rem;">@distName / @neighName bölgesindeki aktif ilanları yeni sekmede açın</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold rounded-pill px-3 shadow-xs" onclick="openMarketPortal('sahibinden-satilik')"><i class="bi bi-search me-1"></i>Sahibinden Satılık</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold rounded-pill px-3 shadow-xs" onclick="openMarketPortal('sahibinden-kiralik')"><i class="bi bi-search me-1"></i>Sahibinden Kiralık</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold rounded-pill px-3 shadow-xs" onclick="openMarketPortal('endeksa')"><i class="bi bi-graph-up me-1"></i>Endeksa Değerleme</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 5. BÖLÜM: BÖLGE İSTİHBARATI & YAKIN ÇEVRE DONATILARI -->
+<div class="card border border-light-subtle rounded-3 p-2 p-md-3 bg-white mb-2 shadow-sm" id="cardLocationIntelligence">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom"
+         role="button"
+         onclick="toggleWorkspaceSection('poiSectionCollapse')"
+         title="Çevre donatılarını açmak / kapatmak için tıklayın"
+         style="cursor: pointer; user-select: none;">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-success bg-opacity-10 text-success rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;">
+                <i class="bi bi-compass-fill fs-6"></i>
+            </span>
+            <div>
+                <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2 small">
+                    Bölge İstihbaratı &amp; Yakın Çevre Donatıları
+                    <span class="badge @(hasNeighborhood ? "bg-success bg-opacity-10 text-success border border-success" : "bg-secondary bg-opacity-10 text-secondary border") px-2 py-0 rounded-pill fw-bold" style="font-size: 0.66rem;" id="badgePoiCount">
+                        <i class="bi bi-geo-alt-fill me-1"></i>@(hasNeighborhood ? "Yükleniyor..." : "0 Donatı (Adres Bekleniyor)")
+                    </span>
+                </h6>
+                <small class="text-muted" style="font-size: 0.74rem;">Okul, hastane, metro istasyonu, park ve ticari akslara yürüme mesafeleri</small>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
+            <button class="btn btn-sm btn-light border rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs"
+                    type="button"
+                    id="btnPoiSectionToggle"
+                    onclick="toggleWorkspaceSection('poiSectionCollapse')">
+                <i class="bi bi-chevron-down" id="iconPoiSectionChevron"></i>
+                <span id="textPoiSectionToggle">Genişlet</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="collapse" id="poiSectionCollapse" data-gmk-no-memory="true">
+        <div class="d-flex align-items-center gap-1 flex-wrap mt-3 mb-3" id="poiFilterButtons">
+            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold filter-btn active" onclick="filterPoiList('all', this)">Tümü (<span id="cntAll">0</span>)</button>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('Health', this)">Sağlık &amp; Hastane (<span id="cntHealth">0</span>)</button>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('Education', this)">Okul &amp; Eğitim (<span id="cntEducation">0</span>)</button>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('Transport', this)">Ulaşım &amp; Metro (<span id="cntTransport">0</span>)</button>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('SocialAndPark', this)">Park &amp; Sosyal (<span id="cntPark">0</span>)</button>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold filter-btn" onclick="filterPoiList('Shopping', this)">Alışveriş &amp; Diğer (<span id="cntShopping">0</span>)</button>
+        </div>
+
+        <div id="poiListContainer" class="row g-3">
+            <div class="col-12 text-center py-3 text-muted small">Adres ve mahalle seçildiğinde yakın çevre donatıları burada listelenir.</div>
         </div>
     </div>
 </div>
@@ -1995,6 +2223,196 @@ executeKunyeAutosave();
         var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
         modal.show();
     }
+
+    function updateKarotLegalNotice() {
+        var reasonEl = document.getElementById('selTransformationReason');
+        var coreEl = document.getElementById('selCoreSampleStatus');
+        var box = document.getElementById('karotLegalNoticeContainer');
+        var textEl = document.getElementById('karotLegalNoticeText');
+        if (!reasonEl || !coreEl || !box || !textEl) return;
+
+        var r = reasonEl.value;
+        var c = coreEl.value;
+        var msg = '';
+
+        if (c === 'SaglamCikti' && r === '6306_RiskliYapi') {
+            msg = '<b>Dikkat (Hukuki Uyumsuzluk):</b> Karot sonucu <b>Sağlam</b> seçilmiş ancak dönüşüm sebebi hâlâ <b>6306 Riskli Yapı</b> görünüyor. Karot sağlam ise 6306 vergi/harç muafiyeti ve salt çoğunluk (%50+1) işlemeyebilir; dönüşüm sebebini güncelleyin veya %100 muvafakat hedefleyin.';
+        } else if (c === 'SaglamCikti') {
+            msg = '<b>Bilgi:</b> Karot sağlam olduğu için proje 6306 dışı dönüşüm / kat karşılığı yenileme kapsamında yürütülür. Maliklerin tamamının rızası (veya kat karşılığı sözleşmesi) esas alınmalıdır.';
+        } else if (r === '6306_RiskliYapi' && (!c || c === 'HenuzAlinmadi')) {
+            msg = '<b>Hatırlatma:</b> 6306 Riskli Yapı seçildi. Ön etüt ve teklif öncesi yetkili kuruluştan <b>Karot / Riskli Yapı Tespit Raporu</b> alınması gereklidir.';
+        }
+
+        if (msg) {
+            textEl.innerHTML = msg;
+            box.style.display = 'block';
+        } else {
+            box.style.display = 'none';
+        }
+    }
+
+    function toggleWorkspaceSection(sectionId) {
+        var el = document.getElementById(sectionId);
+        if (!el) return;
+        var bsCollapse = bootstrap.Collapse.getOrCreateInstance(el, { toggle: false });
+        var willOpen = !el.classList.contains('show');
+        if (willOpen) bsCollapse.show(); else bsCollapse.hide();
+
+        if (sectionId === 'aiSectionCollapse') {
+            var ic = document.getElementById('iconAiSectionChevron');
+            var tx = document.getElementById('textAiSectionToggle');
+            if (ic) ic.className = willOpen ? 'bi bi-chevron-up' : 'bi bi-chevron-down';
+            if (tx) tx.innerText = willOpen ? 'Daralt' : 'Genişlet';
+        } else if (sectionId === 'poiSectionCollapse') {
+            var ic2 = document.getElementById('iconPoiSectionChevron');
+            var tx2 = document.getElementById('textPoiSectionToggle');
+            if (ic2) ic2.className = willOpen ? 'bi bi-chevron-up' : 'bi bi-chevron-down';
+            if (tx2) tx2.innerText = willOpen ? 'Daralt' : 'Genişlet';
+        }
+    }
+
+    function parseAiMarkdown(markdownText) {
+        if (!markdownText) return '';
+        var lines = markdownText.split('\n');
+        var html = '', inList = false;
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i].trim();
+            if (!line) { if (inList) { html += '</ul>'; inList = false; } continue; }
+            if (line.startsWith('### ')) { if (inList) { html += '</ul>'; inList = false; } html += '<h6 class="fw-bold text-primary mt-3 mb-2">' + line.substring(4) + '</h6>'; }
+            else if (line.startsWith('## ')) { if (inList) { html += '</ul>'; inList = false; } html += '<h5 class="fw-bold text-dark mt-3 mb-2">' + line.substring(3) + '</h5>'; }
+            else if (line.startsWith('# ')) { if (inList) { html += '</ul>'; inList = false; } html += '<h5 class="fw-bold text-dark mt-3 mb-2">' + line.substring(2) + '</h5>'; }
+            else if (line.startsWith('- ') || line.startsWith('* ')) {
+                if (!inList) { html += '<ul class="ps-3 mb-2">'; inList = true; }
+                html += '<li class="mb-1 text-secondary">' + line.substring(2).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') + '</li>';
+            } else {
+                if (inList) { html += '</ul>'; inList = false; }
+                html += '<p class="mb-2 text-secondary">' + line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') + '</p>';
+            }
+        }
+        if (inList) html += '</ul>';
+        return html;
+    }
+
+    function triggerNeighborhoodAi() {
+        var emptyBox = document.getElementById('aiEmptyContainer');
+        var loading = document.getElementById('aiLoadingIndicator');
+        var reportBox = document.getElementById('aiReportContainer');
+        var reportBody = document.getElementById('aiReportBody');
+        var btnTop = document.getElementById('btnTriggerAiTop');
+
+        if (emptyBox) emptyBox.style.display = 'none';
+        if (loading) loading.style.display = 'block';
+        if (reportBox) reportBox.style.display = 'none';
+        if (btnTop) btnTop.disabled = true;
+
+        fetch('/ConstructionProject/RefreshNeighborhoodAi?projectId=@Model.Id', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (loading) loading.style.display = 'none';
+            if (data.success && data.report) {
+                if (reportBox) reportBox.style.display = 'block';
+                if (reportBody) reportBody.innerHTML = parseAiMarkdown(data.report);
+                var updatedEl = document.getElementById('aiUpdatedAtText');
+                if (updatedEl && data.updatedAt) updatedEl.innerText = data.updatedAt;
+                if (btnTop) btnTop.outerHTML = '<span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-1 rounded-pill fw-bold" id="badgeAiStatus"><i class="bi bi-check-circle-fill me-1"></i>Analiz Kayıtlı</span>';
+            } else {
+                if (emptyBox) emptyBox.style.display = 'block';
+                alert(data.message || 'Yapay zeka analizi oluşturulurken hata meydana geldi.');
+            }
+        })
+        .catch(function() {
+            if (loading) loading.style.display = 'none';
+            if (emptyBox) emptyBox.style.display = 'block';
+            alert('Yapay zeka servisine bağlanırken bir hata oluştu.');
+        });
+    }
+
+    function openMarketPortal(portal) {
+        var q = portal === 'sahibinden-satilik'
+            ? ('sahibinden satilik daire @cityName @distName @neighName')
+            : (portal === 'sahibinden-kiralik' ? 'sahibinden kiralik daire @cityName @distName @neighName' : 'endeksa @cityName @distName @neighName konut fiyati degerleme');
+        window.open('https://www.google.com/search?q=' + encodeURIComponent(q), '_blank');
+    }
+
+    var allPoisData = [];
+    function loadLocationIntelligence() {
+        var neighborhoodId = @(Model.NeighborhoodId ?? 0);
+        var countBadge = document.getElementById('badgePoiCount');
+        var container = document.getElementById('poiListContainer');
+        if (!neighborhoodId) {
+            if (countBadge) countBadge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>0 Donatı (Adres Bekleniyor)';
+            if (container) container.innerHTML = '<div class="col-12 text-center py-3 text-muted small">Adres ve mahalle seçildiğinde yakın çevre donatıları burada listelenir.</div>';
+            return;
+        }
+
+        fetch('/api/LocationIntelligence/GetNearbyPlaces?neighborhoodId=' + neighborhoodId)
+            .then(function(res) { return res.json(); })
+            .then(function(data) {
+                if (data && data.length > 0) {
+                    allPoisData = data;
+                    renderPoiCards(data);
+                    updatePoiCounts(data);
+                } else {
+                    if (countBadge) countBadge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>0 Donatı';
+                    if (container) container.innerHTML = '<div class="col-12 text-center py-4 text-muted small">Bu mahalle için henüz kayıtlı donatı bulunamadı.</div>';
+                }
+            })
+            .catch(function() {
+                if (countBadge) countBadge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>0 Donatı';
+            });
+    }
+
+    function updatePoiCounts(data) {
+        var countBadge = document.getElementById('badgePoiCount');
+        if (countBadge) countBadge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>' + data.length + ' Donatı';
+        var setCnt = function(id, val) { var el = document.getElementById(id); if (el) el.innerText = val; };
+        setCnt('cntAll', data.length);
+        setCnt('cntHealth', data.filter(function(x) { return x.category === 'Health'; }).length);
+        setCnt('cntEducation', data.filter(function(x) { return x.category === 'Education'; }).length);
+        setCnt('cntTransport', data.filter(function(x) { return x.category === 'Transport'; }).length);
+        setCnt('cntPark', data.filter(function(x) { return x.category === 'SocialAndPark'; }).length);
+        setCnt('cntShopping', data.filter(function(x) { return x.category === 'Shopping' || x.category === 'Security'; }).length);
+    }
+
+    function renderPoiCards(list) {
+        var container = document.getElementById('poiListContainer');
+        if (!container) return;
+        if (!list || list.length === 0) {
+            container.innerHTML = '<div class="col-12 text-center py-4 text-muted small">Bu kategoride donatı bulunamadı.</div>';
+            return;
+        }
+        var html = '';
+        list.forEach(function(item) {
+            var distText = item.distanceInMeters >= 1000 ? (item.distanceInMeters / 1000).toFixed(1) + ' km' : Math.round(item.distanceInMeters) + ' m';
+            var walkMins = Math.max(1, Math.round(item.distanceInMeters / 80));
+            html += '<div class="col-md-6 col-xl-4"><div class="card h-100 border border-light-subtle rounded-3 p-3 shadow-xs bg-white"><div class="d-flex justify-content-between align-items-start mb-2"><span class="badge bg-success bg-opacity-10 text-success border px-2 py-0" style="font-size: 0.66rem;">' + (item.subCategory || item.category || 'Donatı') + '</span><span class="badge bg-light text-dark border fw-bold px-2 py-1" style="font-size: 0.72rem;">' + distText + '</span></div><h6 class="fw-bold text-dark mb-1 text-truncate">' + item.poiName + '</h6><div class="text-muted mt-auto pt-1" style="font-size: 0.72rem;">~' + walkMins + ' dk yürüme mesafesinde</div></div></div>';
+        });
+        container.innerHTML = html;
+    }
+
+    function filterPoiList(category, btn) {
+        document.querySelectorAll('#poiFilterButtons .filter-btn').forEach(function(b) {
+            b.classList.remove('active', 'btn-primary');
+            b.classList.add('btn-outline-primary');
+        });
+        if (btn) { btn.classList.add('active', 'btn-primary'); btn.classList.remove('btn-outline-primary'); }
+        if (category === 'all') renderPoiCards(allPoisData);
+        else if (category === 'Shopping') renderPoiCards(allPoisData.filter(function(x) { return x.category === 'Shopping' || x.category === 'Security'; }));
+        else renderPoiCards(allPoisData.filter(function(x) { return x.category === category; }));
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        updateKarotLegalNotice();
+        var rawReportEl = document.getElementById('rawAiReport');
+        if (rawReportEl) {
+            var body = document.getElementById('aiReportBody');
+            if (body) body.innerHTML = parseAiMarkdown(rawReportEl.innerText);
+        }
+        loadLocationIntelligence();
+    });
 
 </script>
 

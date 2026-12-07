@@ -21,12 +21,20 @@ namespace GMK360.Core.DTOs.Construction
         public int ShopGraceDays { get; set; } = 3;
 
         // ====================================================================
-        // 1. SAYFA (KÜNYE): 4 ALTIN EVRAK & İLK KABUL FİLTRESİ
+        // 1. SAYFA (KÜNYE): İLK KABUL EVRAKLARI, DÖNÜŞÜM SEBEBİ & KAROT FİLTRESİ
         // ====================================================================
         public string BuildingOrderType { get; set; } = ""; // Ayrık Nizam, Tek Yandan Bitişik Nizam, İki Yandan Bitişik Nizam
         public int OwnerPreConsensusRate { get; set; } = 0; // Malik Ön Uzlaşı Oranı (%)
+        public string TransformationReason { get; set; } = ""; // 6306_RiskliYapi, KarotSaglam_EkonomikDegil, KarotSaglam_ImarYenileme, Rezerv_OzelAlan, KatKarsiligi_Normal
+        public string CoreSampleStatus { get; set; } = ""; // HenuzAlinmadi, RiskliYapiCikti, SaglamCikti, EskiYenilenmeli
         public string? ImarCapiDocumentUrl { get; set; }
         public string? KararDefteriDocumentUrl { get; set; }
+        public string? KarotDocumentUrl { get; set; }
+
+        // 2. SAYFA KARAR KAPISI (Ön Tahmin -> İmar Durumu Talebi -> Teklif Kararı)
+        public string FeasibilityDecisionStage { get; set; } = ""; // ImarTalepEdildi, BeklemeyeAlindi, TeklifeUygun, TeklifeUygunDegil
+        public string? FeasibilityDecisionNote { get; set; }
+        public DateTime? FeasibilityDecisionAt { get; set; }
 
         // ====================================================================
         // 2. SAYFA (HIZLI ÖN ETÜD): TERAZİ & DÜKKAN / KİRA SİMÜLASYONU
