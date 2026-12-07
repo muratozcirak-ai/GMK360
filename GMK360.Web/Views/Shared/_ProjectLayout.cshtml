@@ -51,6 +51,22 @@
         : "bg-primary text-white";
 
     string stageBadgeStyle = isAnlasmaMode ? "background-color: #6f42c1;" : "";
+
+    int projPendingDocsCount = 0;
+    int projUrgentDocsCount = 0;
+    if (parsedPid > 0)
+    {
+        var todayRefP = DateTime.Today;
+        var limitRefP = todayRefP.AddDays(30);
+        var projDocQuery = DbContext.ProjectLegalDocuments.AsNoTracking()
+            .Where(d => d.ConstructionProjectId == parsedPid && d.IsActive && !d.IsDeleted && d.Status != "Alındı");
+        projPendingDocsCount = await projDocQuery.CountAsync();
+        projUrgentDocsCount = await projDocQuery.CountAsync(d =>
+            (d.DueDate.HasValue && d.DueDate.Value <= limitRefP)
+            || (d.ExpiryDate.HasValue && d.ExpiryDate.Value <= limitRefP)
+            || d.TrackingTag == "Vergi / Teşvik"
+            || d.TrackingTag == "Kritik");
+    }
 }
 
 
@@ -237,13 +253,54 @@
 
             
 
-            <!-- SAĞ: PROFİL MENÜSÜ -->
+            <!-- SAĞ: EVRAK RADARI, REHBER, ROL & HESABIM -->
             <div class="d-flex gap-2 align-items-center">
-                <!-- KALICI GÖRSEL KULLANIM KILAVUZU & REHBER BUTONU -->
-                <button type="button" class="btn btn-primary px-2.5 py-1 rounded-pill d-flex align-items-center gap-1 btn-sm shadow-xs fw-bold" data-bs-toggle="modal" data-bs-target="#gmkVisualGuideModal" style="font-size: 0.75rem; background: linear-gradient(135deg, #1e3a8a, #0284c7); border: none;" title="Görselli Adım Adım Sistem Kullanım Kılavuzu">
-                    <i class="bi bi-journal-richtext text-warning"></i>
-                    <span class="d-none d-sm-inline">Görsel Kılavuz</span>
-                </button>
+                @if (parsedPid > 0 && (effectivePerms.Contains(StaffPermissionHelper.PermArchive) || effectivePerms.Contains(StaffPermissionHelper.PermDna) || effectivePerms.Contains(StaffPermissionHelper.PermCandidate)))
+                {
+                    <button type="button" onclick="openGmkProjectDocRadar(@parsedPid)" class="btn @(projUrgentDocsCount > 0 ? "btn-danger text-white" : "btn-light border text-dark") px-2.5 py-1 rounded-pill d-flex align-items-center gap-1 btn-sm shadow-xs fw-bold" style="font-size: 0.75rem;" title="Bu Projenin Eksik Evrak, Sözleşme & Son Tarih Takibi">
+                        <i class="bi bi-file-earmark-check-fill @(projUrgentDocsCount > 0 ? "text-warning" : "text-primary")"></i>
+                        <span class="d-none d-sm-inline">Evraklar</span>
+                        @if (projUrgentDocsCount > 0)
+                        {
+                            <span class="badge bg-warning text-dark rounded-pill px-1.5" style="font-size: 0.68rem;">@projUrgentDocsCount Kritik</span>
+                        }
+                        else if (projPendingDocsCount > 0)
+                        {
+                            <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-1.5" style="font-size: 0.68rem;">@projPendingDocsCount</span>
+                        }
+                    </button>
+                }
+
+                <div class="dropdown">
+                    <button class="btn btn-light border text-dark px-2.5 py-1 rounded-pill dropdown-toggle d-flex align-items-center gap-1 btn-sm shadow-xs fw-semibold" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.75rem;" title="Sayfa Rehberi ve Kılavuz">
+                        <i class="bi bi-question-circle-fill text-primary"></i>
+                        <span class="d-none d-sm-inline">Rehber</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 mt-2" style="border-radius: 12px; min-width: 245px; font-size: 0.80rem;">
+                        <li>
+                            <button type="button" class="dropdown-item py-2 fw-semibold" onclick="window.openGmkContextualPageGuide && window.openGmkContextualPageGuide(true)">
+                                <i class="bi bi-lightbulb-fill text-warning me-2"></i>Bu Sayfa Ne İşe Yarar?
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item py-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#gmkVisualGuideModal">
+                                <i class="bi bi-journal-richtext text-primary me-2"></i>Görsel Kullanım Kılavuzu
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li class="px-3 py-1 text-muted fw-bold" style="font-size: 0.70rem;">SAYFA AÇILIŞ TERCİHİ</li>
+                        <li>
+                            <button type="button" class="dropdown-item py-1.5" data-gmk-open-mode="same" onclick="window.setGmkOpenMode && window.setGmkOpenMode('same')">
+                                🔄 Tek Sekme (Varsayılan)
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item py-1.5" data-gmk-open-mode="tab" onclick="window.setGmkOpenMode && window.setGmkOpenMode('tab')">
+                                ➕ Yeni Sekmede Aç
+                            </button>
+                        </li>
+                    </ul>
+                </div>
                 @if (isRealBoss)
                 {
                     <div class="dropdown">
@@ -937,119 +994,50 @@
                                     </a>
                                 </div>
 
-                                <!-- EK SAHA & MÜHENDİSLİK ARŞİVİ (SIFIR KAYIP GARANTİSİ - KAPALI ÇEKMECE) -->
+                                <!-- EK SAHA & MÜHENDİSLİK ARAÇLARI (TEKRARSIZ, VARSAYILAN KAPALI ÇEKMECE) -->
                                 <div class="border-top">
                                     <button class="btn btn-light w-100 text-start py-2 px-3 small fw-bold text-secondary d-flex justify-content-between align-items-center rounded-0" type="button" data-bs-toggle="collapse" data-bs-target="#santiyeExtraDrawer" aria-expanded="@(isEngPageOpen ? "true" : "false")">
-                                        <span><i class="bi bi-grid-fill me-1.5 text-primary"></i>Planlama, DNA & Ek Araçlar</span>
+                                        <span><i class="bi bi-grid-fill me-1.5 text-primary"></i>Diğer Araçlar &amp; Evrak</span>
                                         <i class="bi bi-chevron-down small"></i>
                                     </button>
                                     <div class="collapse @(isEngPageOpen ? "show" : "")" id="santiyeExtraDrawer">
-                                <div class="p-2 pb-1 d-none">
-                                    <a href="/ConstructionProject/Workspace/@pId" class="btn btn-primary w-100 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center py-1.5 mb-1" style="background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 100%); font-size: 0.80rem;">
-                                        <i class="bi bi-card-heading me-1.5 fs-6"></i> Proje Künyesi
-                                    </a>
-                                    <a href="/ConstructionProject/Index" class="btn btn-outline-danger w-100 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center py-1" style="font-size: 0.78rem;">
-                                        <i class="bi bi-arrow-left-circle-fill me-1.5 fs-6"></i> Tüm Projelere Dön
-                                    </a>
-                                </div>
-
-                                <hr class="text-muted mx-3 my-1">
-
-                                <div class="px-3 mb-1 mt-1 text-primary small fw-bold text-uppercase" style="font-size: 0.70rem;">
-                                    <i class="bi bi-cone-striped me-1"></i>Aktif Saha Operasyonu
-                                </div>
-
-                                <a href="/ConstructionProject/Details/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "Details" ? "active fw-bold" : "")">
-                                    <i class="bi bi-bar-chart-fill me-1.5 fs-6 @(currentAction == "Details" ? "text-white" : "text-primary")"></i> Şantiye Panosu
-                                </a>
-
-                                <a href="/Metraj/BuildingWorkflow/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "BuildingWorkflow" ? "active fw-bold text-white bg-primary border-primary" : "")">
-                                    <i class="fas fa-network-wired me-1.5 fs-6 text-warning"></i> Şantiye İş Akışı & Tedarik Masası
-                                </a>
-
-                                <a href="/PhaseTwo/OperationBoard/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "OperationBoard" ? "active fw-bold" : "")">
-                                    <i class="fas fa-calendar-alt me-1.5 fs-6 text-warning"></i> Operasyon Planı (Takvim)
-                                </a>
-
-                                <a href="/SiteDiary" class="list-group-item list-group-item-action py-2 @(currentController == "SiteDiary" ? "active fw-bold" : "")">
-                                    <i class="fas fa-memory me-1.5 fs-6 text-primary"></i> Yönetim Hafızası (Günlük)
-                                </a>
-
-                                <a href="/DailyTimesheets/ProjectTimesheet/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "ProjectTimesheet" ? "active fw-bold" : "")">
-                                    <i class="bi bi-people-fill me-1.5 fs-6 @(currentAction == "ProjectTimesheet" ? "text-white" : "text-secondary")"></i> Şantiye Puantajı
-                                </a>
-
-                                <a href="/LaborMobilization" class="list-group-item list-group-item-action py-2 @(currentController == "LaborMobilization" ? "active fw-bold" : "")">
-                                    <i class="fas fa-campground me-1.5 fs-6 text-danger"></i> İş Gücü & Mobilizasyon
-                                </a>
-
-                                <a href="/PhaseTwo/IsgChecklist/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "IsgChecklist" ? "active fw-bold" : "")">
-                                    <i class="fas fa-hard-hat me-1.5 fs-6 text-danger"></i> İSG Günlük Kontrol
-                                </a>
-
-                                <a href="/ConstructionProject/Equipment/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "Equipment" ? "active fw-bold" : "")">
-                                    <i class="fas fa-truck-monster me-1.5 fs-6 text-info"></i> Makine Parkı & Kiralık Vinç
-                                </a>
-
-                                <a href="/Inventory/Index/@pId" class="list-group-item list-group-item-action py-2 @(currentController == "Inventory" ? "active fw-bold" : "")">
-                                    <i class="bi bi-boxes me-1.5 fs-6 text-secondary"></i> Şantiye Deposu (İrsaliye)
-                                </a>
-
-                                @if (effectivePerms.Contains(StaffPermissionHelper.PermFinance))
-                                {
-                                    <a href="/ProjectFinance/Index/@pId" class="list-group-item list-group-item-action py-2 @(currentController == "ProjectFinance" ? "active fw-bold" : "")">
-                                        <i class="bi bi-wallet2 me-1.5 fs-6 @(currentController == "ProjectFinance" ? "text-white" : "text-success")"></i> Maliyet ve Finans
-                                    </a>
-                                }
-                                else
-                                {
-                                    <a href="/MobileTask/Index" class="list-group-item list-group-item-action py-2 text-primary fw-bold bg-primary bg-opacity-10">
-                                        <i class="bi bi-phone-fill me-1.5 fs-6 text-primary"></i> 📱 Saha Görev & Fotoğraf PWA
-                                    </a>
-                                }
-
-                                <a href="/ConstructionProject/Emergencies/@pId" class="list-group-item list-group-item-action py-2 position-relative @(currentAction == "Emergencies" ? "active fw-bold bg-warning text-dark border-warning" : "text-dark")">
-                                    <i class="bi bi-exclamation-triangle-fill me-1.5 fs-6 @(currentAction == "Emergencies" ? "text-dark" : "text-warning")"></i> Acil Durum / Bildirimler
-                                    <span class="position-absolute top-50 end-0 translate-middle-y me-3 badge bg-danger rounded-pill shadow-sm" style="animation: pulse 1.5s infinite;">2 Yeni</span>
-                                </a>
-
-                                @if (effectivePerms.Contains(StaffPermissionHelper.PermDna) || effectivePerms.Contains(StaffPermissionHelper.PermFinance))
-                                {
-                                    <!-- MÜHENDİSLİK, DNA, RESMİ EVRAK & PLANLAMA KISAYOLLARI (HİÇBİR LİNK KAYBOLMAZ) -->
-                                    <div class="border-top mt-1">
-                                        <button class="btn btn-light w-100 text-start py-2 px-3 small fw-bold text-dark d-flex justify-content-between align-items-center rounded-0" type="button" data-bs-toggle="collapse" data-bs-target="#santiyeEngLinks" aria-expanded="@(isEngPageOpen ? "true" : "false")">
-                                            <span><i class="fas fa-dna me-1.5 text-success"></i>Mühendislik, DNA & Evrak</span>
-                                            <i class="bi @(isEngPageOpen ? "bi-chevron-up" : "bi-chevron-down") small"></i>
-                                        </button>
-                                        <div class="collapse @(isEngPageOpen ? "show" : "")" id="santiyeEngLinks">
-                                            <a href="/PhaseZero/Index/@pId" class="list-group-item list-group-item-action py-2 @(currentController == "PhaseZero" ? "active fw-bold bg-danger text-white border-danger" : "text-danger fw-bold")">
-                                                <i class="bi bi-file-earmark-lock-fill me-1.5 fs-6 @(currentController == "PhaseZero" ? "text-white" : "text-danger")"></i> Faz 0: Resmi Evrak
-                                            </a>
-                                            <a href="/Metraj/DrawingArchive?projectId=@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "DrawingArchive" ? "active fw-bold bg-primary text-white border-primary" : "")">
-                                                <i class="bi bi-folder2-open me-1.5 fs-6 text-primary"></i> Kanat 1: Çizim Arşivi & Kabul
+                                        <a href="/ConstructionProject/Workspace/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "Workspace" ? "active fw-bold" : "")">
+                                            <i class="bi bi-card-heading me-1.5 fs-6 @(currentAction == "Workspace" ? "text-white" : "text-primary")"></i> Proje Künyesi &amp; Ortaklar
+                                        </a>
+                                        <a href="/PhaseZero/Index/@pId" class="list-group-item list-group-item-action py-2 @(currentController == "PhaseZero" ? "active fw-bold bg-danger text-white border-danger" : "text-danger fw-bold")">
+                                            <i class="bi bi-file-earmark-lock-fill me-1.5 fs-6 @(currentController == "PhaseZero" ? "text-white" : "text-danger")"></i> Evrak, Sözleşme &amp; Ruhsat
+                                        </a>
+                                        <a href="/PhaseTwo/OperationBoard/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "OperationBoard" ? "active fw-bold" : "")">
+                                            <i class="fas fa-calendar-alt me-1.5 fs-6 text-warning"></i> Operasyon Planı (Takvim)
+                                        </a>
+                                        <a href="/PhaseTwo/IsgChecklist/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "IsgChecklist" ? "active fw-bold" : "")">
+                                            <i class="fas fa-hard-hat me-1.5 fs-6 text-danger"></i> İSG Günlük Kontrol
+                                        </a>
+                                        <a href="/LaborMobilization" class="list-group-item list-group-item-action py-2 @(currentController == "LaborMobilization" ? "active fw-bold" : "")">
+                                            <i class="fas fa-campground me-1.5 fs-6 text-danger"></i> İş Gücü &amp; Mobilizasyon
+                                        </a>
+                                        <a href="/ConstructionProject/Equipment/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "Equipment" ? "active fw-bold" : "")">
+                                            <i class="fas fa-truck-monster me-1.5 fs-6 text-info"></i> Makine Parkı &amp; Vinç
+                                        </a>
+                                        <a href="/ConstructionProject/Emergencies/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "Emergencies" ? "active fw-bold bg-warning text-dark border-warning" : "text-dark")">
+                                            <i class="bi bi-exclamation-triangle-fill me-1.5 fs-6 text-warning"></i> Acil Durumlar
+                                        </a>
+                                        @if (effectivePerms.Contains(StaffPermissionHelper.PermDna) || effectivePerms.Contains(StaffPermissionHelper.PermFinance))
+                                        {
+                                            <a href="/Metraj/DrawingArchive?projectId=@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "DrawingArchive" ? "active fw-bold" : "")">
+                                                <i class="bi bi-folder2-open me-1.5 fs-6 text-primary"></i> Çizim Arşivi &amp; DWG
                                             </a>
                                             <a href="/Metraj/ProjectDNA/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "ProjectDNA" ? "active fw-bold" : "")">
-                                                <i class="fas fa-dna me-1.5 fs-6 text-success"></i> Kanat 2: Proje DNA (Hesaplama)
+                                                <i class="fas fa-dna me-1.5 fs-6 text-success"></i> Proje DNA &amp; Metraj
                                             </a>
-                                            <a href="/ConstructionProject/Analysis/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "Analysis" ? "active fw-bold bg-success text-white border-success" : "")">
-                                                <i class="bi bi-graph-up-arrow me-1.5 fs-6 @(currentAction == "Analysis" ? "text-white" : "text-success")"></i> 1. Aşama: İmar & Fizibilite
+                                            <a href="/ConstructionProject/Analysis/@pId" class="list-group-item list-group-item-action py-2 @(currentAction == "Analysis" ? "active fw-bold" : "")">
+                                                <i class="bi bi-graph-up-arrow me-1.5 fs-6 text-success"></i> İmar &amp; Fizibilite
                                             </a>
-                                            <a href="/ConstructionProject/Details/@pId#collapseFaz0" class="list-group-item list-group-item-action py-2">
-                                                <i class="bi bi-folder-fill me-1.5 fs-6 text-warning"></i> Evrak Yönetimi
-                                            </a>
-                                        </div>
+                                        }
+                                        <a href="javascript:void(0)" onclick="openSantiyeLocationModal(@pId)" class="list-group-item list-group-item-action py-2 text-danger fw-bold">
+                                            <i class="bi bi-geo-alt-fill me-1.5 fs-6 text-danger"></i> Şantiye Konumu &amp; Lojistik
+                                        </a>
                                     </div>
-                                }
-
-                                <!-- ŞANTİYE KONUMU & LOJİSTİK BUTONU -->
-                                <a href="javascript:void(0)" onclick="openSantiyeLocationModal(@pId)" class="list-group-item list-group-item-action py-2 text-danger fw-bold bg-danger bg-opacity-10 border-start border-4 border-danger" title="Lojistik, Yol Tarifi ve Tedarikçiye Konum Paylaş">
-                                    <i class="bi bi-geo-alt-fill me-1.5 fs-6 text-danger"></i> 📍 Şantiye Konumu & Lojistik
-                                </a>
-
-                                <div class="list-group-item bg-light fw-bold mt-2 text-uppercase text-center text-muted" style="font-size: 0.72rem;">
-                                    3. EVRE: AKTİF ŞANTİYE MODU
-                                    </div>
-                                </div>
                                 </div>
                             }
 
@@ -1469,6 +1457,83 @@
 
     </script>
 
+    <!-- PROJE EVRAK & SON TARİH RADARI MODALI (HER SAYFADAN TEK TIK) -->
+    <div class="modal fade" id="gmkProjectDocRadarModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                <div class="modal-header bg-dark text-white border-0 py-3">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0"><i class="bi bi-alarm-fill text-warning me-2"></i>Proje Evrak, Sözleşme &amp; Son Tarih Radarı</h5>
+                        <small class="text-white-50" id="gmkProjectDocRadarSubtitle">Bekleyen evraklar ve yaklaşan son tarihler</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3 bg-light" id="gmkProjectDocRadarBody" style="min-height: 200px;">
+                    <div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Yükleniyor...</div>
+                </div>
+                <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between">
+                    <a id="gmkProjectDocRadarFullLink" href="/PhaseZero/Index/@parsedPid" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold">
+                        <i class="bi bi-folder2-open me-1"></i> Evrak Masasını Aç (Tarih &amp; Dosya Gir) &rarr;
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Kapat</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        window.openGmkProjectDocRadar = function (projectId) {
+            if (!projectId || projectId <= 0) return;
+            var modalEl = document.getElementById('gmkProjectDocRadarModal');
+            var bodyEl = document.getElementById('gmkProjectDocRadarBody');
+            var subEl = document.getElementById('gmkProjectDocRadarSubtitle');
+            var fullLink = document.getElementById('gmkProjectDocRadarFullLink');
+            if (fullLink) fullLink.href = '/PhaseZero/Index/' + projectId;
+            if (!modalEl || !bodyEl) return;
+            bodyEl.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Evraklar kontrol ediliyor...</div>';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            fetch('/PhaseZero/ProjectRadar/' + projectId)
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (subEl && data.projectName) subEl.textContent = data.projectName + ' — Evrak & Son Tarih Durumu';
+                    if (!data.items || data.items.length === 0) {
+                        bodyEl.innerHTML = '<div class="text-center py-4 bg-white rounded-3 border text-muted"><i class="bi bi-folder-plus fs-2 text-primary d-block mb-2"></i>Bu proje için henüz evrak listesi oluşturulmamış. Aşağıdan <strong>Evrak Masasını Aç</strong> butonuna basıp şablonları çekebilirsiniz.</div>';
+                        return;
+                    }
+                    var html = '<div class="d-flex gap-2 mb-3 flex-wrap">' +
+                        '<span class="badge bg-success rounded-pill px-3 py-1.5">Tamamlanan: ' + data.completedCount + '</span>' +
+                        '<span class="badge bg-primary rounded-pill px-3 py-1.5">Bekleyen: ' + data.pendingCount + '</span>' +
+                        '<span class="badge ' + (data.urgentCount > 0 ? 'bg-danger' : 'bg-secondary') + ' rounded-pill px-3 py-1.5">Son Gün Yakın / Kritik: ' + data.urgentCount + '</span>' +
+                    '</div><div class="list-group shadow-xs rounded-3 overflow-hidden">';
+                    data.items.forEach(function (it) {
+                        var statusCls = it.isDone ? 'bg-success bg-opacity-10 text-success' : (it.isUrgent ? 'bg-danger bg-opacity-10 text-danger' : 'bg-warning bg-opacity-10 text-dark');
+                        var dayBadge = '';
+                        if (!it.isDone && it.daysLeft !== null && it.daysLeft !== undefined) {
+                            var cls = it.daysLeft <= 7 ? 'bg-danger text-white' : (it.daysLeft <= 30 ? 'bg-warning text-dark' : 'bg-light text-dark border');
+                            var txt = it.daysLeft < 0 ? (Math.abs(it.daysLeft) + 'g geçti') : (it.daysLeft === 0 ? 'BUGÜN' : (it.daysLeft + 'g kaldı'));
+                            dayBadge = '<span class="badge ' + cls + ' rounded-pill">' + txt + '</span>';
+                        }
+                        var tagBadge = it.trackingTag ? '<span class="badge bg-info bg-opacity-10 text-primary border border-primary-subtle rounded-pill">' + it.trackingTag + '</span>' : '';
+                        var locText = it.originalLocation ? (' • Aslı: ' + it.originalLocation) : '';
+                        var fileLink = it.hasFile ? ('<a href="' + it.filePath + '" target="_blank" onclick="event.stopPropagation();" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0" style="font-size:0.70rem;"><i class="bi bi-paperclip"></i> Dosya</a>') : '';
+                        html += '<div class="list-group-item p-2.5 d-flex justify-content-between align-items-center gap-2">' +
+                            '<div class="text-truncate">' +
+                                '<div class="fw-bold text-dark small text-truncate">' + (it.isDone ? '<i class="bi bi-check-circle-fill text-success me-1"></i>' : '') + it.documentName + '</div>' +
+                                '<div class="text-muted" style="font-size:0.73rem;">' + it.stage + (it.assignedUserId ? ' • ' + it.assignedUserId : '') + locText + '</div>' +
+                            '</div>' +
+                            '<div class="d-flex align-items-center gap-1 flex-shrink-0">' +
+                                tagBadge + dayBadge + fileLink +
+                                '<span class="badge ' + statusCls + ' rounded-pill px-2">' + it.status + '</span>' +
+                            '</div>' +
+                        '</div>';
+                    });
+                    html += '</div>';
+                    bodyEl.innerHTML = html;
+                })
+                .catch(function () {
+                    bodyEl.innerHTML = '<div class="alert alert-danger mb-0">Proje evrak radarı yüklenemedi.</div>';
+                });
+        };
+    </script>
     @await Html.PartialAsync("_VisualUserGuideModalPartial")
     <partial name="_PwaScriptsPartial" />
 </body>

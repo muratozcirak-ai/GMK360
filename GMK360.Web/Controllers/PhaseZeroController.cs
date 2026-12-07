@@ -287,13 +287,16 @@ namespace GMK360.Web.Controllers
                 additionalCost = doc.AdditionalCost ?? 0,
                 originalLocation = doc.OriginalLocation,
                 linkedPhaseCategory = doc.LinkedPhaseCategory,
-                filePath = doc.FilePath
+                filePath = doc.FilePath,
+                dueDate = doc.DueDate?.ToString("yyyy-MM-dd"),
+                expiryDate = doc.ExpiryDate?.ToString("yyyy-MM-dd"),
+                trackingTag = doc.TrackingTag ?? ""
             });
         }
 
         [HttpPost("PhaseZero/UpdateDoc")]
         [IgnoreAntiforgeryToken]
-        public async Task<IActionResult> UpdateDoc(int id, string status, string assignedUserId, string institutionContact, decimal? documentFee, decimal? additionalCost, string originalLocation, GMK360.Core.Entities.Construction.BudgetPhaseCategory? linkedPhaseCategory, Microsoft.AspNetCore.Http.IFormFile uploadedFile)
+        public async Task<IActionResult> UpdateDoc(int id, string status, string assignedUserId, string institutionContact, decimal? documentFee, decimal? additionalCost, string originalLocation, GMK360.Core.Entities.Construction.BudgetPhaseCategory? linkedPhaseCategory, DateTime? dueDate, DateTime? expiryDate, string? trackingTag, Microsoft.AspNetCore.Http.IFormFile uploadedFile)
         {
             var doc = await _context.ProjectLegalDocuments.FindAsync(id);
             if (doc == null) return NotFound();
@@ -307,6 +310,13 @@ namespace GMK360.Web.Controllers
             doc.AdditionalCost = additionalCost;
             doc.OriginalLocation = originalLocation;
             doc.LinkedPhaseCategory = linkedPhaseCategory;
+            doc.DueDate = dueDate;
+            doc.ExpiryDate = expiryDate;
+            doc.TrackingTag = string.IsNullOrWhiteSpace(trackingTag) ? null : trackingTag.Trim();
+            if (status == "Alındı" && !doc.CompletedDate.HasValue)
+            {
+                doc.CompletedDate = DateTime.UtcNow;
+            }
 
             if (uploadedFile != null && uploadedFile.Length > 0)
             {
@@ -452,7 +462,7 @@ namespace GMK360.Web.Controllers
 
         [HttpPost("PhaseZero/AddCustomDoc")]
         [IgnoreAntiforgeryToken]
-        public async Task<IActionResult> AddCustomDoc(int projectId, string stage, string documentName, decimal? documentFee, string? assignedUserId)
+        public async Task<IActionResult> AddCustomDoc(int projectId, string stage, string documentName, decimal? documentFee, string? assignedUserId, DateTime? dueDate = null, string? trackingTag = null)
         {
             if (projectId <= 0 || string.IsNullOrWhiteSpace(documentName))
                 return RedirectToAction("Index", new { projectId });
@@ -469,6 +479,8 @@ namespace GMK360.Web.Controllers
                 EstimatedCost = fee,
                 ActualCost = 0,
                 AdditionalCost = 0,
+                DueDate = dueDate,
+                TrackingTag = string.IsNullOrWhiteSpace(trackingTag) ? null : trackingTag.Trim(),
                 IsCustom = true,
                 DisplayOrder = 1
             };
@@ -540,6 +552,155 @@ namespace GMK360.Web.Controllers
                 return Redirect(confReturnUrl);
             }
             return RedirectToAction("Index", new { projectId = doc.ConstructionProjectId });
+        }
+
+        [HttpGet("PhaseZero/ProjectRadar/{projectId}")]
+        public async Task<IActionResult> ProjectRadar(int projectId)
+        {
+            var project = await _context.ConstructionProjects.AsNoTracking()
+                .Where(p => p.Id == projectId)
+                .Select(p => new { p.Id, p.Name, p.Status })
+                .FirstOrDefaultAsync();
+            if (project == null) return NotFound();
+
+            var today = DateTime.Today;
+            var rawDocs = await _context.ProjectLegalDocuments.AsNoTracking()
+                .Where(d => d.ConstructionProjectId == projectId && d.IsActive && !d.IsDeleted)
+                .OrderBy(d => d.DueDate == null ? 1 : 0)
+                .ThenBy(d => d.DueDate)
+                .ThenBy(d => d.DisplayOrder)
+                .Select(d => new
+                {
+                    d.Id,
+                    d.DocumentName,
+                    d.Stage,
+                    d.Status,
+                    d.DueDate,
+                    d.ExpiryDate,
+                    d.TrackingTag,
+                    d.AssignedUserId,
+                    d.OriginalLocation,
+                    d.FilePath
+                })
+                .ToListAsync();
+
+            var items = rawDocs.Select(d =>
+            {
+                var targetDate = d.DueDate ?? d.ExpiryDate;
+                int? daysLeft = targetDate.HasValue ? (int?)(targetDate.Value.Date - today).Days : null;
+                bool isDone = d.Status == "Alındı";
+                bool isUrgent = !isDone && ((daysLeft.HasValue && daysLeft.Value <= 30) || d.TrackingTag == "Vergi / Teşvik" || d.TrackingTag == "Kritik");
+                return new
+                {
+                    d.Id,
+                    documentName = d.DocumentName,
+                    stage = d.Stage ?? "Genel",
+                    status = d.Status,
+                    dueDate = d.DueDate?.ToString("dd.MM.yyyy"),
+                    expiryDate = d.ExpiryDate?.ToString("dd.MM.yyyy"),
+                    daysLeft,
+                    trackingTag = d.TrackingTag,
+                    assignedUserId = d.AssignedUserId,
+                    originalLocation = d.OriginalLocation,
+                    hasFile = !string.IsNullOrWhiteSpace(d.FilePath),
+                    filePath = d.FilePath,
+                    isDone,
+                    isUrgent
+                };
+            }).OrderByDescending(x => !x.isDone && x.isUrgent)
+              .ThenBy(x => x.isDone ? 1 : 0)
+              .ThenBy(x => x.daysLeft ?? 9999)
+              .ToList();
+
+            return Json(new
+            {
+                projectId = project.Id,
+                projectName = project.Name,
+                totalCount = items.Count,
+                completedCount = items.Count(x => x.isDone),
+                pendingCount = items.Count(x => !x.isDone),
+                urgentCount = items.Count(x => x.isUrgent),
+                items
+            });
+        }
+
+        [HttpGet("PhaseZero/AgencyRadar")]
+        public async Task<IActionResult> AgencyRadar()
+        {
+            var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var agencyId = string.IsNullOrEmpty(userId)
+                ? 0
+                : await _context.AgencyConsultants.AsNoTracking()
+                    .Where(c => c.UserId == userId && c.IsActive)
+                    .Select(c => c.AgencyId)
+                    .FirstOrDefaultAsync();
+
+            if (agencyId == 0)
+            {
+                return Json(new { pendingCount = 0, urgentCount = 0, items = Array.Empty<object>() });
+            }
+
+            var today = DateTime.Today;
+            var rawDocs = await _context.ProjectLegalDocuments.AsNoTracking()
+                .Include(d => d.ConstructionProject)
+                .Where(d => d.ConstructionProject != null
+                    && d.ConstructionProject.AgencyId == agencyId
+                    && !d.ConstructionProject.IsDeleted
+                    && d.IsActive
+                    && !d.IsDeleted
+                    && d.Status != "Alındı")
+                .OrderBy(d => d.DueDate == null ? 1 : 0)
+                .ThenBy(d => d.DueDate)
+                .ThenBy(d => d.Id)
+                .Take(120)
+                .Select(d => new
+                {
+                    d.Id,
+                    projectId = d.ConstructionProjectId,
+                    projectName = d.ConstructionProject.Name,
+                    d.DocumentName,
+                    d.Stage,
+                    d.Status,
+                    d.DueDate,
+                    d.ExpiryDate,
+                    d.TrackingTag,
+                    d.AssignedUserId,
+                    d.OriginalLocation
+                })
+                .ToListAsync();
+
+            var items = rawDocs.Select(d =>
+            {
+                var targetDate = d.DueDate ?? d.ExpiryDate;
+                int? daysLeft = targetDate.HasValue ? (int?)(targetDate.Value.Date - today).Days : null;
+                bool isUrgent = (daysLeft.HasValue && daysLeft.Value <= 30) || d.TrackingTag == "Vergi / Teşvik" || d.TrackingTag == "Kritik";
+                return new
+                {
+                    d.Id,
+                    d.projectId,
+                    d.projectName,
+                    documentName = d.DocumentName,
+                    stage = d.Stage ?? "Genel",
+                    status = d.Status,
+                    dueDate = d.DueDate?.ToString("dd.MM.yyyy"),
+                    expiryDate = d.ExpiryDate?.ToString("dd.MM.yyyy"),
+                    daysLeft,
+                    trackingTag = d.TrackingTag,
+                    assignedUserId = d.AssignedUserId,
+                    originalLocation = d.OriginalLocation,
+                    isUrgent
+                };
+            }).OrderByDescending(x => x.isUrgent)
+              .ThenBy(x => x.daysLeft ?? 9999)
+              .Take(40)
+              .ToList();
+
+            return Json(new
+            {
+                pendingCount = rawDocs.Count,
+                urgentCount = items.Count(x => x.isUrgent),
+                items
+            });
         }
     }
 }

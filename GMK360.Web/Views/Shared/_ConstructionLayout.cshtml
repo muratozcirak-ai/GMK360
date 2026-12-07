@@ -26,6 +26,27 @@
     var effectivePerms = StaffPermissionHelper.GetEffectivePermissions(currentConsultant?.Role, currentUser?.ActiveModules, previewCookie);
     bool isPreviewActive = !string.IsNullOrWhiteSpace(previewCookie) && !previewCookie.Equals("owner", StringComparison.OrdinalIgnoreCase);
     string currentUrl = Context.Request.Path + Context.Request.QueryString;
+
+    int agencyPendingDocsCount = 0;
+    int agencyUrgentDocsCount = 0;
+    if (currentAgency != null)
+    {
+        var todayRef = DateTime.Today;
+        var limitRef = todayRef.AddDays(30);
+        var radarQuery = DbContext.ProjectLegalDocuments.AsNoTracking()
+            .Where(d => d.ConstructionProject != null
+                && d.ConstructionProject.AgencyId == currentAgency.Id
+                && !d.ConstructionProject.IsDeleted
+                && d.IsActive
+                && !d.IsDeleted
+                && d.Status != "Alındı");
+        agencyPendingDocsCount = await radarQuery.CountAsync();
+        agencyUrgentDocsCount = await radarQuery.CountAsync(d =>
+            (d.DueDate.HasValue && d.DueDate.Value <= limitRef)
+            || (d.ExpiryDate.HasValue && d.ExpiryDate.Value <= limitRef)
+            || d.TrackingTag == "Vergi / Teşvik"
+            || d.TrackingTag == "Kritik");
+    }
 }
 
 <!DOCTYPE html>
@@ -104,72 +125,53 @@
                 <span class="fw-bold text-uppercase text-dark text-truncate" style="font-size: 0.85rem; max-width: 320px;">@currentCompanyName</span>
             </div>
             
-            <!-- SAĞ: PROFİL & BİLGİ MENÜSÜ -->
+            <!-- SAĞ: EVRAK RADARI, REHBER, ROL & HESABIM (SADE TEK ODAKLI ÜST BAR) -->
             <div class="d-flex gap-2 align-items-center">
-                
-                <!-- Acil Durum / Bildirim Zili -->
-                <div class="dropdown me-1">
-                    <button class="btn btn-light rounded-circle shadow-xs position-relative d-flex justify-content-center align-items-center p-0" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 30px; height: 30px;" title="Acil Durumlar & Bildirimler">
-                        <i class="bi bi-bell-fill text-secondary fs-6"></i>
-                        <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle" style="animation: pulse 1.5s infinite;">
-                            <span class="visually-hidden">Yeni Bildirimler</span>
-                        </span>
+                @if (User.Identity.IsAuthenticated && effectivePerms.Contains(StaffPermissionHelper.PermArchive))
+                {
+                    <button type="button" onclick="openGmkAgencyDocRadar()" class="btn @(agencyUrgentDocsCount > 0 ? "btn-danger text-white" : "btn-light border text-dark") px-2.5 py-1 rounded-pill d-flex align-items-center gap-1 btn-sm shadow-xs fw-bold" style="font-size: 0.75rem;" title="Tüm Projelerdeki Eksik Evrak, Sözleşme ve Yıl Sonu/Vergi Son Tarihleri">
+                        <i class="bi bi-file-earmark-check-fill @(agencyUrgentDocsCount > 0 ? "text-warning" : "text-primary")"></i>
+                        <span class="d-none d-md-inline">Evrak Radarı</span>
+                        @if (agencyUrgentDocsCount > 0)
+                        {
+                            <span class="badge bg-warning text-dark rounded-pill px-1.5" style="font-size: 0.68rem;">@agencyUrgentDocsCount Kritik</span>
+                        }
+                        else if (agencyPendingDocsCount > 0)
+                        {
+                            <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-1.5" style="font-size: 0.68rem;">@agencyPendingDocsCount</span>
+                        }
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 mt-2 p-0" style="border-radius: 12px; min-width: 320px;">
-                        <li class="bg-danger text-white px-3 py-2 fw-bold rounded-top-3 d-flex justify-content-between align-items-center">
-                            <span style="font-size: 0.82rem;"><i class="bi bi-exclamation-triangle-fill me-1"></i> Acil Şantiye Bildirimleri</span>
-                            <span class="badge bg-light text-danger rounded-pill" style="font-size: 0.70rem;">2 Yeni</span>
+                }
+
+                <div class="dropdown">
+                    <button class="btn btn-light border text-dark px-2.5 py-1 rounded-pill dropdown-toggle d-flex align-items-center gap-1 btn-sm shadow-xs fw-semibold" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.75rem;" title="Sayfa Rehberi ve Kılavuz">
+                        <i class="bi bi-question-circle-fill text-primary"></i>
+                        <span class="d-none d-sm-inline">Rehber</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 mt-2" style="border-radius: 12px; min-width: 245px; font-size: 0.80rem;">
+                        <li>
+                            <button type="button" class="dropdown-item py-2 fw-semibold" onclick="window.openGmkContextualPageGuide && window.openGmkContextualPageGuide(true)">
+                                <i class="bi bi-lightbulb-fill text-warning me-2"></i>Bu Sayfa Ne İşe Yarar?
+                            </button>
                         </li>
-                        <li class="list-group list-group-flush">
-                            <a href="#" class="list-group-item list-group-item-action p-2 border-bottom border-light" style="font-size: 0.78rem;">
-                                <div class="d-flex w-100 justify-content-between mb-0.5">
-                                    <h6 class="mb-0 fw-bold text-danger" style="font-size: 0.80rem;"><i class="bi bi-cone-striped me-1"></i> Beton Pompası Arızası</h6>
-                                    <small class="text-muted" style="font-size: 0.68rem;">10 dk önce</small>
-                                </div>
-                                <p class="mb-0 small text-dark" style="font-size: 0.74rem;">Beyaz Konak şantiyesinde döküm durdu.</p>
-                            </a>
-                            <a href="#" class="list-group-item list-group-item-action p-2" style="font-size: 0.78rem;">
-                                <div class="d-flex w-100 justify-content-between mb-0.5">
-                                    <h6 class="mb-0 fw-bold text-warning" style="font-size: 0.80rem;"><i class="bi bi-box-seam me-1"></i> Demir Stoğu Kritik</h6>
-                                    <small class="text-muted" style="font-size: 0.68rem;">1 saat önce</small>
-                                </div>
-                                <p class="mb-0 small text-dark" style="font-size: 0.74rem;">Merkez Depo'da 14'lük nervürlü demir seviyesi azaldı.</p>
-                            </a>
+                        <li>
+                            <button type="button" class="dropdown-item py-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#gmkVisualGuideModal">
+                                <i class="bi bi-journal-richtext text-primary me-2"></i>Görsel Kullanım Kılavuzu
+                            </button>
                         </li>
-                        <li class="bg-light px-3 py-1.5 text-center rounded-bottom-3 border-top">
-                            <a href="#" class="text-decoration-none fw-bold small text-primary" style="font-size: 0.75rem;">Tüm Acil Durumları Gör</a>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li class="px-3 py-1 text-muted fw-bold" style="font-size: 0.70rem;">SAYFA AÇILIŞ TERCİHİ</li>
+                        <li>
+                            <button type="button" class="dropdown-item py-1.5" data-gmk-open-mode="same" onclick="window.setGmkOpenMode && window.setGmkOpenMode('same')">
+                                🔄 Tek Sekme (Varsayılan)
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item py-1.5" data-gmk-open-mode="tab" onclick="window.setGmkOpenMode && window.setGmkOpenMode('tab')">
+                                ➕ Yeni Sekmede Aç
+                            </button>
                         </li>
                     </ul>
-                </div>
-
-                <!-- Hava Durumu (Bölge Seçimli) -->
-                <div class="d-none d-md-flex align-items-center bg-light rounded-pill px-2 py-0.5 border shadow-xs">
-                    <i class="bi bi-cloud-sun text-primary fs-6 me-1"></i>
-                    <select class="form-select form-select-sm border-0 bg-transparent text-navy fw-bold py-0 ps-0 pe-3" style="box-shadow: none; width: auto; font-size: 0.78rem;" title="Şantiye Lokasyonu Seçin">
-                        <option value="ist" selected>İstanbul, Ataşehir (22°C)</option>
-                        <option value="ank">Ankara, Çankaya (18°C)</option>
-                        <option value="izm">İzmir, Bornova (25°C)</option>
-                    </select>
-                </div>
-
-                <!-- Giriş Saati ve Kullanıcı -->
-                <div class="d-none d-lg-block text-end lh-sm border-end pe-2">
-                    <div class="text-navy fw-bold" style="font-size: 0.78rem;"><i class="bi bi-person-check-fill text-success me-1"></i> @(User.Identity.IsAuthenticated ? User.Identity.Name : "Mimar Sinan")</div>
-                    <div class="text-muted" style="font-size: 0.68rem;"><i class="bi bi-clock-history me-1"></i> Giriş: @DateTime.Now.ToString("HH:mm") | <span id="liveClock" class="fw-bold">@DateTime.Now.ToString("HH:mm:ss")</span></div>
-                </div>
-
-                <!-- BU SAYFA NE İŞE YARAR? (BAĞLAMSAL SAYFA REHBERİ) -->
-                <button type="button" class="btn btn-warning text-dark px-2.5 py-1 rounded-pill d-flex align-items-center gap-1 btn-sm shadow-xs fw-bold" onclick="window.openGmkContextualPageGuide && window.openGmkContextualPageGuide(true)" style="font-size: 0.75rem;" title="Bu Ekranın Amacı ve Kullanım Rehberi">
-                    <i class="bi bi-lightbulb-fill text-danger"></i>
-                    <span class="d-none d-sm-inline">Bu Sayfa Ne İşe Yarar?</span>
-                </button>
-
-                <!-- KALICI GÖRSEL KULLANIM KILAVUZU & REHBER BUTONU -->
-                <button type="button" class="btn btn-primary px-2.5 py-1 rounded-pill d-flex align-items-center gap-1 btn-sm shadow-xs fw-bold" data-bs-toggle="modal" data-bs-target="#gmkVisualGuideModal" style="font-size: 0.75rem; background: linear-gradient(135deg, #1e3a8a, #0284c7); border: none;" title="Görselli Adım Adım Sistem Kullanım Kılavuzu">
-                    <i class="bi bi-journal-richtext text-warning"></i>
-                    <span class="d-none d-sm-inline">Görsel Kılavuz</span>
-                </button>
-                <div class="d-none">
                 </div>
 
                 @if (isRealBoss)
@@ -740,6 +742,71 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
 
     @{ ViewData["FeedbackModule"] ??= "InsaatYonetimi"; }
+    <!-- ŞİRKET GENELİ EVRAK & SON TARİH RADARI MODALI -->
+    <div class="modal fade" id="gmkAgencyDocRadarModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                <div class="modal-header bg-dark text-white border-0 py-3">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0"><i class="bi bi-alarm-fill text-warning me-2"></i>Evrak, Sözleşme &amp; Son Tarih Radarı</h5>
+                        <small class="text-white-50">Tüm projelerde bekleyen, yıl sonu vergi/teşvik veya son günü yaklaşan evraklar</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3 bg-light" id="gmkAgencyDocRadarBody" style="min-height: 200px;">
+                    <div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Yükleniyor...</div>
+                </div>
+                <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between">
+                    <a href="/DocumentArchive/Index?context=construction" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-bold">
+                        <i class="bi bi-folder2-open me-1"></i> Genel Evrak Arşivi
+                    </a>
+                    <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Kapat</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        window.openGmkAgencyDocRadar = function () {
+            var modalEl = document.getElementById('gmkAgencyDocRadarModal');
+            var bodyEl = document.getElementById('gmkAgencyDocRadarBody');
+            if (!modalEl || !bodyEl) return;
+            bodyEl.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Evraklar taranıyor...</div>';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            fetch('/PhaseZero/AgencyRadar')
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (!data.items || data.items.length === 0) {
+                        bodyEl.innerHTML = '<div class="text-center py-4 bg-white rounded-3 border text-muted"><i class="bi bi-check2-circle fs-2 text-success d-block mb-2"></i><strong>Harika!</strong> Şu an acil bekleyen resmi evrak veya sözleşme görünmüyor.</div>';
+                        return;
+                    }
+                    var html = '<div class="d-flex gap-2 mb-3 flex-wrap">' +
+                        '<span class="badge bg-primary rounded-pill px-3 py-1.5">Toplam Bekleyen: ' + data.pendingCount + '</span>' +
+                        '<span class="badge ' + (data.urgentCount > 0 ? 'bg-danger' : 'bg-secondary') + ' rounded-pill px-3 py-1.5">Son Gün Yakın / Kritik: ' + data.urgentCount + '</span>' +
+                    '</div><div class="list-group shadow-xs rounded-3 overflow-hidden">';
+                    data.items.forEach(function (it) {
+                        var dayBadge = '';
+                        if (it.daysLeft !== null && it.daysLeft !== undefined) {
+                            var cls = it.daysLeft <= 7 ? 'bg-danger text-white' : (it.daysLeft <= 30 ? 'bg-warning text-dark' : 'bg-light text-dark border');
+                            var txt = it.daysLeft < 0 ? (Math.abs(it.daysLeft) + ' gün geçti') : (it.daysLeft === 0 ? 'BUGÜN' : (it.daysLeft + ' gün kaldı'));
+                            dayBadge = '<span class="badge ' + cls + ' rounded-pill">' + txt + '</span>';
+                        }
+                        var tagBadge = it.trackingTag ? '<span class="badge bg-info bg-opacity-10 text-primary border border-primary-subtle rounded-pill">' + it.trackingTag + '</span>' : '';
+                        html += '<a href="/PhaseZero/Index/' + it.projectId + '" class="list-group-item list-group-item-action p-2.5 d-flex justify-content-between align-items-center gap-2">' +
+                            '<div class="text-truncate">' +
+                                '<div class="fw-bold text-dark small text-truncate">' + it.documentName + '</div>' +
+                                '<div class="text-muted" style="font-size:0.74rem;"><i class="bi bi-building me-1"></i>' + it.projectName + ' • ' + it.status + (it.assignedUserId ? ' • Sorumlu: ' + it.assignedUserId : '') + '</div>' +
+                            '</div>' +
+                            '<div class="d-flex align-items-center gap-1 flex-shrink-0">' + tagBadge + dayBadge + '<i class="bi bi-chevron-right text-muted small ms-1"></i></div>' +
+                        '</a>';
+                    });
+                    html += '</div>';
+                    bodyEl.innerHTML = html;
+                })
+                .catch(function () {
+                    bodyEl.innerHTML = '<div class="alert alert-danger mb-0">Evrak radarı yüklenemedi.</div>';
+                });
+        };
+    </script>
     @await Html.PartialAsync("_FeedbackWidgetPartial")
     @await Html.PartialAsync("_VisualUserGuideModalPartial")
     <partial name="_PwaScriptsPartial" />

@@ -445,14 +445,14 @@
     }
 
     // =========================================================================
-    // GMK360 AKILLI ÇOKLU EKRAN (YENİ PENCERE & YENİ SEKME) MOTORU
+    // GMK360 SAYFA AÇILIŞ MOTORU (VARSAYILAN: AYNI SEKME / TEK ODAKLI AKIŞ)
     // =========================================================================
     window.getGmkOpenMode = function () {
-        return localStorage.getItem('gmk360_open_mode') || 'tab';
+        return localStorage.getItem('gmk360_open_mode_v2') || 'same';
     };
 
     window.setGmkOpenMode = function (mode) {
-        localStorage.setItem('gmk360_open_mode', mode);
+        localStorage.setItem('gmk360_open_mode_v2', mode);
         updateGmkMultiScreenBadge();
     };
 
@@ -541,37 +541,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        // 1. Üst Bara "Çoklu Ekran (Yeni Sekme / Pencere)" Seçici Ekle
-        var guideBtn = document.querySelector('[data-bs-target="#gmkVisualGuideModal"]');
-        if (guideBtn && guideBtn.parentElement && !document.getElementById('gmkMultiScreenDropdown')) {
-            var wrap = document.createElement('div');
-            wrap.className = 'dropdown d-inline-block';
-            wrap.id = 'gmkMultiScreenDropdown';
-            wrap.innerHTML =
-                '<button class="btn btn-light border text-dark px-2.5 py-1 rounded-pill dropdown-toggle d-flex align-items-center gap-1 btn-sm shadow-xs fw-semibold" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.74rem;" title="Sayfa ve Proje Açılış Tercihi (Yan Yana Karşılaştırma Modu)">' +
-                    '<i class="bi bi-window-stack text-primary"></i>' +
-                    '<span class="d-none d-lg-inline" id="gmkMultiScreenModeLabel">Yeni Sekme</span>' +
-                '</button>' +
-                '<ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 mt-2" style="border-radius: 12px; min-width: 315px; font-size: 0.79rem;">' +
-                    '<li class="px-3 py-1.5 border-bottom bg-light rounded-top-3 text-muted fw-bold small">' +
-                        '🪟 ÇOKLU EKRAN & YAN YANA İNCELEME MODU' +
-                    '</li>' +
-                    '<li><a class="dropdown-item py-1.5" href="javascript:void(0)" data-gmk-open-mode="tab" onclick="setGmkOpenMode(\'tab\')">' +
-                        '➕ <strong>Yeni Sekme (Varsayılan):</strong> Proje ve Modülleri Yeni Sekmede Aç' +
-                    '</a></li>' +
-                    '<li><a class="dropdown-item py-1.5" href="javascript:void(0)" data-gmk-open-mode="smart" onclick="setGmkOpenMode(\'smart\')">' +
-                        '✨ <strong>Akıllı Sekme:</strong> Proje/Modül Geçişlerini Yeni Sekmede Aç' +
-                    '</a></li>' +
-                    '<li><a class="dropdown-item py-1.5" href="javascript:void(0)" data-gmk-open-mode="window" onclick="setGmkOpenMode(\'window\')">' +
-                        '🪟 <strong>Yan Yana 2 Ekran (Yeni Pencere):</strong> Tıklanan Yeri Ayrı Pencerede Aç' +
-                    '</a></li>' +
-                    '<li><a class="dropdown-item py-1.5" href="javascript:void(0)" data-gmk-open-mode="same" onclick="setGmkOpenMode(\'same\')">' +
-                        '🔄 <strong>Klasik Mod:</strong> Aynı Sekmede Aç' +
-                    '</a></li>' +
-                '</ul>';
-            guideBtn.parentElement.insertBefore(wrap, guideBtn.nextSibling);
-            updateGmkMultiScreenBadge();
-        }
+        // Varsayılan tek-sekme modunda üst bar sade tutulur; sadece açıkça 'tab'/'window'/'smart' seçilirse çoklu ekran yakalanır.
 
         // 2. Sol Menüdeki Her Linkin Yanına Hızlı "↗ Yeni Sekme" ve "🪟 Yeni Pencere" İkonu Ekle
         if (false) document.querySelectorAll('.list-group-item-action[href]').forEach(function (link) {

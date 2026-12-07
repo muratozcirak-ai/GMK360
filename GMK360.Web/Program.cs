@@ -640,6 +640,12 @@ using (var schemaScope = app.Services.CreateScope())
                     CONSTRAINT [FK_BuildingDecisionAttachments_SystemMeetings_SystemMeetingId] FOREIGN KEY ([SystemMeetingId]) REFERENCES [dbo].[SystemMeetings] ([Id]) ON DELETE CASCADE
                 );
             END
+            IF COL_LENGTH(N'dbo.ProjectLegalDocuments', N'DueDate') IS NULL
+                ALTER TABLE [dbo].[ProjectLegalDocuments] ADD [DueDate] datetime2 NULL;
+            IF COL_LENGTH(N'dbo.ProjectLegalDocuments', N'ExpiryDate') IS NULL
+                ALTER TABLE [dbo].[ProjectLegalDocuments] ADD [ExpiryDate] datetime2 NULL;
+            IF COL_LENGTH(N'dbo.ProjectLegalDocuments', N'TrackingTag') IS NULL
+                ALTER TABLE [dbo].[ProjectLegalDocuments] ADD [TrackingTag] nvarchar(80) NULL;
         ");
         await GMK360.Web.Services.KmkGuideSeederService.EnsureKmkGuidesSeededAsync(schemaDb);
     }

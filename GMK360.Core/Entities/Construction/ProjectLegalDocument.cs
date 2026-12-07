@@ -22,6 +22,9 @@ namespace GMK360.Core.Entities.Construction
         
         public DateTime? StartDate { get; set; }
         public DateTime? CompletedDate { get; set; }
+        public DateTime? DueDate { get; set; } // Son Yetişme / Teslim Tarihi (Vergi indirimi, ruhsat, sözleşme vb.)
+        public DateTime? ExpiryDate { get; set; } // Geçerlilik Bitiş Tarihi
+        public string? TrackingTag { get; set; } // Öncelik / Kategori Etiketi (Vergi / Teşvik, Ruhsat, Sözleşme vb.)
         
         public decimal? EstimatedCost { get; set; } 
         public decimal? ActualCost { get; set; } 
