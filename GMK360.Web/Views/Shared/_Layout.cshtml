@@ -430,7 +430,15 @@
     <partial name="_PwaScriptsPartial" />
     
     @await RenderSectionAsync("Scripts", required: false)
-    <partial name="_AiChatWidget" />
+    @if (Context.Items["TenantAgencyId"] == null
+        && !Context.Request.Path.StartsWithSegments("/TenantPortal")
+        && (Context.Items["TenantComplexId"] != null
+            || Context.Items["TenantBuildingId"] != null
+            || Context.Items["TenantManagementCompanyId"] != null
+            || (showFacility && !showConstruction)))
+    {
+        <partial name="_AiChatWidget" />
+    }
 <script>
         function updateNavClock() {
             const now = new Date();
