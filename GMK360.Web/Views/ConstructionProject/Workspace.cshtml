@@ -757,7 +757,7 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 
 <div class="input-group">
 
-<input type="number" step="any" name="totalLandArea" class="form-control rounded-start-3" value="@Model.TotalLandArea"  />
+<input type="number" step="any" name="totalLandArea" class="form-control rounded-start-3" value="@Model.TotalLandArea?.ToString(System.Globalization.CultureInfo.InvariantCulture)"  />
 
 <span class="input-group-text rounded-end-3">m²</span>
 
@@ -771,9 +771,9 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 
 <div class="input-group">
 
-<input type="text" name="latitude" id="latInput" class="form-control bg-light" value="@Model.Latitude"  readonly />
+<input type="text" name="latitude" id="latInput" class="form-control bg-light" value="@Model.Latitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)"  readonly />
 
-<input type="text" name="longitude" id="lngInput" class="form-control bg-light" value="@Model.Longitude"  readonly />
+<input type="text" name="longitude" id="lngInput" class="form-control bg-light" value="@Model.Longitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)"  readonly />
 
 <button class="btn btn-outline-secondary" type="button" onclick="openMapModal()" title="Haritadan Konum Seç">
 
@@ -785,7 +785,7 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 
 {
 
-<a href="https://maps.google.com/?q=@Model.Latitude,@Model.Longitude" target="_blank" class="btn btn-outline-primary" id="btnGoogleMaps" title="Google Haritada Aç">
+<a href="https://maps.google.com/?q=@Model.Latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),@Model.Longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)" target="_blank" class="btn btn-outline-primary" id="btnGoogleMaps" title="Google Haritada Aç">
 
 <i class="bi bi-map"></i>
 
@@ -868,7 +868,7 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
     <div class="col-md-4">
         <label class="form-label fw-bold small text-muted">Mevcut Toplam Brüt Alan (m²)</label>
         <div class="input-group">
-            <input type="number" step="1" name="eskiToplamMetrekare" class="form-control rounded-start-3" value="@Model.EskiToplamMetrekare" placeholder="Örn: 1200" />
+            <input type="number" step="1" name="eskiToplamMetrekare" class="form-control rounded-start-3" value="@Model.EskiToplamMetrekare?.ToString(System.Globalization.CultureInfo.InvariantCulture)" placeholder="Örn: 1200" />
             <span class="input-group-text rounded-end-3">m²</span>
         </div>
     </div>
@@ -1800,27 +1800,72 @@ function geocodeKunyeSelectedAddress(onResult) {
     }
 }
 
-function openMapModal() {
-    var mapModal = new bootstrap.Modal(document.getElementById('mapModal'));
+function updateKunyeLatLngInputs(lat, lng) {
+    var latStr = parseFloat(lat).toFixed(6);
+    var lngStr = parseFloat(lng).toFixed(6);
+    var latEl = document.getElementById('latInput');
+    var lngEl = document.getElementById('lngInput');
+    if (latEl) latEl.value = latStr;
+    if (lngEl) lngEl.value = lngStr;
+    var gMapsBtn = document.getElementById('btnGoogleMaps');
+    if (gMapsBtn) gMapsBtn.href = 'https://maps.google.com/?q=' + latStr + ',' + lngStr;
+}
+
+function parseKunyeCoord(raw, maxDeg, turkeyMin, turkeyMax) {
+    if (!raw) return NaN;
+    var s = String(raw).trim().replace(',', '.');
+    var v = parseFloat(s);
+    if (isNaN(v)) return NaN;
+    if (Math.abs(v) > maxDeg) {
+        if (v > 0) {
+            while (v > turkeyMax) v /= 10;
+            if (v >= turkeyMin && v <= turkeyMax) return parseFloat(v.toFixed(6));
+        }
+        return NaN;
+    }
+    return v;
+}
+
+function openMapModal(hintMessage) {
+    var mapModalEl = document.getElementById('mapModal');
+    if (!window._kunyeMapModalShownBound && mapModalEl) {
+        window._kunyeMapModalShownBound = true;
+        mapModalEl.addEventListener('shown.bs.modal', function () {
+            if (kunyeMap) kunyeMap.invalidateSize();
+        });
+    }
+    var mapModal = bootstrap.Modal.getOrCreateInstance(mapModalEl);
     mapModal.show();
 
-    var latVal = document.getElementById('latInput').value;
-    var lngVal = document.getElementById('lngInput').value;
-    var hasSavedCoords = latVal && lngVal && !isNaN(parseFloat(latVal)) && !isNaN(parseFloat(lngVal));
-    var initialLat = hasSavedCoords ? parseFloat(latVal) : 41.0082;
-    var initialLng = hasSavedCoords ? parseFloat(lngVal) : 28.9784;
+    var parsedLat = parseKunyeCoord(document.getElementById('latInput').value, 90, 35, 43);
+    var parsedLng = parseKunyeCoord(document.getElementById('lngInput').value, 180, 25, 45);
+    var hasSavedCoords = !isNaN(parsedLat) && !isNaN(parsedLng);
+    if (hasSavedCoords) {
+        updateKunyeLatLngInputs(parsedLat, parsedLng);
+    }
+    var initialLat = hasSavedCoords ? parsedLat : 41.0082;
+    var initialLng = hasSavedCoords ? parsedLng : 28.9784;
     var initialZoom = hasSavedCoords ? 18 : 13;
+
+    var infoBox = document.getElementById('mapModalTkgmInfo');
+    if (hintMessage && infoBox) {
+        infoBox.style.display = 'block';
+        infoBox.className = 'alert alert-warning py-2 px-3 small rounded-3 mb-2';
+        infoBox.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>' + hintMessage + ' — İşaretçiyi binanın tam çatısına sürükleyip <b>"TKGM Kadastro Parselini Çiz"</b> butonuna basın.';
+    }
 
     setTimeout(function () {
         if (!kunyeMap) {
             kunyeMap = L.map('projectMap').setView([initialLat, initialLng], initialZoom);
             var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
                 attribution: '© Esri & TKGM',
-                maxZoom: 19
+                maxZoom: 19,
+                maxNativeZoom: 18
             });
             var street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '© OpenStreetMap',
-                maxZoom: 19
+                maxZoom: 19,
+                maxNativeZoom: 19
             });
             street.addTo(kunyeMap);
             L.control.layers({
@@ -1831,18 +1876,18 @@ function openMapModal() {
             kunyeMarker = L.marker([initialLat, initialLng], { draggable: true }).addTo(kunyeMap);
             kunyeMarker.on('dragend', function () {
                 var pos = kunyeMarker.getLatLng();
-                document.getElementById('latInput').value = pos.lat.toFixed(6);
-                document.getElementById('lngInput').value = pos.lng.toFixed(6);
+                updateKunyeLatLngInputs(pos.lat, pos.lng);
             });
             kunyeMap.on('click', function (e) {
                 kunyeMarker.setLatLng(e.latlng);
-                document.getElementById('latInput').value = e.latlng.lat.toFixed(6);
-                document.getElementById('lngInput').value = e.latlng.lng.toFixed(6);
+                updateKunyeLatLngInputs(e.latlng.lat, e.latlng.lng);
             });
+            setTimeout(function () { if (kunyeMap) kunyeMap.invalidateSize(); }, 150);
         } else {
             kunyeMap.invalidateSize();
             kunyeMap.setView([initialLat, initialLng], initialZoom);
             kunyeMarker.setLatLng([initialLat, initialLng]);
+            setTimeout(function () { if (kunyeMap) kunyeMap.invalidateSize(); }, 150);
         }
 
         // Eğer henüz koordinat yoksa VEYA kullanıcı İl/İlçe/Mahalle/Sokak değiştirdiyse doğrudan sokağa odakla!
@@ -1851,12 +1896,11 @@ function openMapModal() {
             geocodeKunyeSelectedAddress(function (lat, lng, zoomLvl) {
                 kunyeMap.setView([lat, lng], zoomLvl || 18);
                 kunyeMarker.setLatLng([lat, lng]);
-                document.getElementById('latInput').value = lat.toFixed(6);
-                document.getElementById('lngInput').value = lng.toFixed(6);
+                updateKunyeLatLngInputs(lat, lng);
                 window.kunyeAddressDirty = false;
             });
         }
-    }, 300);
+    }, 350);
 }
 
 function confirmKunyeMapLocation() {
@@ -1919,12 +1963,13 @@ function queryTkgmInMapModal() {
 }
 
 function queryTkgmForKunye() {
-    var latVal = document.getElementById('latInput').value;
-    var lngVal = document.getElementById('lngInput').value;
-    if (!latVal || !lngVal) {
+    var latVal = parseKunyeCoord(document.getElementById('latInput').value, 90, 35, 43);
+    var lngVal = parseKunyeCoord(document.getElementById('lngInput').value, 180, 25, 45);
+    if (isNaN(latVal) || isNaN(lngVal)) {
         openMapModal();
         return;
     }
+    updateKunyeLatLngInputs(latVal, lngVal);
     var btn = document.getElementById('btnKunyeTkgm');
     if (btn) btn.disabled = true;
     fetch('/ConstructionProject/QueryTkgmParcel?lat=' + latVal + '&lng=' + lngVal)
@@ -1938,12 +1983,12 @@ function queryTkgmForKunye() {
                 if (typeof triggerKunyeAutosave === 'function') triggerKunyeAutosave();
                 alert('Resmi TKGM Kadastro Bilgileri Çekildi:\nAda: ' + (data.ada || '-') + '\nParsel: ' + (data.parsel || '-') + '\nTapu Alanı: ' + (data.areaFormatted || data.alan) + ' m²');
             } else {
-                openMapModal();
+                openMapModal((data && data.message) ? data.message : 'Bu noktada parsel bulunamadı');
             }
         })
         .catch(function () {
             if (btn) btn.disabled = false;
-            openMapModal();
+            openMapModal('TKGM servisine bağlanılamadı');
         });
 }
 

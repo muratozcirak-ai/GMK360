@@ -29,6 +29,10 @@ namespace GMK360.Web.Controllers
                 .Include(p => p.Agency)
                 .FirstOrDefaultAsync(p => p.Id == id && p.AgencyId == agencyId.Value && !p.IsDeleted);
             if (project == null) return NotFound();
+            if (RepairCorruptedLatLng(project))
+            {
+                await _context.SaveChangesAsync();
+            }
                         // Ortak evrak yolu eşleştirmesi (varsa)
             if (project.PartnerList.Count == 1 && string.IsNullOrWhiteSpace(project.PartnerList[0].ContractDocumentPath) && !string.IsNullOrWhiteSpace(project.PartnerContractDocumentPath))
             {
@@ -147,6 +151,10 @@ namespace GMK360.Web.Controllers
                 .Include(p => p.BinaYoneticisi)
                 .FirstOrDefaultAsync(p => p.Id == id && p.AgencyId == agencyId.Value && !p.IsDeleted);
             if (project == null) return NotFound();
+            if (RepairCorruptedLatLng(project))
+            {
+                await _context.SaveChangesAsync();
+            }
             ViewBag.ActiveTab = string.IsNullOrWhiteSpace(tab) ? "kunye" : tab.ToLower();
             // 1. Hak Sahipleri
             var stakeholders = await _context.ProjectStakeholders
@@ -267,14 +275,14 @@ namespace GMK360.Web.Controllers
             string? address,
             string? ada,
             string? parsel,
-            double? totalLandArea,
-            double? latitude,
-            double? longitude,
+            string? totalLandArea,
+            string? latitude,
+            string? longitude,
             int? buildingAge,
             int? eskiKatSayisi,
             int? eskiDaireSayisi,
             int? eskiDukkanSayisi,
-            double? eskiToplamMetrekare,
+            string? eskiToplamMetrekare,
             DateTime startDate,
             DateTime? endDate,
             ProjectStatus status,
@@ -318,14 +326,15 @@ namespace GMK360.Web.Controllers
             project.Address = address?.Trim() ?? "";
             project.Ada = ada?.Trim();
             project.Parsel = parsel?.Trim();
-            project.TotalLandArea = totalLandArea;
-            project.Latitude = latitude;
-            project.Longitude = longitude;
+            project.TotalLandArea = ParseFlexibleDouble(totalLandArea);
+            project.Latitude = ParseFlexibleDouble(latitude);
+            project.Longitude = ParseFlexibleDouble(longitude);
+            RepairCorruptedLatLng(project);
             project.BuildingAge = buildingAge;
             project.EskiKatSayisi = eskiKatSayisi;
             project.EskiDaireSayisi = eskiDaireSayisi;
             project.EskiDukkanSayisi = eskiDukkanSayisi;
-            project.EskiToplamMetrekare = eskiToplamMetrekare;
+            project.EskiToplamMetrekare = ParseFlexibleDouble(eskiToplamMetrekare);
             project.StartDate = startDate;
             project.EndDate = endDate;
             project.Status = status;
@@ -2143,9 +2152,11 @@ namespace GMK360.Web.Controllers
         }
         // GET: /ConstructionProject/QueryTkgmParcel
         [HttpGet]
-        public async Task<IActionResult> QueryTkgmParcel(int? projectId, double? lat, double? lng, long? mahalleId, long? neighborhoodId, string? ada, string? parsel)
+        public async Task<IActionResult> QueryTkgmParcel(int? projectId, string? lat, string? lng, long? mahalleId, long? neighborhoodId, string? ada, string? parsel)
         {
             mahalleId = mahalleId ?? neighborhoodId;
+            var parsedLat = ParseFlexibleDouble(lat);
+            var parsedLng = ParseFlexibleDouble(lng);
             var tkgmService = HttpContext.RequestServices.GetRequiredService<GMK360.Core.Interfaces.ITkgmService>();
             // 1. MahalleId + Ada + Parsel ile doğrudan sorgu
             if (mahalleId.HasValue && !string.IsNullOrWhiteSpace(ada) && !string.IsNullOrWhiteSpace(parsel))
@@ -2154,9 +2165,9 @@ namespace GMK360.Web.Controllers
                 return FormatTkgmResponse(res);
             }
             // 2. Koordinat ile doğrudan sorgu
-            if (lat.HasValue && lng.HasValue)
+            if (parsedLat.HasValue && parsedLng.HasValue)
             {
-                var res = await tkgmService.GetParcelByCoordinatesAsync(lat.Value, lng.Value);
+                var res = await tkgmService.GetParcelByCoordinatesAsync(parsedLat.Value, parsedLng.Value);
                 return FormatTkgmResponse(res);
             }
             // 3. Proje ID'den koordinat alarak sorgu
@@ -5336,6 +5347,67 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
                 return RedirectToAction("MeetingRoom", "Agenda", new { id = record.Id });
             }
             return RedirectToAction(nameof(Meetings), new { id = projectId });
+        }
+
+        private static double? ParseFlexibleDouble(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var s = raw.Trim().Replace(" ", string.Empty);
+            int lastDot = s.LastIndexOf('.');
+            int lastComma = s.LastIndexOf(',');
+            if (lastDot >= 0 && lastComma >= 0)
+            {
+                if (lastComma > lastDot)
+                    s = s.Replace(".", string.Empty).Replace(',', '.');
+                else
+                    s = s.Replace(",", string.Empty);
+            }
+            else if (lastComma >= 0)
+            {
+                s = s.Replace(',', '.');
+            }
+            if (double.TryParse(s, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var val) && !double.IsNaN(val) && !double.IsInfinity(val))
+            {
+                return val;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Reparses coordinates previously corrupted by tr-TR form binding (e.g. 40.971567 -> 40971567).
+        /// </summary>
+        private static bool RepairCorruptedLatLng(ConstructionProject project)
+        {
+            bool changed = false;
+            if (project.Latitude.HasValue && Math.Abs(project.Latitude.Value) > 90.0)
+            {
+                double v = project.Latitude.Value;
+                if (v > 0)
+                {
+                    while (v > 43.0) v /= 10.0;
+                    project.Latitude = (v >= 35.0 && v <= 43.0) ? Math.Round(v, 6) : null;
+                }
+                else
+                {
+                    project.Latitude = null;
+                }
+                changed = true;
+            }
+            if (project.Longitude.HasValue && Math.Abs(project.Longitude.Value) > 180.0)
+            {
+                double v = project.Longitude.Value;
+                if (v > 0)
+                {
+                    while (v > 45.0) v /= 10.0;
+                    project.Longitude = (v >= 25.0 && v <= 45.0) ? Math.Round(v, 6) : null;
+                }
+                else
+                {
+                    project.Longitude = null;
+                }
+                changed = true;
+            }
+            return changed;
         }
     }
 }
