@@ -21,6 +21,9 @@
     var lastExCost = ViewBag.LastExcavationCost ?? 120.0;
     var lastRoughCost = ViewBag.LastRoughCost ?? 9500.0;
     var ministryCost = ViewBag.MinistryCostPerM2 ?? 18500.0;
+    var aiSaleMid = (ViewBag.AiSaleMidpointPerSqm as decimal?) ?? 0m;
+    var aiSaleRangeText = (ViewBag.AiSaleRangeText as string) ?? "";
+    bool showShopsAndRent = (Model.EskiDukkanSayisi ?? 0) > 0 || policy.PlannedNewShops > 0 || policy.IncludeRentInFeasibility;
 }
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
@@ -362,7 +365,7 @@
             </div>
         </div>
 
-        <!-- FORM / PARAMETRE GİRİŞLERİ -->
+        <!-- FORM / PARAMETRE GİRİŞLERİ (3 NET ADIM) -->
         <form id="simForm" onsubmit="return false;">
             <input type="hidden" name="id" value="@Model.Id" />
             <input type="hidden" name="projectId" value="@Model.Id" />
@@ -371,236 +374,275 @@
             <input type="hidden" name="totalLandArea" id="calcLandArea" value="@landArea.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)" />
             <input type="hidden" name="TargetTotalApartments" id="hiddenTargetUnits" value="@(Model.TargetTotalApartments ?? 0)" />
 
-            <div class="row g-2 mb-2">
-                <!-- 1. Girdi: İzinli Kat & Bodrum (Kullanıcı Çizimine Birebir Uygun) -->
-                <div class="col-xl-2 col-md-4 col-sm-6">
+            <!-- ADIM 1: BİNA & MALİK PAYLAŞIMI -->
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="badge bg-primary text-white rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">ADIM 1</span>
+                <span class="fw-bold text-dark small">Kaç Kat, Katta Kaç Daire ve Malik Payı Nedir?</span>
+            </div>
+            <div class="row g-2 mb-3">
+                <!-- 1. İzinli Kat & Bodrum -->
+                <div class="col-lg-3 col-md-6">
+                    <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100 d-flex flex-column justify-content-between">
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-building text-primary me-1"></i>İzinli Kat
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" id="calcTotalFloors" name="totalFloors" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.TotalFloors ?? 0)" min="0" max="50" oninput="runContractorEstimate(true)" />
+                                    <span class="input-group-text rounded-end-3 text-muted">Kat</span>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-layers text-secondary me-1"></i>Bodrum
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" id="calcBasementFloors" name="basementFloors" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(policy.BasementFloors)" min="0" max="10" oninput="runContractorEstimate(true)" />
+                                    <span class="input-group-text rounded-end-3 text-muted">Kat</span>
+                                </div>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block mt-2 pt-2 border-top" id="resTotalFloorsWithZeminCati" style="font-size: 0.68rem; line-height: 1.3;">
+                            Kat girildiğinde zemin ve çatı dahil toplam inşaat hacmi hesaplanır
+                        </small>
+                    </div>
+                </div>
+
+                <!-- 2. Kat Başına Daire & Ort. Büyüklük -->
+                <div class="col-lg-5 col-md-6">
                     <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100 d-flex flex-column justify-content-between">
                         <div>
-                            <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.75rem;">
-                                <i class="bi bi-building text-primary me-1"></i>İzinli Kat
-                            </label>
-                            <div class="input-group input-group-sm">
-                                <input type="number" id="calcTotalFloors" name="totalFloors" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.TotalFloors ?? 0)" min="0" max="50" oninput="runContractorEstimate(true)" />
-                                <span class="input-group-text rounded-end-3 text-muted">Kat</span>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">
+                                <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.74rem;">
+                                    <i class="bi bi-grid-3x2-gap-fill text-primary me-1"></i>Katta Kaç Daire Olacak?
+                                </label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm @(policy.UnitsPerFloor == 2 ? "btn-primary" : "btn-outline-primary") rounded-pill px-2 py-0 fw-bold" style="font-size: 0.70rem;" onclick="setUnitsPerFloor(2, this)" id="btnUnitPreset2">2 Daire</button>
+                                    <button type="button" class="btn btn-sm @(policy.UnitsPerFloor == 3 ? "btn-primary" : "btn-outline-primary") rounded-pill px-2 py-0 fw-bold" style="font-size: 0.70rem;" onclick="setUnitsPerFloor(3, this)" id="btnUnitPreset3">3 Daire</button>
+                                </div>
                             </div>
-                            <small class="text-muted d-block" style="font-size: 0.65rem;">İmar izin katı</small>
+                            <div class="row g-2 align-items-center">
+                                <div class="col-6">
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" id="calcUnitsPerFloor" name="unitsPerFloor" class="form-control rounded-start-3 fw-bold fs-6 text-primary" value="@(policy.UnitsPerFloor)" min="0" max="10" oninput="onUnitsPerFloorChange(this.value)" />
+                                        <span class="input-group-text rounded-end-3 text-muted">Daire/Kat</span>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="input-group input-group-sm" title="Asansör, merdiven ve kat holü düşülecek alan">
+                                        <span class="input-group-text text-muted" style="font-size: 0.68rem;">Ortak Hol</span>
+                                        <input type="number" id="calcCoreLossSqm" name="coreLossSqm" class="form-control fw-bold text-dark" value="@(policy.CoreLossSqm.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" min="0" max="100" oninput="runContractorEstimate(true)" />
+                                        <span class="input-group-text text-muted" style="font-size: 0.68rem;">m²</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-
-                        <div class="mt-2 pt-2 border-top">
-                            <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.73rem;">
-                                <i class="bi bi-layers text-secondary me-1"></i>Bodrum
-                            </label>
-                            <div class="input-group input-group-sm">
-                                <input type="number" id="calcBasementFloors" name="basementFloors" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(policy.BasementFloors)" min="0" max="10" oninput="runContractorEstimate(true)" />
-                                <span class="input-group-text rounded-end-3 text-muted">Kat</span>
+                        <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-1">
+                            <div>
+                                <span class="fw-bold text-primary small" id="resUnitAvgSqm">0 m² / Daire</span>
+                                <span class="text-muted small ms-1" id="resUnitFeasibilityHint" style="font-size: 0.68rem;">Kat &amp; daire girin</span>
                             </div>
-                            <small class="text-muted d-block mt-1" id="resTotalFloorsWithZeminCati" style="font-size: 0.63rem; line-height: 1.25;">
-                                Kat girildiğinde zemin ve çatı dahil toplam hacim hesaplanır
-                            </small>
+                            <span class="badge bg-white border text-muted fw-bold" id="resUnitArchitecturalType" style="font-size: 0.68rem;">Veri Bekleniyor</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- 2. Girdi: Kat Başına Daire Adedi -->
-                <div class="col-xl-3 col-md-4 col-sm-6">
-                    <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100">
-                        <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.75rem;">
-                            <i class="bi bi-grid-3x2-gap-fill text-primary me-1"></i>Kata Düşen Daire
-                        </label>
-                        <div class="d-flex gap-1 mb-1">
-                            <button type="button" class="btn btn-sm @(policy.UnitsPerFloor == 2 ? "btn-primary" : "btn-outline-primary") rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setUnitsPerFloor(2, this)" id="btnUnitPreset2">
-                                2 Daire (~120 m²)
-                            </button>
-                            <button type="button" class="btn btn-sm @(policy.UnitsPerFloor == 3 ? "btn-primary" : "btn-outline-primary") rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setUnitsPerFloor(3, this)" id="btnUnitPreset3">
-                                3 Daire (~80 m²)
-                            </button>
-                        </div>
-                        <div class="input-group input-group-sm">
-                            <input type="number" id="calcUnitsPerFloor" name="unitsPerFloor" class="form-control rounded-start-3 fw-bold fs-6 text-primary" value="@(policy.UnitsPerFloor)" min="0" max="10" oninput="onUnitsPerFloorChange(this.value)" />
-                            <span class="input-group-text rounded-end-3 text-muted">Daire / Kat</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 3. Girdi & Mimari Etüt: Ortak Kat Alanı (Yangın Merv., Asansör) & Net Daire -->
-                <div class="col-xl-2 col-md-4 col-sm-6">
+                <!-- 3. Malik Paylaşım Oranı (%) -->
+                <div class="col-lg-4 col-md-12">
                     <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100 d-flex flex-column justify-content-between">
                         <div>
-                            <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.75rem;">
-                                <i class="bi bi-shield-shaded text-danger me-1"></i>Ortak Kat Alanı
-                            </label>
-                            <div class="input-group input-group-sm">
-                                <input type="number" id="calcCoreLossSqm" name="coreLossSqm" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(policy.CoreLossSqm.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" min="0" max="100" oninput="runContractorEstimate(true)" />
-                                <span class="input-group-text rounded-end-3 text-muted">m²</span>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">
+                                <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.74rem;">
+                                    <i class="bi bi-pie-chart-fill text-success me-1"></i>Malik (Arsa Sahibi) Payı (%)
+                                </label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-bold" style="font-size: 0.70rem;" onclick="setOwnerShare(40, this)">%40</button>
+                                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-bold" style="font-size: 0.70rem;" onclick="setOwnerShare(50, this)">%50</button>
+                                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-bold" style="font-size: 0.70rem;" onclick="setOwnerShare(60, this)">%60</button>
+                                </div>
                             </div>
-                            <small class="text-muted d-block" style="font-size: 0.63rem;">Asansör, yangın merv. & hol</small>
-                        </div>
-
-                        <div class="mt-2 pt-2 border-top text-center">
-                            <span class="fs-6 fw-bold text-primary" id="resUnitAvgSqm">0 m² / Daire</span>
-                            <span class="d-block fw-bold text-muted" id="resUnitArchitecturalType" style="font-size: 0.72rem;">Veri Bekleniyor</span>
-                            <small class="text-muted text-center d-block fw-semibold" id="resUnitFeasibilityHint" style="font-size: 0.63rem;">Arsa & kat girin</small>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 4. Girdi: Malik Paylaşım Oranı (%) -->
-                <div class="col-xl-3 col-md-6 col-sm-6">
-                    <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100">
-                        <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.75rem;">
-                            <i class="bi bi-pie-chart-fill text-success me-1"></i>Malik (Arsa Sahibi) Payı (%)
-                        </label>
-                        <div class="d-flex gap-1 mb-1">
-                            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setOwnerShare(40, this)">%40</button>
-                            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setOwnerShare(50, this)">%50</button>
-                            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-bold flex-fill" onclick="setOwnerShare(60, this)">%60 (İşi Al)</button>
-                        </div>
-                        <div class="input-group input-group-sm">
-                            <input type="number" id="calcOwnerShare" name="ownerSharePercent" class="form-control rounded-start-3 fw-bold fs-6 text-success" value="@(policy.OwnerSharePercent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" min="0" max="90" oninput="runContractorEstimate(true)" />
-                            <span class="input-group-text rounded-end-3 text-muted fw-bold">% Malik</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 5. Girdi: Daire Satış Fiyatı -->
-                <div class="col-xl-2 col-md-6 col-sm-6">
-                    <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100 d-flex flex-column justify-content-between">
-                        <div>
-                            <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.75rem;">
-                                <i class="bi bi-tag-fill text-dark me-1"></i>Satış Fiyatı
-                            </label>
                             <div class="input-group input-group-sm">
-                                <input type="number" id="calcFlatSalePrice" name="averageFlatSalePrice" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.AverageFlatSalePrice.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="250000" min="0" oninput="runContractorEstimate(true)" />
-                                <span class="input-group-text rounded-end-3 text-muted">₺</span>
+                                <input type="number" id="calcOwnerShare" name="ownerSharePercent" class="form-control rounded-start-3 fw-bold fs-6 text-success" value="@(policy.OwnerSharePercent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" min="0" max="90" oninput="runContractorEstimate(true)" />
+                                <span class="input-group-text rounded-end-3 text-muted fw-bold">% Malik</span>
                             </div>
-                            <small class="text-muted d-block fw-semibold" id="resFlatPriceTypeNote" style="font-size: 0.64rem;">Öngörülen Daire Rayici</small>
                         </div>
-                        <div class="mt-2 pt-2 border-top text-center">
-                            <span class="badge bg-white text-primary border border-primary border-opacity-25 px-2 py-1 fw-bold" style="font-size: 0.72rem;" id="resPriceSqmRayicBadge">0 ₺/m² Rayiç</span>
-                            <small class="text-muted d-block mt-1" style="font-size: 0.58rem; line-height: 1.25;">
-                                <i class="bi bi-info-circle text-primary me-1"></i>Sıfır bina ve lüks oranına göre fiyat esneyebilir.
-                            </small>
+                        <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center">
+                            <span class="small text-muted" style="font-size: 0.69rem;">Künye: <b>@(Model.EskiDaireSayisi ?? 0) Daire</b></span>
+                            <span class="badge bg-light text-muted border fw-bold" id="resOwnerCoverageBadge" style="font-size: 0.68rem;">Kat &amp; pay bekleniyor</span>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- 6. Satır: TİCARİ DÜKKAN PAYLAŞIMI & KİRA/TAŞINMA MALİ YÜKÜ TERAZİSİ -->
-            <div class="p-2.5 px-3 rounded-4 bg-light border mb-3">
-                <div class="row g-2 align-items-center">
-                    <div class="col-xl-2 col-md-4 col-6">
-                        <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.72rem;">
-                            <i class="bi bi-shop text-warning me-1"></i>Yeni Dükkan Üretimi
-                        </label>
-                        <div class="input-group input-group-sm">
-                            <input type="number" id="calcPlannedNewShops" name="plannedNewShops" class="form-control fw-bold text-dark" value="@(policy.PlannedNewShops > 0 ? policy.PlannedNewShops : (Model.EskiDukkanSayisi ?? 0))" min="0" max="50" oninput="runContractorEstimate(true)" />
-                            <span class="input-group-text text-muted">Adet</span>
-                        </div>
-                    </div>
-                    <div class="col-xl-2 col-md-4 col-6">
-                        <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.72rem;">
-                            <i class="bi bi-people text-secondary me-1"></i>Maliklere Dükkan
-                        </label>
-                        <div class="input-group input-group-sm">
-                            <input type="number" id="calcOwnerGivenShops" name="ownerGivenShops" class="form-control fw-bold text-secondary" value="@(policy.OwnerGivenShops > 0 ? policy.OwnerGivenShops : (Model.EskiDukkanSayisi ?? 0))" min="0" max="50" oninput="runContractorEstimate(true)" />
-                            <span class="input-group-text text-muted">Adet</span>
-                        </div>
-                    </div>
-                    <div class="col-xl-3 col-md-4 col-12">
-                        <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.72rem;">
-                            <i class="bi bi-cash-coin text-success me-1"></i>Dükkan Satış Rayici (Birim)
-                        </label>
-                        <div class="input-group input-group-sm">
-                            <input type="number" id="calcShopSalePrice" name="estimatedShopSalePrice" class="form-control fw-bold text-success" value="@(policy.EstimatedShopSalePrice.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="500000" min="0" oninput="runContractorEstimate(true)" />
-                            <span class="input-group-text text-muted">₺</span>
-                        </div>
-                    </div>
-                    <div class="col-xl-2 col-md-4 col-6">
-                        <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.72rem;">
-                            <i class="bi bi-calendar-range text-primary me-1"></i>Kira Süresi
-                        </label>
-                        <div class="input-group input-group-sm">
-                            <input type="number" id="calcRentMonths" name="rentDurationMonths" class="form-control fw-bold text-primary" value="@(policy.RentDurationMonths)" min="0" max="48" oninput="runContractorEstimate(true)" />
-                            <span class="input-group-text text-muted">Ay</span>
-                        </div>
-                    </div>
-                    <div class="col-xl-3 col-md-8 col-6">
-                        <div class="p-2 rounded-3 bg-white border d-flex align-items-center justify-content-between h-100">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="calcIncludeRent" name="includeRentInFeasibility" value="true" @(policy.IncludeRentInFeasibility ? "checked" : "") onchange="runContractorEstimate(true)" />
-                                <label class="form-check-label fw-bold text-dark" for="calcIncludeRent" style="font-size: 0.72rem;">
-                                    Kira & Taşınma Yükü
+            <!-- ADIM 2: FİYAT & MALİYET -->
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="badge bg-success text-white rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">ADIM 2</span>
+                <span class="fw-bold text-dark small">Kaça Satarım &amp; Kaça Yaparım? (₺/m² veya Daire Fiyatı)</span>
+            </div>
+            <div class="row g-2 mb-2">
+                <!-- 4. Satış Fiyatı (m² veya Daire) -->
+                <div class="col-lg-6">
+                    <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100 d-flex flex-column justify-content-between">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-6">
+                                <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-tag-fill text-primary me-1"></i>Satış m² Fiyatı (₺/m²)
                                 </label>
-                                <small class="d-block text-danger fw-bold" id="resRentRelocationTotalText" style="font-size: 0.68rem;">0 ₺</small>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" id="calcSalePricePerSqm" class="form-control rounded-start-3 fw-bold fs-6 text-primary" step="2500" min="0" placeholder="Örn: 100000" oninput="onSaleSqmPriceChange(this.value)" />
+                                    <span class="input-group-text rounded-end-3 text-muted">₺/m²</span>
+                                </div>
                             </div>
-                            <span class="badge bg-warning bg-opacity-15 text-dark border border-warning" style="font-size: 0.64rem;" title="Kira politikasındaki daire ve dükkan kira+taşınma toplamı">Maliyete Ekle</span>
+                            <div class="col-sm-6">
+                                <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-house-check text-dark me-1"></i>1 Daire Satış Fiyatı (₺)
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" id="calcFlatSalePrice" name="averageFlatSalePrice" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(Model.AverageFlatSalePrice.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="250000" min="0" oninput="onFlatSalePriceChange(this.value)" />
+                                    <span class="input-group-text rounded-end-3 text-muted">₺</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-1">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-white text-primary border border-primary border-opacity-25 px-2 py-1 fw-bold" style="font-size: 0.70rem;" id="resPriceSqmRayicBadge">0 ₺/m² Rayiç</span>
+                                <small class="text-muted fw-semibold" id="resFlatPriceTypeNote" style="font-size: 0.68rem;">m² veya daire fiyatından birini girin</small>
+                            </div>
+                            @if (aiSaleMid > 0)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.69rem;" onclick="applyAiRegionSalePrice(@aiSaleMid.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" title="@neighName AI raporu: @aiSaleRangeText">
+                                    <i class="bi bi-stars me-1"></i>Bölge Ort. (@aiSaleMid.ToString("N0") ₺/m²) Uygula
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. İnşaat Birim Maliyeti -->
+                <div class="col-lg-6">
+                    <div class="p-3 rounded-4 bg-light bg-opacity-50 border h-100 d-flex flex-column justify-content-between">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-7">
+                                <label class="form-label fw-bold text-dark mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-hammer text-danger me-1"></i>İnşaat Birim Maliyeti (₺/m²)
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" id="calcFirmUnitCost" name="firmUnitCostPerSqm" form="simForm" class="form-control rounded-start-3 fw-bold fs-6 text-dark" value="@(policy.FirmUnitCostPerSqm.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="500" min="0" placeholder="Örn: 25000" oninput="runContractorEstimate(true)" />
+                                    <span class="input-group-text rounded-end-3 text-muted">₺/m²</span>
+                                </div>
+                            </div>
+                            <div class="col-sm-5 text-sm-end">
+                                <div class="text-muted fw-semibold" style="font-size: 0.67rem;">TOPLAM İNŞAAT ALANI</div>
+                                <div class="fs-6 fw-bold text-dark" id="resTotalConstSqm">0 m²</div>
+                                <div class="text-muted text-truncate" id="resConstCalcDetail" style="font-size: 0.63rem;">Kat verisi bekleniyor</div>
+                            </div>
+                        </div>
+                        <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-1">
+                            <span class="text-muted small" style="font-size: 0.68rem;">
+                                ÇŞİDB Tebliğ: <b id="resGovUnitCostBadge">@(((double)ministryCost).ToString("N0")) ₺/m²</b>
+                            </span>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0 fw-semibold" style="font-size: 0.68rem;" onclick="document.getElementById('calcFirmUnitCost').value = '@(((double)ministryCost).ToString("0", System.Globalization.CultureInfo.InvariantCulture))'; runContractorEstimate(true);">
+                                    Devlet (@(((double)ministryCost).ToString("N0")))
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-bold" style="font-size: 0.68rem;" onclick="document.getElementById('calcFirmUnitCost').value = '@((ViewBag.DefaultFirmUnitCostPerSqm ?? 25000m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))'; runContractorEstimate(true);">
+                                    Şirket Rayici (@(((decimal)(ViewBag.DefaultFirmUnitCostPerSqm ?? 25000m)).ToString("N0")))
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- İSTEĞE BAĞLI: TİCARİ DÜKKAN PAYLAŞIMI & KİRA/TAŞINMA MALİ YÜKÜ (KATLANABİLİR) -->
+            <div class="rounded-4 bg-light border mb-3 overflow-hidden">
+                <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-white border-bottom" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#shopsAndRentCollapse" aria-expanded="@(showShopsAndRent ? "true" : "false")">
+                    <span class="fw-bold text-dark small" style="font-size: 0.76rem;">
+                        <i class="bi bi-shop text-warning me-1"></i>Dükkan Üretimi &amp; Kira Yükü <span class="fw-normal text-muted">(Varsa düzenleyin)</span>
+                    </span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-light text-dark border fw-semibold" id="shopsAndRentSummaryBadge" style="font-size: 0.69rem;">Dükkan &amp; Kira Özeti</span>
+                        <i class="bi bi-chevron-down small text-muted"></i>
+                    </div>
+                </div>
+                <div class="collapse @(showShopsAndRent ? "show" : "") p-2.5 px-3" id="shopsAndRentCollapse">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-xl-2 col-md-4 col-6">
+                            <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.72rem;">Yeni Dükkan Üretimi</label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" id="calcPlannedNewShops" name="plannedNewShops" class="form-control fw-bold text-dark" value="@(policy.PlannedNewShops > 0 ? policy.PlannedNewShops : (Model.EskiDukkanSayisi ?? 0))" min="0" max="50" oninput="runContractorEstimate(true)" />
+                                <span class="input-group-text text-muted">Adet</span>
+                            </div>
+                        </div>
+                        <div class="col-xl-2 col-md-4 col-6">
+                            <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.72rem;">Maliklere Dükkan</label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" id="calcOwnerGivenShops" name="ownerGivenShops" class="form-control fw-bold text-secondary" value="@(policy.OwnerGivenShops > 0 ? policy.OwnerGivenShops : (Model.EskiDukkanSayisi ?? 0))" min="0" max="50" oninput="runContractorEstimate(true)" />
+                                <span class="input-group-text text-muted">Adet</span>
+                            </div>
+                        </div>
+                        <div class="col-xl-3 col-md-4 col-12">
+                            <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.72rem;">Dükkan Satış Rayici (Birim)</label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" id="calcShopSalePrice" name="estimatedShopSalePrice" class="form-control fw-bold text-success" value="@(policy.EstimatedShopSalePrice.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="500000" min="0" oninput="runContractorEstimate(true)" />
+                                <span class="input-group-text text-muted">₺</span>
+                            </div>
+                        </div>
+                        <div class="col-xl-2 col-md-4 col-6">
+                            <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.72rem;">Kira Süresi</label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" id="calcRentMonths" name="rentDurationMonths" class="form-control fw-bold text-primary" value="@(policy.RentDurationMonths)" min="0" max="48" oninput="runContractorEstimate(true)" />
+                                <span class="input-group-text text-muted">Ay</span>
+                            </div>
+                        </div>
+                        <div class="col-xl-3 col-md-8 col-6">
+                            <div class="p-2 rounded-3 bg-white border d-flex align-items-center justify-content-between h-100">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="calcIncludeRent" name="includeRentInFeasibility" value="true" @(policy.IncludeRentInFeasibility ? "checked" : "") onchange="runContractorEstimate(true)" />
+                                    <label class="form-check-label fw-bold text-dark" for="calcIncludeRent" style="font-size: 0.72rem;">Kira &amp; Taşınma Yükü</label>
+                                    <small class="d-block text-danger fw-bold" id="resRentRelocationTotalText" style="font-size: 0.68rem;">0 ₺</small>
+                                </div>
+                                <span class="badge bg-warning bg-opacity-15 text-dark border border-warning" style="font-size: 0.64rem;">Maliyete Ekle</span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
         </form>
 
-        <!-- BÜYÜK CANLI SONUÇ TERAZİSİ -->
+        <!-- ADIM 3: BÜYÜK CANLI SONUÇ TERAZİSİ (4 NET KART) -->
         <div class="p-3 p-md-4 rounded-4 border mb-3 shadow-xs" style="background: linear-gradient(135deg, #f0fdf4 0%, #e6f9ed 100%); border-color: #86efac !important;">
             <div class="row g-2 text-center align-items-center">
-
                 <!-- 1. YENİ TOPLAM BİNA -->
-                <div class="col-xl-2 col-md-4 col-6">
-                    <small class="text-muted d-block fw-semibold" style="font-size: 0.70rem;">YENİ TOPLAM BİNA</small>
+                <div class="col-lg-3 col-md-6 col-6">
+                    <small class="text-muted d-block fw-semibold" style="font-size: 0.70rem;">TOPLAM YENİ ÜRETİM</small>
                     <span class="fs-3 fw-bold text-dark" id="resTotalBuildingUnits">0</span>
                     <span class="text-muted small"> Daire</span>
-                    <div class="text-muted" style="font-size: 0.65rem;" id="resFloorsDetailText">0 Kat × 0 Daire</div>
+                    <div class="text-muted" style="font-size: 0.67rem;" id="resFloorsDetailText">0 Kat × 0 Daire</div>
                 </div>
 
                 <!-- 2. MALİKLERE GİDEN -->
-                <div class="col-xl-2 col-md-4 col-6 border-start">
+                <div class="col-lg-3 col-md-6 col-6 border-start">
                     <small class="text-muted d-block fw-semibold" style="font-size: 0.70rem;">MALİKLERE GİDEN</small>
                     <span class="fs-3 fw-bold text-secondary" id="resOwnerGivenUnits">0</span>
                     <span class="text-muted small"> Daire</span>
-                    <div class="text-muted" style="font-size: 0.65rem;" id="resOwnerPerHeadNote">(0 Malike 0 Daire)</div>
+                    <div class="text-muted" style="font-size: 0.67rem;" id="resOwnerPerHeadNote">(0 Malike 0 Daire)</div>
                 </div>
 
                 <!-- 3. SİZE KALAN (MÜTEAHHİT) -->
-                <div class="col-xl-2 col-md-4 col-12 border-start bg-success bg-opacity-10 py-2 rounded-3 border border-success border-opacity-25">
-                    <small class="text-success fw-bold d-block" style="font-size: 0.72rem;">⭐ SİZE KALAN</small>
+                <div class="col-lg-3 col-md-6 col-6 border-start bg-success bg-opacity-10 py-2 rounded-3 border border-success border-opacity-25">
+                    <small class="text-success fw-bold d-block" style="font-size: 0.72rem;">⭐ SİZE KALAN (MÜTEAHHİT)</small>
                     <span class="fs-3 fw-extrabold text-success" id="resContractorKeptUnits">0 DAİRE</span>
-                    <div class="text-success small fw-semibold" style="font-size: 0.66rem;" id="resContractorShareText">(Toplamın %0'si)</div>
+                    <div class="text-success small fw-semibold" style="font-size: 0.68rem;" id="resContractorShareText">(Toplamın %0'si)</div>
                 </div>
 
-                <!-- 4. ORTA BLOK (DEVLET BİRİM, FİRMAMIZIN BİRİMİ, TOPLAM m²) -->
-                <div class="col-xl-3 col-md-6 col-12 border-start">
-                    <div class="p-1 h-100 d-flex flex-column justify-content-between">
-                        <div class="row g-1 text-start align-items-center">
-                            <div class="col-6">
-                                <label class="text-muted d-block fw-semibold" style="font-size: 0.64rem;">DEVLET BİRİM MALİYET</label>
-                                <span class="badge bg-success bg-opacity-10 text-dark border border-success border-opacity-25 px-1 py-1 fw-bold w-100 text-center" style="font-size: 0.74rem;" id="resGovUnitCostBadge">@(((double)ministryCost).ToString("N0")) ₺/m²</span>
-                                <small class="text-muted d-block text-center" style="font-size: 0.58rem;">ÇŞİDB Tebliği</small>
-                            </div>
-                            <div class="col-6">
-                                <label class="text-dark d-block fw-bold" style="font-size: 0.64rem;">FİRMAMIZIN BİRİMİ</label>
-                                <div class="input-group input-group-sm">
-                                    <input type="number" id="calcFirmUnitCost" name="firmUnitCostPerSqm" form="simForm" class="form-control form-control-sm px-1 text-center fw-bold text-dark border-success bg-white bg-opacity-75" value="@(policy.FirmUnitCostPerSqm.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" step="500" min="0" placeholder="Örn: 25000" oninput="runContractorEstimate(true)" style="font-size: 0.76rem;" />
-                                    <span class="input-group-text px-1 text-muted" style="font-size: 0.65rem;">₺/m²</span>
-                                </div>
-                                <button type="button" class="btn btn-link p-0 text-decoration-none d-block mx-auto text-success fw-semibold" style="font-size: 0.58rem;" onclick="document.getElementById('calcFirmUnitCost').value = '@((ViewBag.DefaultFirmUnitCostPerSqm ?? 25000m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))'; runContractorEstimate(true);">Şirket Rayici Uygula</button>
-                            </div>
-                        </div>
-
-                        <div class="mt-2 pt-1 border-top border-success border-opacity-25 text-center">
-                            <small class="text-muted d-block fw-semibold" style="font-size: 0.66rem;">TOPLAM İNŞAAT ALANI</small>
-                            <span class="fs-6 fw-bold text-dark" id="resTotalConstSqm">0 m²</span>
-                            <div class="text-muted" style="font-size: 0.62rem;" id="resConstCalcDetail">Arsa ve kat verisi bekleniyor</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 5. TAHMİNİ MÜTEAHHİT CİROSU -->
-                <div class="col-xl-3 col-md-6 col-12 border-start">
-                    <small class="text-muted d-block fw-semibold" style="font-size: 0.70rem;">TAHMİNİ MÜTEAHHİT CİROSU</small>
+                <!-- 4. TAHMİNİ MÜTEAHHİT CİROSU -->
+                <div class="col-lg-3 col-md-6 col-6 border-start">
+                    <small class="text-muted d-block fw-semibold" style="font-size: 0.70rem;">TAHMİNİ SATIŞ CİROSU</small>
                     <span class="fs-4 fw-extrabold text-dark" id="resContractorTotalRevenue">0 ₺</span>
-                    <div class="text-muted" style="font-size: 0.65rem;" id="resRevenueCalcDetail">0 Daire × 0 ₺</div>
+                    <div class="text-muted" style="font-size: 0.67rem;" id="resRevenueCalcDetail">0 Daire × 0 ₺</div>
                 </div>
-
             </div>
 
             <!-- NET PROJE KÂRI FORMÜL SATIRI -->
@@ -1527,6 +1569,37 @@
         runContractorEstimate(true);
     }
 
+    var _lastPriceEditMode = 'flat';
+    function onSaleSqmPriceChange(sqmVal) {
+        _lastPriceEditMode = 'sqm';
+        var sqmPrice = parseFloat(sqmVal) || 0;
+        var m = computeFeasibilityMetrics();
+        var effectiveSqm = m.unitSqm > 0 ? m.unitSqm : 100;
+        var flatInp = document.getElementById('calcFlatSalePrice');
+        if (flatInp) {
+            flatInp.value = sqmPrice > 0 ? Math.round(sqmPrice * effectiveSqm) : 0;
+        }
+        runContractorEstimate(true);
+    }
+
+    function onFlatSalePriceChange(flatVal) {
+        _lastPriceEditMode = 'flat';
+        var flatPrice = parseFloat(flatVal) || 0;
+        var m = computeFeasibilityMetrics();
+        var effectiveSqm = m.unitSqm > 0 ? m.unitSqm : 100;
+        var sqmInp = document.getElementById('calcSalePricePerSqm');
+        if (sqmInp && document.activeElement !== sqmInp) {
+            sqmInp.value = flatPrice > 0 ? Math.round(flatPrice / effectiveSqm) : '';
+        }
+        runContractorEstimate(true);
+    }
+
+    function applyAiRegionSalePrice(sqmPrice) {
+        var sqmInp = document.getElementById('calcSalePricePerSqm');
+        if (sqmInp) sqmInp.value = sqmPrice;
+        onSaleSqmPriceChange(sqmPrice);
+    }
+
     function runContractorEstimate(isUserAction) {
         var m = computeFeasibilityMetrics();
         updateSchematicGeometry(m.landArea, DEFAULT_TAKS);
@@ -1536,11 +1609,30 @@
             elRentRelocText.innerText = (m.includeRent ? '+' : '(Hariç) ') + m.totalRentAndRelocBurden.toLocaleString('tr-TR') + ' ₺';
         }
 
+        var shopsSummary = document.getElementById('shopsAndRentSummaryBadge');
+        if (shopsSummary) {
+            shopsSummary.innerText = m.plannedNewShops + ' Yeni / ' + m.ownerGivenShops + ' Malike Dükkan | Kira: ' + (m.includeRent ? m.totalRentAndRelocBurden.toLocaleString('tr-TR') + ' ₺' : 'Hariç');
+        }
+
         var noteCostFloors = document.getElementById('resTotalFloorsWithZeminCati');
         if (noteCostFloors) {
             noteCostFloors.innerHTML = m.floors > 0
-                ? 'Zemin ve çatı dahil edilince <b>' + m.totalCostFloors + ' kat</b> olur maliyet birim hesabı için'
-                : 'Kat girildiğinde zemin ve çatı dahil toplam hacim hesaplanır';
+                ? 'Zemin + çatı dahil toplam <b>' + m.totalCostFloors + ' kat</b> inşaat hacmi'
+                : 'Kat girildiğinde toplam inşaat hacmi hesaplanır';
+        }
+
+        var elOwnerCov = document.getElementById('resOwnerCoverageBadge');
+        if (elOwnerCov) {
+            if (m.totalUnits <= 0) {
+                elOwnerCov.className = 'badge bg-light text-muted border fw-bold';
+                elOwnerCov.innerText = 'Kat & pay bekleniyor';
+            } else if (m.oldOwners <= 0 || m.ownerGivenUnits >= m.oldOwners) {
+                elOwnerCov.className = 'badge bg-success bg-opacity-10 text-success border border-success fw-bold';
+                elOwnerCov.innerText = '✅ ' + m.ownerGivenUnits + ' daire yeterli';
+            } else {
+                elOwnerCov.className = 'badge bg-danger bg-opacity-10 text-danger border border-danger fw-bold';
+                elOwnerCov.innerText = '⚠️ ' + (m.oldOwners - m.ownerGivenUnits) + ' daire eksik!';
+            }
         }
 
         var elUnitSqm = document.getElementById('resUnitAvgSqm');
@@ -1551,43 +1643,56 @@
 
         if (elArchType && elHint) {
             if (m.unitSqm <= 0) {
-                elArchType.className = 'd-block fw-bold text-muted';
+                elArchType.className = 'badge bg-white border text-muted fw-bold';
                 elArchType.innerText = 'Veri Bekleniyor';
-                elHint.className = 'text-muted text-center d-block fw-semibold';
-                elHint.innerText = m.landArea <= 0 ? 'Arsa m² bekleniyor' : 'Kata düşen daire girin';
+                elHint.className = 'text-muted small ms-1';
+                elHint.innerText = m.landArea <= 0 ? '(Arsa m² bekleniyor)' : '(Katta daire girin)';
             } else if (m.unitSqm >= 100) {
-                elArchType.className = 'd-block fw-bold text-success';
+                elArchType.className = 'badge bg-success bg-opacity-10 border border-success text-success fw-bold';
                 elArchType.innerText = 'Ferah 3+1';
-                elHint.className = 'text-success text-center d-block fw-semibold';
+                elHint.className = 'text-success small ms-1';
                 elHint.innerText = 'Tabana rahat sığar';
             } else if (m.unitSqm >= 65) {
-                elArchType.className = 'd-block fw-bold text-warning';
+                elArchType.className = 'badge bg-warning bg-opacity-15 border border-warning text-dark fw-bold';
                 elArchType.innerText = 'Kompakt 2+1';
-                elHint.className = 'text-danger text-center d-block fw-semibold';
-                elHint.innerText = m.unitsPerFloor >= 3 ? '3 daire zorlayabilir' : 'Kompakt plan';
+                elHint.className = 'text-muted small ms-1';
+                elHint.innerText = m.unitsPerFloor >= 3 ? '(3 daire zorlayabilir)' : '(Kompakt plan)';
             } else {
-                elArchType.className = 'd-block fw-bold text-danger';
+                elArchType.className = 'badge bg-danger bg-opacity-10 border border-danger text-danger fw-bold';
                 elArchType.innerText = 'Stüdyo / 1+1';
-                elHint.className = 'text-danger text-center d-block fw-semibold';
-                elHint.innerText = 'Çok sıkışık plan';
+                elHint.className = 'text-danger small ms-1';
+                elHint.innerText = '(Çok sıkışık plan)';
             }
         }
 
         var elPriceNote = document.getElementById('resFlatPriceTypeNote');
         var elPriceBadge = document.getElementById('resPriceSqmRayicBadge');
-        var unitPricePerSqm = (m.unitSqm > 0 && m.flatSalePrice > 0) ? Math.round(m.flatSalePrice / m.unitSqm) : 0;
+        var sqmInputEl = document.getElementById('calcSalePricePerSqm');
+        var flatInputEl = document.getElementById('calcFlatSalePrice');
+        var effectiveSqmForSync = m.unitSqm > 0 ? m.unitSqm : 100;
+        if (_lastPriceEditMode === 'sqm' && sqmInputEl && parseFloat(sqmInputEl.value) > 0 && flatInputEl && document.activeElement !== flatInputEl) {
+            var targetFlat = Math.round((parseFloat(sqmInputEl.value) || 0) * effectiveSqmForSync);
+            if (Math.abs(targetFlat - m.flatSalePrice) > 1000) {
+                flatInputEl.value = targetFlat;
+                m = computeFeasibilityMetrics();
+            }
+        }
+        var unitPricePerSqm = (m.flatSalePrice > 0) ? Math.round(m.flatSalePrice / effectiveSqmForSync) : 0;
+        if (sqmInputEl && document.activeElement !== sqmInputEl && _lastPriceEditMode !== 'sqm') {
+            sqmInputEl.value = unitPricePerSqm > 0 ? unitPricePerSqm : '';
+        }
         if (elPriceBadge) {
-            elPriceBadge.innerText = unitPricePerSqm > 0 ? ('~' + unitPricePerSqm.toLocaleString('tr-TR') + ' ₺/m² Rayiç') : '0 ₺/m² Rayiç';
+            elPriceBadge.innerText = unitPricePerSqm > 0 ? ('~' + unitPricePerSqm.toLocaleString('tr-TR') + ' ₺/m²') : '0 ₺/m²';
         }
         if (elPriceNote) {
             if (m.unitSqm >= 100) {
-                elPriceNote.innerText = '3+1 Sıfır Daire Rayici';
+                elPriceNote.innerText = '3+1 Sıfır Daire (~' + m.unitSqm + ' m²)';
             } else if (m.unitSqm >= 65) {
-                elPriceNote.innerText = '2+1 Sıfır Daire Rayici';
+                elPriceNote.innerText = '2+1 Sıfır Daire (~' + m.unitSqm + ' m²)';
             } else if (m.unitSqm > 0) {
-                elPriceNote.innerText = 'Stüdyo / 1+1 Daire Rayici';
+                elPriceNote.innerText = '1+1 Daire (~' + m.unitSqm + ' m²)';
             } else {
-                elPriceNote.innerText = 'Öngörülen Daire Rayici';
+                elPriceNote.innerText = '100 m² baz alınarak senkronlanır';
             }
         }
 

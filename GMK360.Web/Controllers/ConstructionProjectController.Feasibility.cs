@@ -909,6 +909,9 @@ namespace GMK360.Web.Controllers
                 ViewBag.NeighborhoodName = neigh?.Name;
                 ViewBag.AiReport = neigh?.AiAnalysisReport;
                 ViewBag.AiUpdatedAt = neigh?.AiAnalysisUpdatedAt;
+                var (aiSaleMid, aiSaleRange) = ExtractAiSaleMidpoint(neigh?.AiAnalysisReport);
+                ViewBag.AiSaleMidpointPerSqm = aiSaleMid;
+                ViewBag.AiSaleRangeText = aiSaleRange;
             }
 
             var docs = await _context.DocumentArchives
@@ -5381,6 +5384,28 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
                 return RedirectToAction("MeetingRoom", "Agenda", new { id = record.Id });
             }
             return RedirectToAction(nameof(Meetings), new { id = projectId });
+        }
+
+        private static (decimal Midpoint, string RangeText) ExtractAiSaleMidpoint(string? report)
+        {
+            if (string.IsNullOrWhiteSpace(report)) return (0m, string.Empty);
+            var match = System.Text.RegularExpressions.Regex.Match(
+                report,
+                @"(?:Sıfır\s*(?:/\s*Yeni)?\s*(?:Bina|Konut)\s*Satış|Yeni\s*(?:Bina|Konut)\s*Satış)[^:\n]*:\*?\*?\s*([^\n]+)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!match.Success) return (0m, string.Empty);
+
+            string rawLine = match.Groups[1].Value.Replace("**", string.Empty).Trim();
+            string digitsOnly = rawLine.Replace(".", string.Empty);
+            var nums = System.Text.RegularExpressions.Regex.Matches(digitsOnly, @"\d+");
+            if (nums.Count == 0) return (0m, rawLine);
+
+            if (decimal.TryParse(nums[0].Value, out decimal minVal) && minVal >= 5000m)
+            {
+                decimal maxVal = (nums.Count > 1 && decimal.TryParse(nums[1].Value, out decimal m2) && m2 >= minVal) ? m2 : minVal;
+                return (Math.Round((minVal + maxVal) / 2m, 0), rawLine);
+            }
+            return (0m, rawLine);
         }
 
         private static double? ParseFlexibleDouble(string? raw)

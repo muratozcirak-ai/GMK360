@@ -440,3 +440,21 @@
         </div>
     </div>
 </div>
+
+@if (Model.Status == GMK360.Core.Entities.Construction.ProjectStatus.On_Gorusme_Talep || Model.Status == GMK360.Core.Entities.Construction.ProjectStatus.Projelendirme_Teklif)
+{
+    <div class="card border-0 shadow-xs rounded-3 mt-2 p-3 d-flex flex-row justify-content-between align-items-center flex-wrap gap-2" style="background: linear-gradient(135deg, #f8f5ff 0%, #eef2ff 100%); border: 1px solid #d8b4fe !important;">
+        <div>
+            <div class="fw-bold text-dark small"><i class="bi bi-check2-circle text-primary me-1"></i>Maliklerle Sözleşme / Anlaşma Sağlandı mı?</div>
+            <div class="text-muted" style="font-size: 0.74rem;">Teklif kabul edildiyse projeyi Mühendislik, Proje DNA, Ekip Planlama ve Finans masasına (2. Evre) geçirin.</div>
+        </div>
+        <form asp-controller="ConstructionProject" asp-action="ChangeProjectStatus" method="post" class="m-0">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            <input type="hidden" name="newStatus" value="Anlasma_Yapildi" />
+            <button type="submit" class="btn btn-sm rounded-pill fw-bold text-white px-4 py-2 shadow-sm" style="background-color: #6f42c1;" onclick="return confirm('Maliklerle anlaşma sağlandı olarak işaretleyip 2. Evre (Planlama Masası) aşamasına geçilsin mi?');">
+                🤝 Anlaşma Sağlandı — Planlamaya Geç ➔
+            </button>
+        </form>
+    </div>
+}
