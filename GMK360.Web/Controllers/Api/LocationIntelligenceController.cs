@@ -177,7 +177,7 @@ namespace GMK360.Web.Controllers.Api
             {
                 try
                 {
-                    string url = $"https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=TUR&category={Uri.EscapeDataString(q.ArcGisCategory)}&location={locParam}&searchExtent={extentParam}&outFields=PlaceName,Type&maxLocations=8";
+                    string url = $"https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&category={Uri.EscapeDataString(q.ArcGisCategory)}&location={locParam}&searchExtent={extentParam}&outFields=PlaceName,Type&maxLocations=8";
                     var json = await client.GetStringAsync(url);
                     return (q.Category, q.DefaultSub, json);
                 }

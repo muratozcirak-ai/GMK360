@@ -1137,11 +1137,12 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
                 <i class="bi bi-cpu-fill fs-6"></i>
             </span>
             <div>
-                <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2 small">
+                <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2 small flex-wrap">
                     Yapay Zeka Destekli Bölge &amp; Mahalle Değerlendirmesi
                     <span class="badge bg-info bg-opacity-10 text-info border border-info px-2 py-0 rounded-pill fw-bold" style="font-size: 0.66rem;">
                         <i class="bi bi-stars me-1"></i>Gemini AI
                     </span>
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-0 rounded-pill fw-bold" id="aiHeaderPriceBadge" style="font-size: 0.68rem; display: none;"></span>
                 </h6>
                 <small class="text-muted" style="font-size: 0.74rem;">@cityName / @distName @(!string.IsNullOrWhiteSpace(neighName) ? " — " + neighName + " Mahallesi" : "") gayrimenkul rayiçleri, kira endeksi ve kentsel dönüşüm stratejisi</small>
             </div>
@@ -2499,24 +2500,40 @@ executeKunyeAutosave();
         return '<div class="text-muted mt-1" style="font-size:0.71rem;">100 m² daire ≈ <b>' + (minPrice === maxPrice ? fmt(minPrice) : fmt(minPrice) + ' – ' + fmt(maxPrice)) + '</b></div>';
     }
 
-    function extractAiPriceCards(markdownText) {
-        if (!markdownText) return '';
-        var mNew = markdownText.match(/Sıfır\s*\/\s*Yeni Bina Satış[^:\n]*:\*?\*?\s*([^\n]+)/i);
-        var mOld = markdownText.match(/Mevcut\s*\/\s*2\.?\s*El Bina Satış[^:\n]*:\*?\*?\s*([^\n]+)/i);
-        var mRent = markdownText.match(/Kira Endeksi[^:\n]*:\*?\*?\s*([^\n]+)/i);
-        if (!mNew && !mOld && !mRent) {
-            return '<div class="alert alert-warning border-warning-subtle py-2 px-3 small rounded-3 d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
-                   '<span><i class="bi bi-info-circle me-1"></i>Bu kayıt eski rapordan kalma (₺/m² özet kutuları yok). Güncel metrekare satış fiyatlarını çekmek için yenileyin.</span>' +
-                   '<button type="button" class="btn btn-sm btn-warning fw-bold rounded-pill px-3" onclick="triggerNeighborhoodAi()"><i class="bi bi-arrow-clockwise me-1"></i>Şimdi Yenile</button>' +
-                   '</div>';
+    function updateAiHeaderPriceBadge(saleRangeText) {
+        var b = document.getElementById('aiHeaderPriceBadge');
+        if (!b) return;
+        if (saleRangeText) {
+            b.innerText = 'Sıfır Ort: ' + saleRangeText;
+            b.style.display = 'inline-block';
+        } else {
+            b.style.display = 'none';
         }
+    }
+
+    function extractAiPriceCards(markdownText) {
+        if (!markdownText) { updateAiHeaderPriceBadge(null); return ''; }
+        var mNew = markdownText.match(/(?:Sıfır\s*(?:\/\s*Yeni)?\s*(?:Bina|Konut)\s*Satış|Yeni\s*(?:Bina|Konut)\s*Satış)[^:\n]*:\*?\*?\s*([^\n]+)/i);
+        var mOld = markdownText.match(/(?:Mevcut\s*\/\s*2\.?\s*El|Eski\s*(?:Bina|Konut)|2\.?\s*El)[^:\n]*Satış[^:\n]*:\*?\*?\s*([^\n]+)/i);
+        var mRent = markdownText.match(/(?:Kira\s*(?:Endeksi|Bandı|Ortalaması))[^:\n]*:\*?\*?\s*([^\n]+)/i);
+        if (!mNew && !mOld && !mRent) {
+            updateAiHeaderPriceBadge(null);
+            if (!/(₺\/m²|TL\/m²)/i.test(markdownText)) {
+                return '<div class="alert alert-warning border-warning-subtle py-2 px-3 small rounded-3 d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
+                       '<span><i class="bi bi-info-circle me-1"></i>Bu kayıt eski rapordan kalma (₺/m² özet kutuları yok). Güncel metrekare satış fiyatlarını çekmek için yenileyin.</span>' +
+                       '<button type="button" class="btn btn-sm btn-warning fw-bold rounded-pill px-3" onclick="triggerNeighborhoodAi()"><i class="bi bi-arrow-clockwise me-1"></i>Şimdi Yenile</button>' +
+                       '</div>';
+            }
+            return '';
+        }
+        var cleanNew = mNew ? mNew[1].replace(/\*\*/g, '').trim() : '';
+        updateAiHeaderPriceBadge(cleanNew || null);
         var cards = '<div class="row g-2 mb-3">';
         if (mNew) {
-            var newText = mNew[1].replace(/\*\*/g, '').trim();
             cards += '<div class="col-md-4"><div class="p-2 px-3 rounded-3 bg-white border border-success border-opacity-25 shadow-xs">' +
                      '<div class="text-muted fw-semibold" style="font-size:0.72rem;">Sıfır Konut Ort. Satış</div>' +
-                     '<div class="fw-bold text-success fs-6">' + newText + '</div>' +
-                     format100SqmFlatEstimate(newText) + '</div></div>';
+                     '<div class="fw-bold text-success fs-6">' + cleanNew + '</div>' +
+                     format100SqmFlatEstimate(cleanNew) + '</div></div>';
         }
         if (mOld) {
             var oldText = mOld[1].replace(/\*\*/g, '').trim();
