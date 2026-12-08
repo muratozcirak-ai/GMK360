@@ -94,6 +94,7 @@ bool isKentsel = !Model.ProjectOriginId.HasValue || Model.ProjectOriginId == 1;
     };
     var mandatoryMissing = checklistItems.Where(x => x.IsMandatory && x.CurrentCheck != "Var" && x.CurrentCheck != "Muaf" && string.IsNullOrWhiteSpace(x.DocUrl)).Select(x => x.ShortLabel).ToList();
     var processMissing = checklistItems.Where(x => !x.IsMandatory && x.CurrentCheck != "Var" && x.CurrentCheck != "Muaf" && string.IsNullOrWhiteSpace(x.DocUrl)).Select(x => x.ShortLabel).ToList();
+    bool openDocsFirst = mandatoryMissing.Count > 0;
     string contactDisplayName = Model.BinaYoneticisi != null ? $"{Model.BinaYoneticisi.FirstName} {Model.BinaYoneticisi.LastName}".Trim() : "";
     string contactDisplayPhone = Model.BinaYoneticisi?.PhoneNumber ?? "";
     string cityName = (ViewBag.CityName as string) ?? "İl Seçilmedi";
@@ -439,49 +440,91 @@ string currentRole = Model.BinaYoneticisi?.ContactType ?? "Bina Yöneticisi";
 
 <div class="collapse @(openKunyeBody ? "show" : "") p-2 p-md-3" id="kunyeCollapse" data-gmk-no-memory="true">
 
-<!-- ÖN KABUL CİDDİYET & EVRAK DURUM ŞERİDİ (HER ZAMAN GÖRÜNÜR) -->
-<div class="p-2.5 px-3 rounded-3 border mb-3 shadow-xs @(mandatoryMissing.Count == 0 ? "bg-success bg-opacity-10 border-success" : "bg-warning bg-opacity-10 border-warning")" id="preliminaryReadinessBar">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span id="readinessBadge" class="badge @(mandatoryMissing.Count == 0 ? "bg-success text-white" : "bg-warning text-dark border border-warning") px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.75rem;">
-                @(mandatoryMissing.Count == 0 ? "🟢 Ciddi Talep — Ön Kabul Şartları Tamam" : "🟡 Ön Kabul Şartları Eksik — Yönetici Tamamlamalı")
-            </span>
-            <small class="text-dark" id="readinessSummaryText" style="font-size: 0.76rem;">
-                @if (mandatoryMissing.Count > 0)
-                {
-                    <span><b>Olmazsa Olmaz:</b> <span class="text-danger fw-semibold">@string.Join(", ", mandatoryMissing)</span></span>
-                    @if (processMissing.Count > 0)
-                    {
-                        <span class="ms-2 text-muted">| <b>Süreç Evrakları:</b> @string.Join(", ", processMissing)</span>
-                    }
-                }
-                else if (processMissing.Count > 0)
-                {
-                    <span>Temel ciddiyet şartları hazır. <b>Süreç evrakları:</b> @string.Join(", ", processMissing)</span>
-                }
-                else
-                {
-                    <span>Tüm ilk kabul ve etüt belgeleri hazır; Hızlı Ön Etüd'e güvenle geçebilirsiniz.</span>
-                }
-            </small>
+<!-- ALT PARÇA 1 (EN ÜSTTE): İLK KARŞILAMA & EVRAK KONTROLÜ (KOMPAKT 7 SATIR — İLK AÇIK GELEN YER) -->
+<div class="card border rounded-3 mb-3 overflow-hidden shadow-xs" style="border-color: #cbd5e1 !important;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2.5 px-3 bg-light border-bottom" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#kunyeSubEvrakCollapse" aria-expanded="@(openDocsFirst ? "true" : "false")" aria-controls="kunyeSubEvrakCollapse">
+        <div class="fw-bold text-dark small d-flex align-items-center gap-2">
+            <i class="bi bi-shield-fill-check text-primary fs-6"></i>
+            <span>1. İlk Karşılama &amp; Evrak Kontrolü</span>
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 py-0.5 fw-bold" style="font-size: 0.73rem;" onclick="openKunyeDocsAccordion()">
-                <i class="bi bi-card-checklist me-1"></i>Evrak Kutusunu Aç (@goldenDocCount/7)
+        <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
+            <button type="button" class="btn btn-sm btn-success rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.72rem;" onclick="openMissingDocsModal()" title="Eksik belgeleri yöneticiye WhatsApp veya kopyala ile ilet">
+                <i class="bi bi-whatsapp me-1"></i>Eksikleri İste
             </button>
-            <button type="button" class="btn btn-sm btn-success rounded-pill px-3 py-0.5 fw-bold shadow-xs" style="font-size: 0.73rem;" onclick="openMissingDocsModal()">
-                <i class="bi bi-whatsapp me-1"></i>Eksikleri Yöneticiye Gönder
-            </button>
+            <span id="docHeaderCountBadge" class="badge @(mandatoryMissing.Count == 0 ? "bg-success text-white" : "bg-warning text-dark border border-warning") px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.72rem;" data-bs-toggle="collapse" data-bs-target="#kunyeSubEvrakCollapse">
+                @goldenDocCount / 7 Hazır
+            </span>
+            <a href="/PhaseZero/Index/@Model.Id" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.72rem;" title="Tüm proje evrak takibini aç">
+                <i class="bi bi-folder2-open"></i>
+            </a>
+            <i class="bi bi-chevron-down text-muted small" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#kunyeSubEvrakCollapse"></i>
+        </div>
+    </div>
+
+    <div class="collapse @(openDocsFirst ? "show" : "") p-2 px-3 bg-white" id="kunyeSubEvrakCollapse" data-gmk-no-memory="true">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-1" style="font-size: 0.79rem;">
+                <tbody>
+                    @foreach (var item in checklistItems)
+                    {
+                        bool isUploaded = !string.IsNullOrWhiteSpace(item.DocUrl);
+                        <tr id="docCard_@item.Key">
+                            <td class="py-1.5" style="min-width: 240px;" title="@item.Why">
+                                <span class="fw-semibold text-dark">@item.Title</span>
+                                @if (item.IsMandatory)
+                                {
+                                    <span class="text-danger fw-bold ms-1" title="Ön kabul şartı">*</span>
+                                }
+                            </td>
+                            <td class="py-1.5 text-nowrap" style="width: 210px;">
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_var" value="Var" checked="@(item.CurrentCheck == "Var")" onchange="onDocCheckChange('@item.Key', 'Var')" />
+                                    <label class="btn btn-outline-success py-0 px-2 fw-semibold" style="font-size: 0.70rem;" for="chk_@(item.Key)_var">✓ Var</label>
+
+                                    <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_talep" value="TalepEdilecek" checked="@(item.CurrentCheck == "TalepEdilecek")" onchange="onDocCheckChange('@item.Key', 'TalepEdilecek')" />
+                                    <label class="btn btn-outline-info text-dark py-0 px-2 fw-semibold" style="font-size: 0.70rem;" for="chk_@(item.Key)_talep">Talep Et</label>
+
+                                    @if (item.AllowMuaf)
+                                    {
+                                        <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_muaf" value="Muaf" checked="@(item.CurrentCheck == "Muaf")" onchange="onDocCheckChange('@item.Key', 'Muaf')" />
+                                        <label class="btn btn-outline-secondary py-0 px-2 fw-semibold" style="font-size: 0.70rem;" for="chk_@(item.Key)_muaf">Muaf</label>
+                                    }
+                                </div>
+                            </td>
+                            <td class="py-1.5">
+                                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                    <input type="file" name="@item.FileField" class="form-control form-control-sm rounded-3" style="max-width: 210px; font-size: 0.71rem;" accept=".pdf,.jpg,.jpeg,.png,.webp" />
+                                    @if (isUploaded)
+                                    {
+                                        <a href="@item.DocUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.70rem;">
+                                            <i class="bi bi-eye me-1"></i>Gör
+                                        </a>
+                                    }
+                                    @if (item.Key == "imar")
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill fw-bold" style="font-size: 0.70rem;" onclick="openImarRulesModal()">
+                                            <i class="bi bi-table me-1"></i>@(kunyePolicy.HasOfficialImarRules ? "Kuralları Düzenle" : "Kuralları Gir")
+                                        </button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="d-flex justify-content-between align-items-center text-muted pt-1" style="font-size: 0.70rem;">
+            <span><span class="text-danger fw-bold">*</span> Zorunlu ön kabul şartı (diğerleri süreç içinde tamamlanır). İşaretlenen talepler <b>Evraklar</b> takibine otomatik işlenir.</span>
         </div>
     </div>
 </div>
 
-<!-- ALT PARÇA 1: PROJE NİTELİĞİ, KİMLİK & TAPU/KADASTRO (BAĞIMSIZ COLLAPSE) -->
+<!-- ALT PARÇA 2: PROJE NİTELİĞİ, KİMLİK & TAPU/KADASTRO (BAĞIMSIZ COLLAPSE) -->
 <div class="card border rounded-3 mb-3 overflow-hidden shadow-xs">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2.5 px-3 bg-light border-bottom" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#kunyeSubTapuCollapse" aria-expanded="true" aria-controls="kunyeSubTapuCollapse">
         <div class="fw-bold text-dark small d-flex align-items-center gap-2">
             <i class="bi bi-compass text-primary fs-6"></i>
-            <span>1. Proje Niteliği, Kimlik &amp; Tapu / Konum Bilgileri</span>
+            <span>2. Proje Niteliği, Kimlik &amp; Tapu / Konum Bilgileri</span>
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-white text-dark border rounded-pill px-2.5 py-1 fw-semibold" style="font-size: 0.74rem;">
@@ -768,7 +811,7 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 
 <h6 class="fw-bold text-dark mb-0 small d-flex align-items-center gap-2">
 
-<i class="bi bi-building-exclamation text-warning fs-6"></i> 2. Mevcut Yapı &amp; Saha Detayları (Yıkılacak Bina)
+<i class="bi bi-building-exclamation text-warning fs-6"></i> 3. Mevcut Yapı &amp; Saha Detayları (Yıkılacak Bina)
 
 </h6>
 
@@ -916,136 +959,19 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 </div> <!-- End of #kunyeSubYapiCollapse -->
 </div> <!-- End of #kentselDonusumSection -->
 
-<!-- 3. BÖLÜM: İLK KARŞILAMA & LİSANSLI KURULUŞ EVRAK ZİNCİRİ (7 KRİTİK BELGE — VAR / YOK TİKLİ) & TARİHLER -->
-
-<div class="card mb-3 rounded-3 border overflow-hidden shadow-xs" style="background-color: #f8fafc; border-color: #cbd5e1 !important;">
-
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2.5 px-3 bg-light border-bottom" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#kunyeSubEvrakCollapse" aria-expanded="false" aria-controls="kunyeSubEvrakCollapse">
-    <div>
-        <h6 class="fw-bold text-dark mb-0 small d-flex align-items-center gap-2">
-            <i class="bi bi-shield-fill-check text-primary fs-6"></i>
-            <span>3. İlk Karşılama &amp; Lisanslı Kuruluş Evrak Kontrolü (7 Belge — Var / Talep Et)</span>
-        </h6>
-    </div>
-    <div class="d-flex align-items-center gap-2">
-        @if (requestedDocCount > 0)
-        {
-            <span class="badge bg-info bg-opacity-15 text-dark border border-info px-2 py-1 rounded-pill fw-bold" style="font-size: 0.70rem;">
-                @requestedDocCount Talep Edilecek
-            </span>
-        }
-        @if (goldenDocCount == 7)
-        {
-            <span class="badge bg-success text-white px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                <i class="bi bi-check-circle-fill me-1"></i>7/7 Hazır
-            </span>
-        }
-        else
-        {
-            <span class="badge bg-warning text-dark border border-warning px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                @goldenDocCount / 7 Hazır
-            </span>
-        }
-        <i class="bi bi-chevron-down text-muted small"></i>
-    </div>
-</div>
-
-<div class="collapse p-3 bg-white" id="kunyeSubEvrakCollapse" data-gmk-no-memory="true">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 p-2 px-3 rounded-3 bg-primary bg-opacity-10 border border-primary border-opacity-25">
-        <small class="text-dark" style="font-size: 0.75rem;">
-            <i class="bi bi-check2-square text-primary me-1"></i>Yönetici geldiğinde her belge için <b>Var (Elde)</b> veya <b>Yok (Talep Et)</b> işaretleyin. İşaretlenen talepler ve yüklenen dosyalar projenin <b>Evraklar (Faz 0 → Teslim)</b> bürokrasisine otomatik işlenir.
-        </small>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold" style="font-size: 0.72rem;" onclick="openMissingDocsModal()">
-                <i class="bi bi-whatsapp me-1"></i>Eksikleri Yöneticiye İlet
-            </button>
-            <a href="/PhaseZero/Index/@Model.Id" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" style="font-size: 0.72rem;">
-                <i class="bi bi-folder-check me-1"></i>Tüm Evrak Takibi (@Model.Name)
-            </a>
-        </div>
-    </div>
-
-<div class="row g-2.5 mb-3">
-    @foreach (var item in checklistItems)
-    {
-        bool isUploaded = !string.IsNullOrWhiteSpace(item.DocUrl);
-        string cardCls = item.CurrentCheck == "Var" || isUploaded ? "border-success"
-            : item.CurrentCheck == "TalepEdilecek" ? "border-info"
-            : item.CurrentCheck == "Muaf" ? "border-secondary"
-            : "border-warning";
-        <div class="@(item.Key == "zemin" ? "col-md-12" : "col-md-6")">
-            <div class="p-3 rounded-3 bg-white border h-100 @cardCls" id="docCard_@item.Key">
-                <div class="d-flex justify-content-between align-items-start flex-wrap gap-1 mb-1">
-                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                        <label class="form-label fw-bold small text-dark mb-0">@item.Title</label>
-                        <span class="badge @(item.IsMandatory ? "bg-danger-subtle text-danger border border-danger border-opacity-25" : "bg-light text-secondary border") px-1.5 py-0 rounded-pill" style="font-size: 0.64rem;">
-                            @(item.IsMandatory ? "Ön Kabul Şartı" : "Süreç Evrağı")
-                        </span>
-                    </div>
-                    <span class="badge @(isUploaded ? "bg-success-subtle text-success border border-success" : item.CurrentCheck == "Var" ? "bg-success-subtle text-success border border-success" : item.CurrentCheck == "TalepEdilecek" ? "bg-info-subtle text-dark border border-info" : item.CurrentCheck == "Muaf" ? "bg-secondary-subtle text-secondary border" : "bg-warning-subtle text-dark border border-warning") rounded-pill" id="docBadge_@item.Key">
-                        @(isUploaded ? "✓ Dosya Yüklü" : item.CurrentCheck == "Var" ? "✓ Elde Mevcut" : item.CurrentCheck == "TalepEdilecek" ? "⏳ Talep Edilecek" : item.CurrentCheck == "Muaf" ? "— Muaf / Tek Malik" : "Bekliyor")
-                    </span>
-                </div>
-                <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">@item.Why</small>
-
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-                    <div class="btn-group btn-group-sm" role="group">
-                        <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_var" value="Var" checked="@(item.CurrentCheck == "Var")" onchange="onDocCheckChange('@item.Key', 'Var')" />
-                        <label class="btn btn-outline-success py-0 px-2 fw-semibold" style="font-size: 0.71rem;" for="chk_@(item.Key)_var">✓ Var</label>
-
-                        <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_talep" value="TalepEdilecek" checked="@(item.CurrentCheck == "TalepEdilecek")" onchange="onDocCheckChange('@item.Key', 'TalepEdilecek')" />
-                        <label class="btn btn-outline-info text-dark py-0 px-2 fw-semibold" style="font-size: 0.71rem;" for="chk_@(item.Key)_talep">⏳ Yok → Talep Et</label>
-
-                        @if (item.AllowMuaf)
-                        {
-                            <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_muaf" value="Muaf" checked="@(item.CurrentCheck == "Muaf")" onchange="onDocCheckChange('@item.Key', 'Muaf')" />
-                            <label class="btn btn-outline-secondary py-0 px-2 fw-semibold" style="font-size: 0.71rem;" for="chk_@(item.Key)_muaf">Tek Malik / Muaf</label>
-                        }
-                    </div>
-                    @if (item.Key == "imar")
-                    {
-                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2.5 rounded-pill fw-bold" style="font-size: 0.71rem;" onclick="openImarRulesModal()">
-                            <i class="bi bi-table me-1"></i>@(kunyePolicy.HasOfficialImarRules ? "Katı Kurallar Tablosunu Düzenle" : "Katı Kurallar Tablosunu Gir")
-                        </button>
-                    }
-                </div>
-
-                <input type="file" name="@item.FileField" class="form-control form-control-sm rounded-3" accept=".pdf,.jpg,.jpeg,.png,.webp" />
-                @if (isUploaded)
-                {
-                    <div class="mt-2">
-                        <a href="@item.DocUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                            <i class="bi bi-file-earmark-check me-1"></i>Yüklü Belgeyi Aç / Gör
-                        </a>
-                    </div>
-                }
-                @if (item.Key == "imar" && kunyePolicy.HasOfficialImarRules)
-                {
-                    <div class="mt-1 small text-success fw-semibold" style="font-size: 0.68rem;">
-                        <i class="bi bi-check2-circle me-1"></i>Belge: @(kunyePolicy.ImarDocumentNo ?? "-") | TAKS: @kunyePolicy.TabanOturumuTaks.ToString("0.00") | Emsal: @kunyePolicy.OnayliEmsal.ToString("0.00") @(kunyePolicy.ImarMaxFloors > 0 ? $"| Maks. {kunyePolicy.ImarMaxFloors} Kat" : "")
-                    </div>
-                }
-            </div>
-        </div>
-    }
-</div>
-
-<!-- PLANLANAN TARİHLER -->
-<div class="row g-3 pt-2 border-top">
+<!-- PLANLANAN TARİHLER (KOMPAKT TEK SATIR) -->
+<div class="row g-3 mb-3">
     <div class="col-md-6">
-        <label class="form-label fw-bold small text-muted">Proje Başlama Tarihi</label>
-        <input type="date" name="startDate" class="form-control rounded-3" 
+        <label class="form-label fw-bold small text-muted mb-1">Proje Başlama Tarihi</label>
+        <input type="date" name="startDate" class="form-control form-control-sm rounded-3"
                value="@(Model.StartDate.Year > 1 ? Model.StartDate.ToString("yyyy-MM-dd") : DateTime.Today.ToString("yyyy-MM-dd"))" required />
     </div>
     <div class="col-md-6">
-        <label class="form-label fw-bold small text-muted">Tahmini Teslim Tarihi</label>
-        <input type="date" name="endDate" class="form-control rounded-3" 
+        <label class="form-label fw-bold small text-muted mb-1">Tahmini Teslim Tarihi</label>
+        <input type="date" name="endDate" class="form-control form-control-sm rounded-3"
                value="@(Model.EndDate.HasValue && Model.EndDate.Value.Year > 1 ? Model.EndDate.Value.ToString("yyyy-MM-dd") : "")" />
     </div>
 </div>
-
-</div> <!-- End of #kunyeSubEvrakCollapse -->
-</div> <!-- End of Alt Parça 3 Card -->
 
 <div class="d-flex justify-content-between align-items-center pt-3 border-top flex-wrap gap-2">
 
@@ -2336,43 +2262,22 @@ executeKunyeAutosave();
     }
 
     function refreshReadinessStrip() {
-        var mandMissing = [], procMissing = [], doneCnt = 0;
+        var mandMissing = 0, doneCnt = 0;
         DOC_META.forEach(function(item) {
             var st = getLiveDocState(item);
             if (st === 'Var' || st === 'Muaf') {
                 doneCnt++;
-            } else {
-                if (item.mandatory) mandMissing.push(item.shortLabel);
-                else procMissing.push(item.shortLabel);
+            } else if (item.mandatory) {
+                mandMissing++;
             }
         });
 
-        var bar = document.getElementById('preliminaryReadinessBar');
-        var badge = document.getElementById('readinessBadge');
-        var text = document.getElementById('readinessSummaryText');
-        if (bar && badge && text) {
-            if (mandMissing.length === 0) {
-                bar.className = 'p-2.5 px-3 rounded-3 border mb-3 shadow-xs bg-success bg-opacity-10 border-success';
-                badge.className = 'badge bg-success text-white px-2.5 py-1 rounded-pill fw-bold';
-                badge.innerText = '🟢 Ciddi Talep — Ön Kabul Şartları Tamam';
-                text.innerHTML = procMissing.length > 0
-                    ? 'Temel ciddiyet şartları hazır. <b>Süreç evrakları:</b> ' + procMissing.join(', ')
-                    : 'Tüm ilk kabul ve etüt belgeleri hazır; Hızlı Ön Etüd\'e güvenle geçebilirsiniz.';
-            } else {
-                bar.className = 'p-2.5 px-3 rounded-3 border mb-3 shadow-xs bg-warning bg-opacity-10 border-warning';
-                badge.className = 'badge bg-warning text-dark border border-warning px-2.5 py-1 rounded-pill fw-bold';
-                badge.innerText = '🟡 Ön Kabul Şartları Eksik — Yönetici Tamamlamalı';
-                text.innerHTML = '<b>Olmazsa Olmaz:</b> <span class="text-danger fw-semibold">' + mandMissing.join(', ') + '</span>'
-                    + (procMissing.length > 0 ? '<span class="ms-2 text-muted">| <b>Süreç Evrakları:</b> ' + procMissing.join(', ') + '</span>' : '');
-            }
-        }
-    }
-
-    function openKunyeDocsAccordion() {
-        var el = document.getElementById('kunyeSubEvrakCollapse');
-        if (el) {
-            bootstrap.Collapse.getOrCreateInstance(el, { toggle: false }).show();
-            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        var headerBadge = document.getElementById('docHeaderCountBadge');
+        if (headerBadge) {
+            headerBadge.className = (mandMissing === 0
+                ? 'badge bg-success text-white px-2.5 py-1 rounded-pill fw-bold'
+                : 'badge bg-warning text-dark border border-warning px-2.5 py-1 rounded-pill fw-bold');
+            headerBadge.innerText = doneCnt + ' / 7 Hazır';
         }
     }
 
@@ -2448,8 +2353,10 @@ executeKunyeAutosave();
             }
         }
         if (card) {
-            card.classList.remove('border-success', 'border-info', 'border-secondary', 'border-warning');
-            card.classList.add(val === 'Var' ? 'border-success' : val === 'TalepEdilecek' ? 'border-info' : val === 'Muaf' ? 'border-secondary' : 'border-warning');
+            card.classList.remove('table-success', 'table-info', 'table-light', 'border-success', 'border-info', 'border-secondary', 'border-warning');
+            if (val === 'Var') card.classList.add('table-success');
+            else if (val === 'TalepEdilecek') card.classList.add('table-info');
+            else if (val === 'Muaf') card.classList.add('table-light');
         }
         refreshReadinessStrip();
     }
