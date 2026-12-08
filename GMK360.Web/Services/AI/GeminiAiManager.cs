@@ -199,14 +199,21 @@ YALNIZCA geçerli bir JSON dön:
             string prompt = $@"
 Sen Türkiye'nin en tecrübeli gayrimenkul yatırım ve kentsel dönüşüm bölge analiz uzmanısın.
 Kullanıcı '{districtName} ilçesi, {neighborhoodName} mahallesi' için bir kentsel dönüşüm ve inşaat fizibilitesi bölge analizi istiyor.
-Lütfen bu mahalle hakkında şu 5 başlığı içeren, müteahhit ve proje geliştiricisine yönelik profesyonel bir Markdown raporu hazırla:
+Lütfen raporun EN BAŞINDA mutlaka aşağıdaki 3 satırlık özet blokla başla (rakamları gerçekçi TL aralığı olarak ver):
+
+### 📊 Özet Metrekare Değerleme & Kira Endeksi (Tahmini)
+- **Sıfır / Yeni Bina Satış (Ort.):** [örn: 85.000 - 115.000] ₺/m²
+- **Mevcut / 2. El Bina Satış (Ort.):** [örn: 48.000 - 68.000] ₺/m²
+- **Yeni Bina Kira Endeksi (2+1 / 3+1):** [örn: 32.000 - 50.000] ₺/ay
+
+Ardından şu 5 başlığı '### ' Markdown formatında içeren, müteahhit ve proje geliştiricisine yönelik net ve pratik bir rapor hazırla:
 1. Bölge Kimliği & Sosyo-Demografik Yapı (Yapı stoku, yerleşim yoğunluğu, halkın kentsel dönüşüme bakışı)
 2. Ulaşım Ağı & Lokasyon Erişilebilirliği (Merkeze yakınlık, ana arterler, raylı sistem ve toplu ulaşım)
 3. Konut Talebi & Gayrimenkul Dinamikleri (En çok talep gören daire tipleri, kiralama potansiyeli, değer artış beklentisi)
-4. Bölge Fiyat Rayiçleri & Kira Endeksi (Tahmini sıfır ve eski bina satılık m² birim fiyat bandı, 2+1 ve 3+1 güncel ortalama kiralık daire fiyatları, kentsel dönüşüm kira yardımı kıyaslaması)
-5. Müteahhit & Teklif Fizibilite Tavsiyesi (Kat karşılığı teklif oluştururken dikkat edilmesi gereken paylaşım dengesi, hak sahipleri beklentisi ve mimari standartlar)
+4. Bölge Fiyat Rayiçleri & Kira Endeksi (100 m² örnek sıfır/eski daire satış bedeli, sokak/cadde şerefiyesi, kentsel dönüşüm kira yardımı kıyaslaması)
+5. Müteahhit & Teklif Fizibilite Tavsiyesi (Kat karşılığı teklif paylaşım dengesi, hak sahipleri beklentisi ve mimari standartlar)
 
-Not: Kesinlikle JSON dönme, doğrudan Markdown formatında şık ve okunaklı bir metin dön.
+Not: Kesinlikle JSON dönme, doğrudan Markdown formatında şık ve okunaklı bir metin dön. Verilen fiyatların piyasa tahmin bandı olduğunu ve ilan portallarıyla teyit edilmesi gerektiğini kısaca belirt.
 ";
 
             try
@@ -223,28 +230,46 @@ Not: Kesinlikle JSON dönme, doğrudan Markdown formatında şık ve okunaklı b
             }
         }
 
+        private static (string NewSale, string OldSale, string Rent) GetDistrictMarketEstimateBand(string districtName)
+        {
+            var d = (districtName ?? string.Empty).Trim().ToUpper(new System.Globalization.CultureInfo("tr-TR"));
+            if (d.Contains("BEŞİKTAŞ") || d.Contains("BESIKTAS") || d.Contains("KADIKÖY") || d.Contains("KADIKOY") || d.Contains("SARIYER") || d.Contains("BAKIRKÖY") || d.Contains("BAKIRKOY"))
+                return ("130.000 - 195.000", "75.000 - 115.000", "45.000 - 75.000");
+            if (d.Contains("ATAŞEHİR") || d.Contains("ATASEHIR") || d.Contains("ÜSKÜDAR") || d.Contains("USKUDAR") || d.Contains("ŞİŞLİ") || d.Contains("SISLI") || d.Contains("BEYOĞLU") || d.Contains("BEYOGLU") || d.Contains("MALTEPE"))
+                return ("80.000 - 120.000", "48.000 - 72.000", "30.000 - 52.000");
+            if (d.Contains("ÜMRANİYE") || d.Contains("UMRANIYE") || d.Contains("KARTAL") || d.Contains("PENDİK") || d.Contains("PENDIK") || d.Contains("BAHÇELİEVLER") || d.Contains("BAHCELIEVLER") || d.Contains("KAĞITHANE") || d.Contains("KAGITHANE") || d.Contains("EYÜP"))
+                return ("62.000 - 92.000", "38.000 - 56.000", "24.000 - 40.000");
+            if (d.Contains("BEYLİKDÜZÜ") || d.Contains("BEYLIKDUZU") || d.Contains("ÇEKMEKÖY") || d.Contains("CEKMEKOY") || d.Contains("SANCAKTEPE") || d.Contains("ESENYURT") || d.Contains("TUZLA") || d.Contains("AVCILAR"))
+                return ("45.000 - 70.000", "28.000 - 44.000", "18.000 - 30.000");
+            return ("55.000 - 85.000", "34.000 - 52.000", "22.000 - 36.000");
+        }
+
         private string GenerateFallbackNeighborhoodReport(string districtName, string neighborhoodName)
         {
+            var (newSale, oldSale, rent) = GetDistrictMarketEstimateBand(districtName);
             var sb = new StringBuilder();
-            sb.AppendLine($"### 📍 {districtName} / {neighborhoodName} — Kentsel Dönüşüm & Bölge Analizi");
+            sb.AppendLine($"### 📊 Özet Metrekare Değerleme & Kira Endeksi (Tahmini Referans)");
+            sb.AppendLine($"- **Sıfır / Yeni Bina Satış (Ort.):** {newSale} ₺/m²");
+            sb.AppendLine($"- **Mevcut / 2. El Bina Satış (Ort.):** {oldSale} ₺/m²");
+            sb.AppendLine($"- **Yeni Bina Kira Endeksi (2+1 / 3+1):** {rent} ₺/ay");
             sb.AppendLine();
-            sb.AppendLine("#### 1. Bölge Kimliği & Sosyo-Demografik Yapı");
-            sb.AppendLine($"{neighborhoodName}, {districtName} ilçesinin konut yerleşimi oturmuş, sosyal dokusu güçlü ve aile demografisinin yoğun olduğu kıymetli bölgelerindendir. Bölgedeki mevcut yapı stoku ağırlıklı olarak 1999 öncesi yapılmış 4-6 katlı binalardan oluşmakta olup, deprem güvenliği ve kentsel dönüşüm farkındalığı mülk sahipleri nezdinde en üst düzeydedir.");
+            sb.AppendLine($"### 1. Bölge Kimliği & Sosyo-Demografik Yapı");
+            sb.AppendLine($"{neighborhoodName}, {districtName} ilçesinin konut yerleşimi oturmuş, sosyal dokusu güçlü ve aile demografisinin yoğun olduğu bölgelerindendir. Bölgedeki mevcut yapı stoku ağırlıklı olarak 1999 öncesi yapılmış 4-6 katlı binalardan oluşmakta olup, deprem güvenliği ve kentsel dönüşüm farkındalığı mülk sahipleri nezdinde yüksektir.");
             sb.AppendLine();
-            sb.AppendLine("#### 2. Ulaşım Ağı & Lokasyon Erişilebilirliği");
-            sb.AppendLine($"{districtName} ana arterlerine, metro ve toplu taşıma hatlarına olan doğrudan bağlantıları sayesinde bölge yüksek erişilebilirliğe sahiptir. E-5 ve TEM akslarına olan yakınlık, hem Anadolu hem Avrupa yakası istihdam merkezlerine ulaşımı kolaylaştırmakta ve konut talebini daima diri tutmaktadır.");
+            sb.AppendLine($"### 2. Ulaşım Ağı & Lokasyon Erişilebilirliği");
+            sb.AppendLine($"{districtName} ana arterlerine, metro ve toplu taşıma hatlarına olan doğrudan bağlantıları sayesinde bölge yüksek erişilebilirliğe sahiptir. Ana ulaşım akslarına yakınlık konut satış ve kiralama hızını desteklemektedir.");
             sb.AppendLine();
-            sb.AppendLine("#### 3. Konut Talebi & Gayrimenkul Dinamikleri");
-            sb.AppendLine($"Bölgede kentsel dönüşümle inşa edilecek yeni ve deprem yönetmeliğine tam uyumlu projelerde en yüksek talep 2+1 ve 3+1 aile tipi dairelerdedir. Kapalı otopark, asansör, balkon ve enerji verimliliği yüksek yapı standartları, sıfır binalara eski yapı stokuna kıyasla belirgin bir satış ve kiralama prim avantajı sağlamaktadır.");
+            sb.AppendLine($"### 3. Konut Talebi & Gayrimenkul Dinamikleri");
+            sb.AppendLine($"Bölgede kentsel dönüşümle inşa edilecek yeni ve deprem yönetmeliğine tam uyumlu projelerde en yüksek talep 2+1 ve 3+1 aile tipi dairelerdedir. Kapalı otopark, asansör ve balkon standardı sıfır binalarda belirgin satış primi sağlar.");
             sb.AppendLine();
-            sb.AppendLine("#### 4. Bölge Fiyat Rayiçleri & Kira Endeksi");
-            sb.AppendLine($"* **Satılık Konut m² Rayici:** {districtName} / {neighborhoodName} genelinde sıfır ve deprem yönetmeliğine uygun yeni binalarda satılık m² birim fiyatları konuma, caddeye yakınlığa ve kata göre yüksek prim yapmaktadır. Dönüşüm gören sıfır binalar eski yapı stokuna kıyasla %50-70 daha yüksek piyasa değerine ulaşmaktadır.");
-            sb.AppendLine($"* **Kiralık Konut Piyasası:** Bölgede aile tipi 2+1 ve 3+1 konutlara kesintisiz kiralama talebi bulunmaktadır. Kentsel dönüşüm süresince hak sahiplerine sağlanacak kira destekleri ve taşınma maliyetleri bölge rayiciyle tam uyumlu planlanmalıdır.");
+            sb.AppendLine($"### 4. Bölge Fiyat Rayiçleri & Kira Endeksi");
+            sb.AppendLine($"- **Satılık Konut m² Rayici:** {districtName} / {neighborhoodName} genelinde tahmini referans bandı sıfır yapılarda **{newSale} ₺/m²**, mevcut eski binalarda **{oldSale} ₺/m²** seviyesindedir (cadde cephesi, kat ve otopark durumuna göre değişir; Sahibinden / Endeksa ile teyit edilmesi önerilir).");
+            sb.AppendLine($"- **Kiralık Konut Piyasası:** Yeni 2+1 ve 3+1 aile konutlarında aylık kira bandı yaklaşık **{rent} ₺/ay** aralığındadır. Hak sahiplerine ödenecek kira destekleri bölge rayicine göre planlanmalıdır.");
             sb.AppendLine();
-            sb.AppendLine("#### 5. Müteahhit & Teklif Fizibilite Tavsiyesi");
-            sb.AppendLine($"* **Malik Uzlaşması:** {neighborhoodName} sakinleriyle yapılacak görüşmelerde mevcut net kullanım haklarının şeffaf sunulması ve makul şerefiye farklarının baştan belirlenmesi sözleşme sürecini hızlandıracaktır.");
-            sb.AppendLine($"* **Müteahhit Payı Satış Stratejisi:** Projede firmaya kalacak bağımsız bölümlerin fonksiyonel mimariyle planlanması ve ön satış avantajı sunulması nakit akışını güvenceye alacaktır.");
-            sb.AppendLine($"* **İmar & Resmi Süreç:** Resmi teklif imzalanmadan önce ilçe belediyesinden güncel imar çapı (KAKS/TAKS) ve zemin etüdü doğrulanarak nihai kütle yerleşimi kesinleştirilmelidir.");
+            sb.AppendLine($"### 5. Müteahhit & Teklif Fizibilite Tavsiyesi");
+            sb.AppendLine($"- **Malik Uzlaşması:** {neighborhoodName} sakinleriyle yapılacak görüşmelerde mevcut net kullanım haklarının şeffaf sunulması ve makul şerefiye farklarının baştan belirlenmesi sözleşme sürecini hızlandıracaktır.");
+            sb.AppendLine($"- **Müteahhit Payı Satış Stratejisi:** Projede firmaya kalacak bağımsız bölümlerin fonksiyonel mimariyle planlanması ve ön satış avantajı sunulması nakit akışını güvenceye alacaktır.");
+            sb.AppendLine($"- **İmar & Resmi Süreç:** Resmi teklif imzalanmadan önce ilçe belediyesinden güncel imar çapı (KAKS/TAKS) ve zemin etüdü doğrulanarak nihai kütle yerleşimi kesinleştirilmelidir.");
             return sb.ToString();
         }
 

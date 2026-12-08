@@ -1151,6 +1151,13 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
                 <span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-1 rounded-pill fw-bold" id="badgeAiStatus" style="font-size: 0.74rem;">
                     <i class="bi bi-check-circle-fill me-1"></i>Analiz Kayıtlı
                 </span>
+                @if (hasNeighborhood)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold shadow-xs d-flex align-items-center gap-1" id="btnRefreshAiTop" onclick="triggerNeighborhoodAi()" title="Güncel ₺/m² rayiç analiziyle yenile">
+                        <i class="bi bi-arrow-clockwise"></i>
+                        <span>Yenile</span>
+                    </button>
+                }
             }
             else if (hasNeighborhood)
             {
@@ -1261,6 +1268,17 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
         </div>
 
         <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
+            @if (hasNeighborhood)
+            {
+                <button class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs"
+                        type="button"
+                        id="btnRefreshPoi"
+                        onclick="loadLocationIntelligence(true)"
+                        title="Proje koordinatına göre yakın okul, hastane, metro ve parkları yeniden tara">
+                    <i class="bi bi-radar"></i>
+                    <span>Çevreyi Tara</span>
+                </button>
+            }
             <button class="btn btn-sm btn-light border rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-xs"
                     type="button"
                     id="btnPoiSectionToggle"
@@ -2466,14 +2484,46 @@ executeKunyeAutosave();
         }
     }
 
+    function extractAiPriceCards(markdownText) {
+        if (!markdownText) return '';
+        var mNew = markdownText.match(/Sıfır\s*\/\s*Yeni Bina Satış[^:\n]*:\*?\*?\s*([^\n]+)/i);
+        var mOld = markdownText.match(/Mevcut\s*\/\s*2\.?\s*El Bina Satış[^:\n]*:\*?\*?\s*([^\n]+)/i);
+        var mRent = markdownText.match(/Kira Endeksi[^:\n]*:\*?\*?\s*([^\n]+)/i);
+        if (!mNew && !mOld && !mRent) {
+            return '<div class="alert alert-warning border-warning-subtle py-2 px-3 small rounded-3 d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
+                   '<span><i class="bi bi-info-circle me-1"></i>Bu kayıt eski rapordan kalma (₺/m² özet kutuları yok). Güncel metrekare satış fiyatlarını çekmek için yenileyin.</span>' +
+                   '<button type="button" class="btn btn-sm btn-warning fw-bold rounded-pill px-3" onclick="triggerNeighborhoodAi()"><i class="bi bi-arrow-clockwise me-1"></i>Şimdi Yenile</button>' +
+                   '</div>';
+        }
+        var cards = '<div class="row g-2 mb-3">';
+        if (mNew) {
+            cards += '<div class="col-md-4"><div class="p-2 px-3 rounded-3 bg-white border border-success border-opacity-25 shadow-xs">' +
+                     '<div class="text-muted fw-semibold" style="font-size:0.72rem;">Sıfır Konut Ort. Satış</div>' +
+                     '<div class="fw-bold text-success fs-6">' + mNew[1].replace(/\*\*/g, '').trim() + '</div></div></div>';
+        }
+        if (mOld) {
+            cards += '<div class="col-md-4"><div class="p-2 px-3 rounded-3 bg-white border border-primary border-opacity-25 shadow-xs">' +
+                     '<div class="text-muted fw-semibold" style="font-size:0.72rem;">Eski / 2. El Bina Ort. Satış</div>' +
+                     '<div class="fw-bold text-primary fs-6">' + mOld[1].replace(/\*\*/g, '').trim() + '</div></div></div>';
+        }
+        if (mRent) {
+            cards += '<div class="col-md-4"><div class="p-2 px-3 rounded-3 bg-white border border-info border-opacity-25 shadow-xs">' +
+                     '<div class="text-muted fw-semibold" style="font-size:0.72rem;">Ort. Kira Bandı (2+1 / 3+1)</div>' +
+                     '<div class="fw-bold text-dark fs-6">' + mRent[1].replace(/\*\*/g, '').trim() + '</div></div></div>';
+        }
+        cards += '</div>';
+        return cards;
+    }
+
     function parseAiMarkdown(markdownText) {
         if (!markdownText) return '';
         var lines = markdownText.split('\n');
-        var html = '', inList = false;
+        var html = extractAiPriceCards(markdownText), inList = false;
         for (var i = 0; i < lines.length; i++) {
             var line = lines[i].trim();
             if (!line) { if (inList) { html += '</ul>'; inList = false; } continue; }
-            if (line.startsWith('### ')) { if (inList) { html += '</ul>'; inList = false; } html += '<h6 class="fw-bold text-primary mt-3 mb-2">' + line.substring(4) + '</h6>'; }
+            if (line.startsWith('#### ')) { if (inList) { html += '</ul>'; inList = false; } html += '<h6 class="fw-bold text-dark mt-3 mb-1">' + line.substring(5) + '</h6>'; }
+            else if (line.startsWith('### ')) { if (inList) { html += '</ul>'; inList = false; } html += '<h6 class="fw-bold text-primary mt-3 mb-2">' + line.substring(4) + '</h6>'; }
             else if (line.startsWith('## ')) { if (inList) { html += '</ul>'; inList = false; } html += '<h5 class="fw-bold text-dark mt-3 mb-2">' + line.substring(3) + '</h5>'; }
             else if (line.startsWith('# ')) { if (inList) { html += '</ul>'; inList = false; } html += '<h5 class="fw-bold text-dark mt-3 mb-2">' + line.substring(2) + '</h5>'; }
             else if (line.startsWith('- ') || line.startsWith('* ')) {
@@ -2489,16 +2539,26 @@ executeKunyeAutosave();
     }
 
     function triggerNeighborhoodAi() {
+        var collapseEl = document.getElementById('aiSectionCollapse');
+        if (collapseEl && !collapseEl.classList.contains('show')) {
+            bootstrap.Collapse.getOrCreateInstance(collapseEl, { toggle: false }).show();
+            var ic = document.getElementById('iconAiSectionChevron');
+            var tx = document.getElementById('textAiSectionToggle');
+            if (ic) ic.className = 'bi bi-chevron-up';
+            if (tx) tx.innerText = 'Daralt';
+        }
         var emptyBox = document.getElementById('aiEmptyContainer');
         var loading = document.getElementById('aiLoadingIndicator');
         var reportBox = document.getElementById('aiReportContainer');
         var reportBody = document.getElementById('aiReportBody');
         var btnTop = document.getElementById('btnTriggerAiTop');
+        var btnRefresh = document.getElementById('btnRefreshAiTop');
 
         if (emptyBox) emptyBox.style.display = 'none';
         if (loading) loading.style.display = 'block';
         if (reportBox) reportBox.style.display = 'none';
         if (btnTop) btnTop.disabled = true;
+        if (btnRefresh) btnRefresh.disabled = true;
 
         fetch('/ConstructionProject/RefreshNeighborhoodAi?projectId=@Model.Id', {
             method: 'POST',
@@ -2507,6 +2567,7 @@ executeKunyeAutosave();
         .then(function(res) { return res.json(); })
         .then(function(data) {
             if (loading) loading.style.display = 'none';
+            if (btnRefresh) btnRefresh.disabled = false;
             if (data.success && data.report) {
                 if (reportBox) reportBox.style.display = 'block';
                 if (reportBody) reportBody.innerHTML = parseAiMarkdown(data.report);
@@ -2515,11 +2576,14 @@ executeKunyeAutosave();
                 if (btnTop) btnTop.outerHTML = '<span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-1 rounded-pill fw-bold" id="badgeAiStatus"><i class="bi bi-check-circle-fill me-1"></i>Analiz Kayıtlı</span>';
             } else {
                 if (emptyBox) emptyBox.style.display = 'block';
+                if (btnTop) btnTop.disabled = false;
                 alert(data.message || 'Yapay zeka analizi oluşturulurken hata meydana geldi.');
             }
         })
         .catch(function() {
             if (loading) loading.style.display = 'none';
+            if (btnTop) btnTop.disabled = false;
+            if (btnRefresh) btnRefresh.disabled = false;
             if (emptyBox) emptyBox.style.display = 'block';
             alert('Yapay zeka servisine bağlanırken bir hata oluştu.');
         });
@@ -2533,30 +2597,58 @@ executeKunyeAutosave();
     }
 
     var allPoisData = [];
-    function loadLocationIntelligence() {
+    function loadLocationIntelligence(forceRefresh) {
         var neighborhoodId = @(Model.NeighborhoodId ?? 0);
         var countBadge = document.getElementById('badgePoiCount');
         var container = document.getElementById('poiListContainer');
+        var btnRefreshPoi = document.getElementById('btnRefreshPoi');
         if (!neighborhoodId) {
             if (countBadge) countBadge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>0 Donatı (Adres Bekleniyor)';
             if (container) container.innerHTML = '<div class="col-12 text-center py-3 text-muted small">Adres ve mahalle seçildiğinde yakın çevre donatıları burada listelenir.</div>';
             return;
         }
 
-        fetch('/api/LocationIntelligence/GetNearbyPlaces?neighborhoodId=' + neighborhoodId)
+        var latEl = document.getElementById('latInput');
+        var lngEl = document.getElementById('lngInput');
+        var latVal = typeof parseKunyeCoord === 'function' && latEl ? parseKunyeCoord(latEl.value, 90, 35, 43) : NaN;
+        var lngVal = typeof parseKunyeCoord === 'function' && lngEl ? parseKunyeCoord(lngEl.value, 180, 25, 45) : NaN;
+        var url = '/api/LocationIntelligence/GetNearbyPlaces?neighborhoodId=' + neighborhoodId;
+        if (!isNaN(latVal) && !isNaN(lngVal)) {
+            url += '&lat=' + latVal + '&lng=' + lngVal;
+        }
+        if (forceRefresh) {
+            url += '&refresh=true';
+            var poiCol = document.getElementById('poiSectionCollapse');
+            if (poiCol && !poiCol.classList.contains('show')) {
+                bootstrap.Collapse.getOrCreateInstance(poiCol, { toggle: false }).show();
+                var ic2 = document.getElementById('iconPoiSectionChevron');
+                var tx2 = document.getElementById('textPoiSectionToggle');
+                if (ic2) ic2.className = 'bi bi-chevron-up';
+                if (tx2) tx2.innerText = 'Daralt';
+            }
+        }
+        if (btnRefreshPoi) btnRefreshPoi.disabled = true;
+        if (container && (forceRefresh || allPoisData.length === 0)) {
+            container.innerHTML = '<div class="col-12 text-center py-4 text-muted small"><span class="spinner-border spinner-border-sm me-2 text-success"></span>Yakın çevre donatıları (okul, hastane, metro, park) taranıyor...</div>';
+        }
+
+        fetch(url)
             .then(function(res) { return res.json(); })
             .then(function(data) {
+                if (btnRefreshPoi) btnRefreshPoi.disabled = false;
                 if (data && data.length > 0) {
                     allPoisData = data;
                     renderPoiCards(data);
                     updatePoiCounts(data);
                 } else {
                     if (countBadge) countBadge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>0 Donatı';
-                    if (container) container.innerHTML = '<div class="col-12 text-center py-4 text-muted small">Bu mahalle için henüz kayıtlı donatı bulunamadı.</div>';
+                    if (container) container.innerHTML = '<div class="col-12 text-center py-4 text-muted small">Bu konum çevresinde kayıtlı donatı bulunamadı. Yukarıdan <b>Çevreyi Tara</b> ile yeniden deneyebilirsiniz.</div>';
                 }
             })
             .catch(function() {
+                if (btnRefreshPoi) btnRefreshPoi.disabled = false;
                 if (countBadge) countBadge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>0 Donatı';
+                if (container) container.innerHTML = '<div class="col-12 text-center py-4 text-muted small">Çevre verileri yüklenirken bağlantı sorunu oluştu.</div>';
             });
     }
 
