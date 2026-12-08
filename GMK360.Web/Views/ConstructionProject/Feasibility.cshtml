@@ -12,6 +12,7 @@
     var hasSavedPlan = !string.IsNullOrWhiteSpace(Model.RentPolicyJson) || (Model.TotalFloors ?? 0) > 0 || Model.AverageFlatSalePrice > 0;
     var hasImarCapi = (ViewBag.HasImarCapiDoc as bool?) ?? !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl);
     var stageOneAlerts = ViewBag.StageOneAlerts as List<string> ?? new List<string>();
+    var missingDocs = ViewBag.MissingStageOneDocs as List<(string Key, string Title, bool IsMandatory, string CurrentCheck)> ?? new List<(string, string, bool, string)>();
     var decisionStage = policy.FeasibilityDecisionStage ?? "";
     var cityName = (ViewBag.CityName as string) ?? "İl Seçilmedi";
     var distName = (ViewBag.DistrictName as string) ?? "İlçe Seçilmedi";
@@ -85,53 +86,29 @@
             </div>
         </div>
 
-        <div id="simAutosaveStatus">
-            @if (hasSavedPlan)
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (missingDocs.Count > 0)
             {
-                <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1 small">
-                    <i class="bi bi-check2-circle me-1"></i>Kayıtlı Ön Plan
-                </span>
+                <button type="button" id="btnMissingDocsQuick" class="btn btn-sm btn-warning text-dark border border-warning rounded-pill px-3 py-1 fw-bold shadow-xs" onclick="openMissingDocsUploadModal()" title="Eksik evrakları buradan yükleyin veya talep olarak işaretleyin">
+                    <i class="bi bi-folder-exclamation me-1"></i>Eksik Evrak (<span id="missingDocsHeaderCount">@missingDocs.Count</span>)
+                </button>
             }
-            else
-            {
-                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary px-2 py-1 small">
-                    <i class="bi bi-pencil-square me-1"></i>Taslak (Henüz Kaydedilmedi)
-                </span>
-            }
+            <div id="simAutosaveStatus">
+                @if (hasSavedPlan)
+                {
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1 small">
+                        <i class="bi bi-check2-circle me-1"></i>Kayıtlı Ön Plan
+                    </span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary px-2 py-1 small">
+                        <i class="bi bi-pencil-square me-1"></i>Taslak (Henüz Kaydedilmedi)
+                    </span>
+                }
+            </div>
         </div>
     </div>
-
-    <!-- 1. BÖLÜM: ÖN EVRAK & DÖNÜŞÜM SEBEBİ DİKKAT ŞERİDİ (ENGEL OLMAZ, BİLGİLENDİRİR) -->
-    @if (stageOneAlerts.Count > 0)
-    {
-        <div class="alert alert-warning border-warning rounded-3 py-2 px-3 mb-2 shadow-xs" role="alert">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
-                    <div>
-                        <span class="fw-bold text-dark small">Dikkat — Ön Evrak &amp; Hukuki Dayanak Kontrolü (@stageOneAlerts.Count Not):</span>
-                        <small class="text-muted ms-1">Ön etüde devam edebilirsiniz; teklif öncesi bu başlıkları netleştirin.</small>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 py-0 fw-semibold" data-bs-toggle="collapse" data-bs-target="#stageOneAlertsCollapse" style="font-size: 0.72rem;">
-                        Detayları Gör (@stageOneAlerts.Count)
-                    </button>
-                    <a href="/ConstructionProject/Workspace/@Model.Id" class="btn btn-sm btn-warning text-dark rounded-pill px-3 py-0 fw-bold" style="font-size: 0.72rem;">
-                        Künye &amp; Evraklara Git
-                    </a>
-                </div>
-            </div>
-            <div class="collapse mt-2 pt-2 border-top border-warning border-opacity-50" id="stageOneAlertsCollapse">
-                <ul class="mb-0 ps-3 small text-dark">
-                    @foreach (var alertMsg in stageOneAlerts)
-                    {
-                        <li>@alertMsg</li>
-                    }
-                </ul>
-            </div>
-        </div>
-    }
 
     <!-- 2. BÖLÜM: ÖN ETÜT MODU & TAMAM MI / DEVAM MI KARAR KAPISI -->
     <div class="card border border-light-subtle rounded-3 bg-white mb-2 shadow-xs p-2.5 px-3" id="cardFeasibilityGate">
@@ -1004,6 +981,81 @@
 
 <partial name="_ImarRulesModalPartial" model="Model" />
 
+<!-- EKSİK EVRAK TAMAMLAMA MODALI (SADECE EKSİK OLANLARI GÖSTERİR) -->
+<div class="modal fade" id="missingDocsQuickUploadModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header border-bottom py-3 bg-warning bg-opacity-25">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-folder-exclamation text-dark fs-5"></i>
+                    <div>
+                        <h6 class="modal-title fw-bold text-dark mb-0">Eksik İlk Kabul Evrakları (@missingDocs.Count Adet)</h6>
+                        <small class="text-muted" style="font-size: 0.73rem;">Yalnızca eksik belgeler listelenir; buradan doğrudan yükleyebilir veya talep listesine alabilirsiniz.</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body p-3">
+                @if (missingDocs.Count == 0)
+                {
+                    <div class="text-center py-4 text-success fw-bold">
+                        <i class="bi bi-check-circle-fill fs-3 d-block mb-2"></i>Tüm ilk kabul evrakları tamamlanmış!
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0" style="font-size: 0.80rem;">
+                            <tbody id="tbodyMissingDocsModal">
+                                @foreach (var md in missingDocs)
+                                {
+                                    <tr id="missingModalRow_@md.Key">
+                                        <td class="py-2" style="min-width: 220px;">
+                                            <span class="fw-semibold text-dark">@md.Title</span>
+                                            @if (md.IsMandatory)
+                                            {
+                                                <span class="text-danger fw-bold ms-1" title="Ön kabul şartı">*</span>
+                                            }
+                                            @if (md.CurrentCheck == "TalepEdilecek")
+                                            {
+                                                <span class="badge bg-info-subtle text-dark border border-info ms-1" style="font-size: 0.65rem;">Talep Edildi</span>
+                                            }
+                                        </td>
+                                        <td class="py-2">
+                                            <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                                <input type="file" id="quickFile_@md.Key" class="form-control form-control-sm rounded-3" style="max-width: 210px; font-size: 0.72rem;" accept=".pdf,.jpg,.jpeg,.png,.webp" />
+                                                <button type="button" class="btn btn-sm btn-primary py-0 px-2.5 rounded-pill fw-bold" style="font-size: 0.71rem;" onclick="uploadSingleMissingDoc('@md.Key', '')">
+                                                    <i class="bi bi-upload me-1"></i>Yükle
+                                                </button>
+                                                @if (md.CurrentCheck != "TalepEdilecek")
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-info text-dark py-0 px-2 rounded-pill fw-semibold" style="font-size: 0.71rem;" onclick="uploadSingleMissingDoc('@md.Key', 'TalepEdilecek')">
+                                                        Talep Et
+                                                    </button>
+                                                }
+                                                @if (md.Key == "imar")
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2 rounded-pill fw-semibold" style="font-size: 0.71rem;" data-bs-dismiss="modal" onclick="openImarRulesModal()">
+                                                        Kurallar Tablosu
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer border-top bg-light py-2 d-flex justify-content-between">
+                <a href="/ConstructionProject/Workspace/@Model.Id" class="btn btn-sm btn-outline-secondary rounded-pill px-3">Künyeye Dön</a>
+                <button type="button" class="btn btn-sm btn-dark rounded-pill px-4" data-bs-dismiss="modal">Kapat</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
     var mapInstance = null;
@@ -1026,6 +1078,57 @@
         // Kayıtlı modelleri yerel depolamadan yükle (Gezinip gelince kaybolmaz)
         loadScenariosFromStorage();
     });
+
+    function openMissingDocsUploadModal() {
+        var el = document.getElementById('missingDocsQuickUploadModal');
+        if (el) bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+
+    function uploadSingleMissingDoc(docKey, statusOverride) {
+        var fileInp = document.getElementById('quickFile_' + docKey);
+        var hasFile = fileInp && fileInp.files && fileInp.files.length > 0;
+        if (!hasFile && !statusOverride) {
+            alert('Lütfen önce yüklenecek dosyayı seçin veya "Talep Et" butonuna basın.');
+            return;
+        }
+
+        var fd = new FormData();
+        fd.append('projectId', '@Model.Id');
+        fd.append('docKey', docKey);
+        if (statusOverride) fd.append('checkStatus', statusOverride);
+        if (hasFile) fd.append('file', fileInp.files[0]);
+
+        fetch('/ConstructionProject/UploadMissingStageOneDoc', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            if (res && res.success) {
+                if (res.status === 'Var' || hasFile) {
+                    if (docKey === 'imar' || docKey === 'tapu') {
+                        window.location.reload();
+                        return;
+                    }
+                    var row = document.getElementById('missingModalRow_' + docKey);
+                    if (row) row.remove();
+                    var remaining = document.querySelectorAll('#tbodyMissingDocsModal tr').length;
+                    var cntEl = document.getElementById('missingDocsHeaderCount');
+                    var btnEl = document.getElementById('btnMissingDocsQuick');
+                    if (cntEl) cntEl.innerText = remaining;
+                    if (remaining === 0 && btnEl) btnEl.style.display = 'none';
+                } else if (res.status === 'TalepEdilecek') {
+                    window.location.reload();
+                }
+            } else {
+                alert((res && res.message) || 'Evrak güncellenemedi.');
+            }
+        })
+        .catch(function () {
+            alert('Evrak yüklenirken bağlantı hatası oluştu.');
+        });
+    }
 
     function saveFeasibilityDecision(stage) {
         var fd = new FormData();
@@ -1129,6 +1232,7 @@
 
         satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
             attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+            maxNativeZoom: 18,
             maxZoom: 19
         });
 
