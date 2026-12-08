@@ -887,6 +887,25 @@ namespace GMK360.Web.Controllers
             if (project.NeighborhoodId.HasValue)
             {
                 var neigh = await _context.Neighborhoods.FirstOrDefaultAsync(n => n.Id == project.NeighborhoodId.Value);
+                if (neigh != null && (string.IsNullOrWhiteSpace(neigh.AiAnalysisReport) || !neigh.AiAnalysisReport.Contains("₺/m²")))
+                {
+                    try
+                    {
+                        var geminiService = HttpContext.RequestServices.GetService<GMK360.Core.Interfaces.IGeminiAiService>();
+                        if (geminiService != null)
+                        {
+                            var freshReport = await geminiService.AnalyzeNeighborhoodAsync((ViewBag.DistrictName as string) ?? "İstanbul", neigh.Name);
+                            if (!string.IsNullOrWhiteSpace(freshReport))
+                            {
+                                neigh.AiAnalysisReport = freshReport;
+                                neigh.AiAnalysisUpdatedAt = DateTime.UtcNow;
+                                _context.Neighborhoods.Update(neigh);
+                                await _context.SaveChangesAsync();
+                            }
+                        }
+                    }
+                    catch { }
+                }
                 ViewBag.NeighborhoodName = neigh?.Name;
                 ViewBag.AiReport = neigh?.AiAnalysisReport;
                 ViewBag.AiUpdatedAt = neigh?.AiAnalysisUpdatedAt;

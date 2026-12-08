@@ -113,7 +113,166 @@ namespace GMK360.Web.Controllers.Api
                 string latStr = targetLat.Value.ToString("F6", CultureInfo.InvariantCulture);
                 string lngStr = targetLng.Value.ToString("F6", CultureInfo.InvariantCulture);
 
-                string overpassQuery = $@"[out:json][timeout:14];
+                var deduped = new Dictionary<string, NeighborhoodPOI>(StringComparer.OrdinalIgnoreCase);
+
+                // 1. Birincil Kaynak: ArcGIS World Geocoding POI Servisi (hızlı ve kararlı)
+                await FetchArcGisPoisAsync(client, neighborhoodId, targetLat.Value, targetLng.Value, deduped);
+
+                // 2. Yedek Kaynak: ArcGIS hiç veri döndürmezse OpenStreetMap Overpass dene
+                if (deduped.Count == 0)
+                {
+                    await FetchOverpassPoisAsync(client, neighborhoodId, targetLat.Value, targetLng.Value, latStr, lngStr, deduped);
+                }
+
+                // Keep up to 8 nearest per category so the UI stays crisp and relevant
+                result = deduped.Values
+                    .GroupBy(x => x.PoiCategory)
+                    .SelectMany(g => g.OrderBy(x => x.DistanceInMeters).Take(8))
+                    .OrderBy(x => x.DistanceInMeters)
+                    .ToList();
+
+                if (result.Count > 0)
+                {
+                    if (replaceExisting && existingRows.Count > 0)
+                    {
+                        _context.NeighborhoodPOIs.RemoveRange(existingRows);
+                    }
+                    _context.NeighborhoodPOIs.AddRange(result);
+                    await _context.SaveChangesAsync();
+                }
+            }
+            catch
+            {
+                // Graceful fallback if external POI providers time out
+            }
+
+            return result;
+        }
+
+        private static async Task FetchArcGisPoisAsync(
+            HttpClient client,
+            int neighborhoodId,
+            double targetLat,
+            double targetLng,
+            Dictionary<string, NeighborhoodPOI> deduped)
+        {
+            var queries = new (string ArcGisCategory, POICategory Category, string DefaultSub)[]
+            {
+                ("Education", POICategory.Education, "Okul / Eğitim"),
+                ("Hospital", POICategory.Health, "Hastane / Sağlık"),
+                ("Pharmacy", POICategory.Health, "Eczane"),
+                ("Metro Station,Train Station,Bus Station", POICategory.Transport, "Toplu Ulaşım"),
+                ("Parks and Outdoors", POICategory.SocialAndPark, "Park & Yeşil Alan"),
+                ("Shopping Center,Grocery", POICategory.Shopping, "Alışveriş & Market")
+            };
+
+            string minLng = (targetLng - 0.022).ToString("F6", CultureInfo.InvariantCulture);
+            string minLat = (targetLat - 0.018).ToString("F6", CultureInfo.InvariantCulture);
+            string maxLng = (targetLng + 0.022).ToString("F6", CultureInfo.InvariantCulture);
+            string maxLat = (targetLat + 0.018).ToString("F6", CultureInfo.InvariantCulture);
+            string locParam = $"{targetLng.ToString("F6", CultureInfo.InvariantCulture)},{targetLat.ToString("F6", CultureInfo.InvariantCulture)}";
+            string extentParam = $"{minLng},{minLat},{maxLng},{maxLat}";
+
+            var tasks = queries.Select(async q =>
+            {
+                try
+                {
+                    string url = $"https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=TUR&category={Uri.EscapeDataString(q.ArcGisCategory)}&location={locParam}&searchExtent={extentParam}&outFields=PlaceName,Type&maxLocations=8";
+                    var json = await client.GetStringAsync(url);
+                    return (q.Category, q.DefaultSub, json);
+                }
+                catch
+                {
+                    return (q.Category, q.DefaultSub, (string?)null);
+                }
+            });
+
+            var responses = await Task.WhenAll(tasks);
+            foreach (var (category, defaultSub, json) in responses)
+            {
+                if (string.IsNullOrWhiteSpace(json)) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(json);
+                    if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.ValueKind != JsonValueKind.Array)
+                        continue;
+
+                    foreach (var c in candidates.EnumerateArray())
+                    {
+                        if (!c.TryGetProperty("location", out var loc) ||
+                            !loc.TryGetProperty("y", out var yProp) ||
+                            !loc.TryGetProperty("x", out var xProp))
+                            continue;
+
+                        double pLat = yProp.GetDouble();
+                        double pLng = xProp.GetDouble();
+                        double dist = HaversineMeters(targetLat, targetLng, pLat, pLng);
+                        if (dist > 2500) continue;
+
+                        string? name = null;
+                        string? rawType = null;
+                        if (c.TryGetProperty("attributes", out var attrs))
+                        {
+                            name = TryTag(attrs, "PlaceName");
+                            rawType = TryTag(attrs, "Type");
+                        }
+                        if (string.IsNullOrWhiteSpace(name) && c.TryGetProperty("address", out var addrProp))
+                        {
+                            name = addrProp.GetString();
+                        }
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+
+                        string sub = TranslateArcGisType(rawType, defaultSub);
+                        string key = $"{(int)category}:{name.Trim()}";
+                        if (deduped.TryGetValue(key, out var existingItem) && existingItem.DistanceInMeters <= dist)
+                            continue;
+
+                        deduped[key] = new NeighborhoodPOI
+                        {
+                            NeighborhoodId = neighborhoodId,
+                            PoiName = name.Trim(),
+                            PoiCategory = category,
+                            SubCategory = sub,
+                            DistanceInMeters = dist,
+                            DurationInMinutes = Math.Max(1, (int)Math.Round(dist / 80.0)),
+                            Latitude = pLat.ToString("F6", CultureInfo.InvariantCulture),
+                            Longitude = pLng.ToString("F6", CultureInfo.InvariantCulture)
+                        };
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static string TranslateArcGisType(string? rawType, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(rawType)) return fallback;
+            var t = rawType.Trim().ToLowerInvariant();
+            if (t.Contains("school") || t.Contains("education") || t.Contains("college") || t.Contains("university")) return "Okul / Eğitim";
+            if (t.Contains("hospital")) return "Hastane";
+            if (t.Contains("pharmacy")) return "Eczane";
+            if (t.Contains("medical") || t.Contains("clinic")) return "Sağlık Merkezi";
+            if (t.Contains("metro") || t.Contains("subway")) return "Metro İstasyonu";
+            if (t.Contains("train")) return "Tren / Marmaray İstasyonu";
+            if (t.Contains("bus")) return "Otobüs Durağı / Terminali";
+            if (t.Contains("park")) return "Park & Yeşil Alan";
+            if (t.Contains("shopping") || t.Contains("mall")) return "AVM / Çarşı";
+            if (t.Contains("grocery") || t.Contains("supermarket")) return "Market";
+            return fallback;
+        }
+
+        private static async Task FetchOverpassPoisAsync(
+            HttpClient client,
+            int neighborhoodId,
+            double targetLat,
+            double targetLng,
+            string latStr,
+            string lngStr,
+            Dictionary<string, NeighborhoodPOI> deduped)
+        {
+            try
+            {
+                string overpassQuery = $@"[out:json][timeout:10];
 (
   nwr[""amenity""~""^(school|kindergarten|university|hospital|clinic|pharmacy|police|bus_station)$""](around:1500,{latStr},{lngStr});
   nwr[""railway""~""^(station|subway_entrance|tram_stop)$""](around:1500,{latStr},{lngStr});
@@ -122,15 +281,14 @@ namespace GMK360.Web.Controllers.Api
 );
 out center tags;";
 
-                using var resp = await client.PostAsync("https://overpass-api.de/api/interpreter", new StringContent(overpassQuery));
-                if (!resp.IsSuccessStatusCode) return result;
+                using var resp = await client.PostAsync("https://overpass-api.de/api/interpreter", new FormUrlEncodedContent(new[] { new KeyValuePair<string, string>("data", overpassQuery) }));
+                if (!resp.IsSuccessStatusCode) return;
 
                 var body = await resp.Content.ReadAsStringAsync();
                 using var doc = JsonDocument.Parse(body);
                 if (!doc.RootElement.TryGetProperty("elements", out var elements) || elements.ValueKind != JsonValueKind.Array)
-                    return result;
+                    return;
 
-                var deduped = new Dictionary<string, NeighborhoodPOI>(StringComparer.OrdinalIgnoreCase);
                 foreach (var el in elements.EnumerateArray())
                 {
                     if (!el.TryGetProperty("tags", out var tags)) continue;
@@ -155,7 +313,7 @@ out center tags;";
                     var (category, subCategory) = ClassifyOsmTags(tags);
                     if (!category.HasValue) continue;
 
-                    double dist = HaversineMeters(targetLat.Value, targetLng.Value, pLat.Value, pLng.Value);
+                    double dist = HaversineMeters(targetLat, targetLng, pLat.Value, pLng.Value);
                     string key = $"{(int)category.Value}:{name.Trim()}";
                     if (deduped.TryGetValue(key, out var existingItem) && existingItem.DistanceInMeters <= dist)
                         continue;
@@ -172,30 +330,8 @@ out center tags;";
                         Longitude = pLng.Value.ToString("F6", CultureInfo.InvariantCulture)
                     };
                 }
-
-                // Keep up to 8 nearest per category so the UI stays crisp and relevant
-                result = deduped.Values
-                    .GroupBy(x => x.PoiCategory)
-                    .SelectMany(g => g.OrderBy(x => x.DistanceInMeters).Take(8))
-                    .OrderBy(x => x.DistanceInMeters)
-                    .ToList();
-
-                if (result.Count > 0)
-                {
-                    if (replaceExisting && existingRows.Count > 0)
-                    {
-                        _context.NeighborhoodPOIs.RemoveRange(existingRows);
-                    }
-                    _context.NeighborhoodPOIs.AddRange(result);
-                    await _context.SaveChangesAsync();
-                }
             }
-            catch
-            {
-                // Graceful fallback if Overpass or Nominatim times out
-            }
-
-            return result;
+            catch { }
         }
 
         private static string? TryTag(JsonElement tags, string key)
