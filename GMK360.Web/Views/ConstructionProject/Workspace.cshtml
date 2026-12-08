@@ -60,6 +60,42 @@ bool isKentsel = !Model.ProjectOriginId.HasValue || Model.ProjectOriginId == 1;
     bool hasCepheFoto = kunyePolicy.DocCheckGroundAndPhotos == "Var" || !string.IsNullOrEmpty(ViewBag.CurrentStateImageUrl as string);
     int goldenDocCount = (hasTapu ? 1 : 0) + (hasApplicantId ? 1 : 0) + (hasExistingProj ? 1 : 0) + (hasKararDefteri ? 1 : 0) + (hasImarCapi ? 1 : 0) + (hasKarot ? 1 : 0) + (hasCepheFoto ? 1 : 0);
     int requestedDocCount = new[] { kunyePolicy.DocCheckTapuTakbis, kunyePolicy.DocCheckApplicantId, kunyePolicy.DocCheckExistingProjects, kunyePolicy.DocCheckKararDefteri, kunyePolicy.DocCheckImarCapi, kunyePolicy.DocCheckKarotReport, kunyePolicy.DocCheckGroundAndPhotos }.Count(s => s == "TalepEdilecek");
+
+    var checklistItems = new (string Key, string ShortLabel, bool IsMandatory, string CheckField, string CurrentCheck, string Title, string Why, string FileField, string? DocUrl, bool IsDone, bool AllowMuaf)[]
+    {
+        ("tapu", "Tapu/TAKBİS", true, "docCheckTapuTakbis", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckTapuTakbis) ? kunyePolicy.DocCheckTapuTakbis : (hasTapu ? "Var" : ""),
+            "1. Tapu Fotokopisi (Kat Mülkiyeti/İrtifakı) & Güncel TAKBİS",
+            "Lisanslı kuruluş başvurusu, ada/parsel doğrulaması, hisse ve haciz/ipotek tespiti için zorunludur.",
+            "tapuDocumentFile", ViewBag.TapuDocumentUrl as string, hasTapu, false),
+        ("kimlik", "Kimlik Fot.", true, "docCheckApplicantId", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckApplicantId) ? kunyePolicy.DocCheckApplicantId : (hasApplicantId ? "Var" : ""),
+            "2. Başvuru Sahibi / Yönetici Kimlik Fotokopisi",
+            "Tek malik veya yönetim adına lisanslı kuruluşa/belediyeye yapılacak resmi başvuru için gereklidir.",
+            "applicantIdDocumentFile", ViewBag.ApplicantIdDocumentUrl as string, hasApplicantId, false),
+        ("karar", "Karar Defteri", true, "docCheckKararDefteri", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckKararDefteri) ? kunyePolicy.DocCheckKararDefteri : (hasKararDefteri ? "Var" : ""),
+            "3. Apartman / Site Karar Defteri & Ön Uzlaşı Belgesi",
+            "Ortak başvuru yapılacaksa yönetim kararı gerekir; tek malik kendi başvuruyorsa muaf tutulabilir.",
+            "kararDefteriDocumentFile", ViewBag.KararDefteriDocumentUrl as string, hasKararDefteri, true),
+        ("karot", "Karot/Teknik Rapor", true, "docCheckKarotReport", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckKarotReport) ? kunyePolicy.DocCheckKarotReport : (hasKarot ? "Var" : ""),
+            "4. Karot, Donatı Röntgeni & Riskli Yapı Tespit Raporu",
+            "6306 Riskli Yapı kararı veya donatı/etriye/statik performans durumunu netleştirmek için temel teknik rapordur.",
+            "karotDocumentFile", ViewBag.KarotDocumentUrl as string, hasKarot, false),
+        ("projeler", "Mimari/Statik Proje", false, "docCheckExistingProjects", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckExistingProjects) ? kunyePolicy.DocCheckExistingProjects : (hasExistingProj ? "Var" : ""),
+            "5. Belediyeden Alınmış Mevcut Mimari & Statik Proje",
+            "Taşıyıcı sistem & 3B performans analizi için gerekir (proje yoksa lisanslı kuruluş binada rölöve ölçümü yapar).",
+            "existingProjectDocumentFile", ViewBag.ExistingProjectDocumentUrl as string, hasExistingProj, false),
+        ("imar", "İmar Çapı", false, "docCheckImarCapi", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckImarCapi) ? kunyePolicy.DocCheckImarCapi : (hasImarCapi ? "Var" : ""),
+            "6. Belediye Güncel İmar Durum Belgesi (İmar Çapı)",
+            "\"Yıkılınca yerine ne kadar inşaat yapılabiliyor?\" sorusunun resmi cevabı (ön etüt onayı sonrası talep edilebilir).",
+            "imarCapiDocumentFile", ViewBag.ImarCapiDocumentUrl as string, hasImarCapi, false),
+        ("zemin", "Zemin & Cephe Foto", false, "docCheckGroundAndPhotos", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckGroundAndPhotos) ? kunyePolicy.DocCheckGroundAndPhotos : (hasCepheFoto ? "Var" : ""),
+            "7. Zemin Etüdü & Yapının 4 Cepheden / Sokak Fotoğrafları",
+            "Zemin sınıfı (sıvılaşma), bitişik nizam/derz durumu ve sokak iş makinesi erişimi teşhisi için kullanılır.",
+            "currentStateImageFile", ViewBag.CurrentStateImageUrl as string, hasCepheFoto, false)
+    };
+    var mandatoryMissing = checklistItems.Where(x => x.IsMandatory && x.CurrentCheck != "Var" && x.CurrentCheck != "Muaf" && string.IsNullOrWhiteSpace(x.DocUrl)).Select(x => x.ShortLabel).ToList();
+    var processMissing = checklistItems.Where(x => !x.IsMandatory && x.CurrentCheck != "Var" && x.CurrentCheck != "Muaf" && string.IsNullOrWhiteSpace(x.DocUrl)).Select(x => x.ShortLabel).ToList();
+    string contactDisplayName = Model.BinaYoneticisi != null ? $"{Model.BinaYoneticisi.FirstName} {Model.BinaYoneticisi.LastName}".Trim() : "";
+    string contactDisplayPhone = Model.BinaYoneticisi?.PhoneNumber ?? "";
     string cityName = (ViewBag.CityName as string) ?? "İl Seçilmedi";
     string distName = (ViewBag.DistrictName as string) ?? "İlçe Seçilmedi";
     string neighName = (ViewBag.NeighborhoodName as string) ?? "";
@@ -402,6 +438,43 @@ string currentRole = Model.BinaYoneticisi?.ContactType ?? "Bina Yöneticisi";
 <!-- COLLAPSE İÇERİĞİ -->
 
 <div class="collapse @(openKunyeBody ? "show" : "") p-2 p-md-3" id="kunyeCollapse" data-gmk-no-memory="true">
+
+<!-- ÖN KABUL CİDDİYET & EVRAK DURUM ŞERİDİ (HER ZAMAN GÖRÜNÜR) -->
+<div class="p-2.5 px-3 rounded-3 border mb-3 shadow-xs @(mandatoryMissing.Count == 0 ? "bg-success bg-opacity-10 border-success" : "bg-warning bg-opacity-10 border-warning")" id="preliminaryReadinessBar">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span id="readinessBadge" class="badge @(mandatoryMissing.Count == 0 ? "bg-success text-white" : "bg-warning text-dark border border-warning") px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.75rem;">
+                @(mandatoryMissing.Count == 0 ? "🟢 Ciddi Talep — Ön Kabul Şartları Tamam" : "🟡 Ön Kabul Şartları Eksik — Yönetici Tamamlamalı")
+            </span>
+            <small class="text-dark" id="readinessSummaryText" style="font-size: 0.76rem;">
+                @if (mandatoryMissing.Count > 0)
+                {
+                    <span><b>Olmazsa Olmaz:</b> <span class="text-danger fw-semibold">@string.Join(", ", mandatoryMissing)</span></span>
+                    @if (processMissing.Count > 0)
+                    {
+                        <span class="ms-2 text-muted">| <b>Süreç Evrakları:</b> @string.Join(", ", processMissing)</span>
+                    }
+                }
+                else if (processMissing.Count > 0)
+                {
+                    <span>Temel ciddiyet şartları hazır. <b>Süreç evrakları:</b> @string.Join(", ", processMissing)</span>
+                }
+                else
+                {
+                    <span>Tüm ilk kabul ve etüt belgeleri hazır; Hızlı Ön Etüd'e güvenle geçebilirsiniz.</span>
+                }
+            </small>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 py-0.5 fw-bold" style="font-size: 0.73rem;" onclick="openKunyeDocsAccordion()">
+                <i class="bi bi-card-checklist me-1"></i>Evrak Kutusunu Aç (@goldenDocCount/7)
+            </button>
+            <button type="button" class="btn btn-sm btn-success rounded-pill px-3 py-0.5 fw-bold shadow-xs" style="font-size: 0.73rem;" onclick="openMissingDocsModal()">
+                <i class="bi bi-whatsapp me-1"></i>Eksikleri Yöneticiye Gönder
+            </button>
+        </div>
+    </div>
+</div>
 
 <!-- ALT PARÇA 1: PROJE NİTELİĞİ, KİMLİK & TAPU/KADASTRO (BAĞIMSIZ COLLAPSE) -->
 <div class="card border rounded-3 mb-3 overflow-hidden shadow-xs">
@@ -882,44 +955,15 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
         <small class="text-dark" style="font-size: 0.75rem;">
             <i class="bi bi-check2-square text-primary me-1"></i>Yönetici geldiğinde her belge için <b>Var (Elde)</b> veya <b>Yok (Talep Et)</b> işaretleyin. İşaretlenen talepler ve yüklenen dosyalar projenin <b>Evraklar (Faz 0 → Teslim)</b> bürokrasisine otomatik işlenir.
         </small>
-        <a href="/PhaseZero/Index/@Model.Id" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" style="font-size: 0.72rem;">
-            <i class="bi bi-folder-check me-1"></i>Tüm Evrak Takibi (@Model.Name)
-        </a>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold" style="font-size: 0.72rem;" onclick="openMissingDocsModal()">
+                <i class="bi bi-whatsapp me-1"></i>Eksikleri Yöneticiye İlet
+            </button>
+            <a href="/PhaseZero/Index/@Model.Id" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" style="font-size: 0.72rem;">
+                <i class="bi bi-folder-check me-1"></i>Tüm Evrak Takibi (@Model.Name)
+            </a>
+        </div>
     </div>
-
-@{
-    var checklistItems = new (string Key, string CheckField, string CurrentCheck, string Title, string Why, string FileField, string? DocUrl, bool IsDone, bool AllowMuaf)[]
-    {
-        ("tapu", "docCheckTapuTakbis", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckTapuTakbis) ? kunyePolicy.DocCheckTapuTakbis : (hasTapu ? "Var" : ""),
-            "1. Tapu Fotokopisi (Kat Mülkiyeti/İrtifakı) & Güncel TAKBİS",
-            "Lisanslı kuruluş başvurusu, ada/parsel doğrulaması, hisse ve haciz/ipotek tespiti için zorunludur.",
-            "tapuDocumentFile", ViewBag.TapuDocumentUrl as string, hasTapu, false),
-        ("kimlik", "docCheckApplicantId", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckApplicantId) ? kunyePolicy.DocCheckApplicantId : (hasApplicantId ? "Var" : ""),
-            "2. Başvuru Sahibi / Yönetici Kimlik Fotokopisi",
-            "Tek malik veya yönetim adına lisanslı kuruluşa/belediyeye yapılacak resmi başvuru için gereklidir.",
-            "applicantIdDocumentFile", ViewBag.ApplicantIdDocumentUrl as string, hasApplicantId, false),
-        ("projeler", "docCheckExistingProjects", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckExistingProjects) ? kunyePolicy.DocCheckExistingProjects : (hasExistingProj ? "Var" : ""),
-            "3. Belediyeden Alınmış Mevcut Mimari & Statik Proje",
-            "Taşıyıcı sistem & 3B performans analizi için gerekir (proje yoksa lisanslı kuruluş binada rölöve ölçümü yapar).",
-            "existingProjectDocumentFile", ViewBag.ExistingProjectDocumentUrl as string, hasExistingProj, false),
-        ("karar", "docCheckKararDefteri", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckKararDefteri) ? kunyePolicy.DocCheckKararDefteri : (hasKararDefteri ? "Var" : ""),
-            "4. Apartman / Site Karar Defteri & Ön Uzlaşı Belgesi",
-            "Ortak başvuru yapılacaksa yönetim kararı gerekir; tek malik kendi başvuruyorsa muaf tutulabilir.",
-            "kararDefteriDocumentFile", ViewBag.KararDefteriDocumentUrl as string, hasKararDefteri, true),
-        ("imar", "docCheckImarCapi", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckImarCapi) ? kunyePolicy.DocCheckImarCapi : (hasImarCapi ? "Var" : ""),
-            "5. Belediye Güncel İmar Durum Belgesi (İmar Çapı)",
-            "\"Yıkılınca yerine ne kadar inşaat yapılabiliyor?\" sorusunun resmi cevabı (ön etüt onayı sonrası talep edilebilir).",
-            "imarCapiDocumentFile", ViewBag.ImarCapiDocumentUrl as string, hasImarCapi, false),
-        ("karot", "docCheckKarotReport", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckKarotReport) ? kunyePolicy.DocCheckKarotReport : (hasKarot ? "Var" : ""),
-            "6. Karot, Donatı Röntgeni & Riskli Yapı Tespit Raporu",
-            "6306 Riskli Yapı kararı veya donatı/etriye/statik performans durumunu netleştirmek için temel teknik rapordur.",
-            "karotDocumentFile", ViewBag.KarotDocumentUrl as string, hasKarot, false),
-        ("zemin", "docCheckGroundAndPhotos", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckGroundAndPhotos) ? kunyePolicy.DocCheckGroundAndPhotos : (hasCepheFoto ? "Var" : ""),
-            "7. Zemin Etüdü & Yapının 4 Cepheden / Sokak Fotoğrafları",
-            "Zemin sınıfı (sıvılaşma), bitişik nizam/derz durumu ve sokak iş makinesi erişimi teşhisi için kullanılır.",
-            "currentStateImageFile", ViewBag.CurrentStateImageUrl as string, hasCepheFoto, false)
-    };
-}
 
 <div class="row g-2.5 mb-3">
     @foreach (var item in checklistItems)
@@ -932,7 +976,12 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
         <div class="@(item.Key == "zemin" ? "col-md-12" : "col-md-6")">
             <div class="p-3 rounded-3 bg-white border h-100 @cardCls" id="docCard_@item.Key">
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-1 mb-1">
-                    <label class="form-label fw-bold small text-dark mb-0">@item.Title</label>
+                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                        <label class="form-label fw-bold small text-dark mb-0">@item.Title</label>
+                        <span class="badge @(item.IsMandatory ? "bg-danger-subtle text-danger border border-danger border-opacity-25" : "bg-light text-secondary border") px-1.5 py-0 rounded-pill" style="font-size: 0.64rem;">
+                            @(item.IsMandatory ? "Ön Kabul Şartı" : "Süreç Evrağı")
+                        </span>
+                    </div>
                     <span class="badge @(isUploaded ? "bg-success-subtle text-success border border-success" : item.CurrentCheck == "Var" ? "bg-success-subtle text-success border border-success" : item.CurrentCheck == "TalepEdilecek" ? "bg-info-subtle text-dark border border-info" : item.CurrentCheck == "Muaf" ? "bg-secondary-subtle text-secondary border" : "bg-warning-subtle text-dark border border-warning") rounded-pill" id="docBadge_@item.Key">
                         @(isUploaded ? "✓ Dosya Yüklü" : item.CurrentCheck == "Var" ? "✓ Elde Mevcut" : item.CurrentCheck == "TalepEdilecek" ? "⏳ Talep Edilecek" : item.CurrentCheck == "Muaf" ? "— Muaf / Tek Malik" : "Bekliyor")
                     </span>
@@ -1445,6 +1494,35 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 </div>
 
 <partial name="_ImarRulesModalPartial" model="Model" />
+
+<!-- YÖNETİCİYE EKSİK EVRAK LİSTESİ GÖNDER MODALI -->
+<div class="modal fade" id="missingDocsSendModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header border-bottom py-3 bg-success text-white">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-whatsapp me-2"></i>Yöneticiye / Muhataba İlk Kabul Evrak Talebi</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body p-3 p-md-4">
+                <p class="small text-muted mb-2">
+                    Masadaki eksik evraklara göre hazırlanmış mesaj taslağını doğrudan WhatsApp'tan atabilir veya panoya kopyalayabilirsiniz:
+                </p>
+                <textarea id="missingDocsMessageText" rows="11" class="form-control rounded-3 font-monospace" style="font-size: 0.80rem;"></textarea>
+            </div>
+            <div class="modal-footer border-top bg-light py-2.5 d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-4 fw-bold" onclick="copyMissingDocsMessage()">
+                    <i class="bi bi-clipboard me-1"></i>Metni Kopyala
+                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Kapat</button>
+                    <button type="button" class="btn btn-success rounded-pill px-4 fw-bold" onclick="sendMissingDocsWhatsapp()">
+                        <i class="bi bi-whatsapp me-1"></i>WhatsApp ile Gönder
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 
@@ -2237,6 +2315,123 @@ executeKunyeAutosave();
         modal.show();
     }
 
+    var DOC_META = [
+        { key: 'tapu', shortLabel: 'Tapu/TAKBİS', fullTitle: 'Tapu Fotokopisi & Güncel TAKBİS Kaydı', mandatory: true, uploaded: @(hasTapu && !string.IsNullOrWhiteSpace(ViewBag.TapuDocumentUrl as string) ? "true" : "false") },
+        { key: 'kimlik', shortLabel: 'Kimlik Fot.', fullTitle: 'Başvuru Sahibi / Yönetici Kimlik Fotokopisi', mandatory: true, uploaded: @(!string.IsNullOrWhiteSpace(ViewBag.ApplicantIdDocumentUrl as string) ? "true" : "false") },
+        { key: 'karar', shortLabel: 'Karar Defteri', fullTitle: 'Apartman / Site Karar Defteri Örneği', mandatory: true, uploaded: @(!string.IsNullOrWhiteSpace(ViewBag.KararDefteriDocumentUrl as string) ? "true" : "false") },
+        { key: 'karot', shortLabel: 'Karot/Teknik Rapor', fullTitle: 'Karot / Donatı Röntgeni / Riskli Yapı Tespit Raporu', mandatory: true, uploaded: @(!string.IsNullOrWhiteSpace(ViewBag.KarotDocumentUrl as string) ? "true" : "false") },
+        { key: 'projeler', shortLabel: 'Mimari/Statik Proje', fullTitle: 'Mevcut Mimari & Statik Proje (yoksa rölöve ölçümü)', mandatory: false, uploaded: @(!string.IsNullOrWhiteSpace(ViewBag.ExistingProjectDocumentUrl as string) ? "true" : "false") },
+        { key: 'imar', shortLabel: 'İmar Çapı', fullTitle: 'Belediye Güncel İmar Durum Belgesi (İmar Çapı)', mandatory: false, uploaded: @(!string.IsNullOrWhiteSpace(ViewBag.ImarCapiDocumentUrl as string) ? "true" : "false") },
+        { key: 'zemin', shortLabel: 'Zemin & Cephe Foto', fullTitle: 'Zemin Etüdü & 4 Cephe / Sokak Fotoğrafları', mandatory: false, uploaded: @(!string.IsNullOrWhiteSpace(ViewBag.CurrentStateImageUrl as string) ? "true" : "false") }
+    ];
+
+    function getLiveDocState(item) {
+        var rVar = document.getElementById('chk_' + item.key + '_var');
+        var rTalep = document.getElementById('chk_' + item.key + '_talep');
+        var rMuaf = document.getElementById('chk_' + item.key + '_muaf');
+        if (item.uploaded || (rVar && rVar.checked)) return 'Var';
+        if (rMuaf && rMuaf.checked) return 'Muaf';
+        if (rTalep && rTalep.checked) return 'TalepEdilecek';
+        return '';
+    }
+
+    function refreshReadinessStrip() {
+        var mandMissing = [], procMissing = [], doneCnt = 0;
+        DOC_META.forEach(function(item) {
+            var st = getLiveDocState(item);
+            if (st === 'Var' || st === 'Muaf') {
+                doneCnt++;
+            } else {
+                if (item.mandatory) mandMissing.push(item.shortLabel);
+                else procMissing.push(item.shortLabel);
+            }
+        });
+
+        var bar = document.getElementById('preliminaryReadinessBar');
+        var badge = document.getElementById('readinessBadge');
+        var text = document.getElementById('readinessSummaryText');
+        if (bar && badge && text) {
+            if (mandMissing.length === 0) {
+                bar.className = 'p-2.5 px-3 rounded-3 border mb-3 shadow-xs bg-success bg-opacity-10 border-success';
+                badge.className = 'badge bg-success text-white px-2.5 py-1 rounded-pill fw-bold';
+                badge.innerText = '🟢 Ciddi Talep — Ön Kabul Şartları Tamam';
+                text.innerHTML = procMissing.length > 0
+                    ? 'Temel ciddiyet şartları hazır. <b>Süreç evrakları:</b> ' + procMissing.join(', ')
+                    : 'Tüm ilk kabul ve etüt belgeleri hazır; Hızlı Ön Etüd\'e güvenle geçebilirsiniz.';
+            } else {
+                bar.className = 'p-2.5 px-3 rounded-3 border mb-3 shadow-xs bg-warning bg-opacity-10 border-warning';
+                badge.className = 'badge bg-warning text-dark border border-warning px-2.5 py-1 rounded-pill fw-bold';
+                badge.innerText = '🟡 Ön Kabul Şartları Eksik — Yönetici Tamamlamalı';
+                text.innerHTML = '<b>Olmazsa Olmaz:</b> <span class="text-danger fw-semibold">' + mandMissing.join(', ') + '</span>'
+                    + (procMissing.length > 0 ? '<span class="ms-2 text-muted">| <b>Süreç Evrakları:</b> ' + procMissing.join(', ') + '</span>' : '');
+            }
+        }
+    }
+
+    function openKunyeDocsAccordion() {
+        var el = document.getElementById('kunyeSubEvrakCollapse');
+        if (el) {
+            bootstrap.Collapse.getOrCreateInstance(el, { toggle: false }).show();
+            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+
+    function openMissingDocsModal() {
+        var mandList = [], procList = [];
+        DOC_META.forEach(function(item) {
+            var st = getLiveDocState(item);
+            if (st !== 'Var' && st !== 'Muaf') {
+                if (item.mandatory) mandList.push('• ' + item.fullTitle);
+                else procList.push('• ' + item.fullTitle);
+            }
+        });
+
+        var contactName = '@Html.Raw(contactDisplayName.Replace("'", "\\'"))' || 'Sayın Yönetici / Malik';
+        var lines = [];
+        lines.push('Sayın ' + contactName + ',');
+        lines.push('@Html.Raw(Model.Name.Replace("'", "\\'")) kentsel dönüşüm ön değerlendirmesini sağlıklı yapabilmemiz ve süreci başlatabilmemiz için aşağıdaki evraklara ihtiyacımız vardır:');
+        lines.push('');
+        if (mandList.length > 0) {
+            lines.push('📌 ÖNCELİKLİ ÖN KABUL BELGELERİ (Zorunlu):');
+            mandList.forEach(function(x) { lines.push(x); });
+            lines.push('');
+        }
+        if (procList.length > 0) {
+            lines.push('📐 TEKNİK ETÜT & SÜREÇ EVRAKLARI (Varsa):');
+            procList.forEach(function(x) { lines.push(x); });
+            lines.push('');
+        }
+        if (mandList.length === 0 && procList.length === 0) {
+            lines.push('✅ Tüm ön kabul evraklarınız tamamlanmış görünmektedir. Hızlı Ön Etüt ve teklif çalışmasına geçiyoruz.');
+        } else {
+            lines.push('Bu belgeler bize ulaştığında ön etüdü ve teklif çalışmasını hemen hazırlayıp paylaşacağız.');
+        }
+        lines.push('Bilgilerinize sunar, iyi çalışmalar dileriz.');
+
+        var txt = document.getElementById('missingDocsMessageText');
+        if (txt) txt.value = lines.join('\n');
+        var modalEl = document.getElementById('missingDocsSendModal');
+        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
+    function copyMissingDocsMessage() {
+        var txt = document.getElementById('missingDocsMessageText');
+        if (!txt || !txt.value) return;
+        navigator.clipboard.writeText(txt.value).then(function() {
+            alert('Eksik evrak isteme mesajı panoya kopyalandı.');
+        });
+    }
+
+    function sendMissingDocsWhatsapp() {
+        var txt = document.getElementById('missingDocsMessageText');
+        if (!txt || !txt.value) return;
+        var rawPhone = '@contactDisplayPhone'.replace(/\D/g, '');
+        if (rawPhone.startsWith('0')) rawPhone = '90' + rawPhone.substring(1);
+        else if (rawPhone.length === 10) rawPhone = '90' + rawPhone;
+        var base = rawPhone ? ('https://wa.me/' + rawPhone + '?text=') : 'https://api.whatsapp.com/send?text=';
+        window.open(base + encodeURIComponent(txt.value), '_blank');
+    }
+
     function onDocCheckChange(key, val) {
         var badge = document.getElementById('docBadge_' + key);
         var card = document.getElementById('docCard_' + key);
@@ -2256,6 +2451,7 @@ executeKunyeAutosave();
             card.classList.remove('border-success', 'border-info', 'border-secondary', 'border-warning');
             card.classList.add(val === 'Var' ? 'border-success' : val === 'TalepEdilecek' ? 'border-info' : val === 'Muaf' ? 'border-secondary' : 'border-warning');
         }
+        refreshReadinessStrip();
     }
 
     function updateKarotLegalNotice() {
