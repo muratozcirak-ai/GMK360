@@ -1266,10 +1266,10 @@
             }
         }
 
-        var existingGeoJson = '@Html.Raw(Model.ParcelPolygonGeoJson ?? "")';
+        var existingGeoJson = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((string?)Model.ParcelPolygonGeoJson ?? (ViewBag.TkgmPolygonGeoJson as string) ?? ""));
         if (existingGeoJson && existingGeoJson.length > 10) {
             try {
-                var geoData = JSON.parse(existingGeoJson);
+                var geoData = typeof existingGeoJson === 'string' ? JSON.parse(existingGeoJson) : existingGeoJson;
                 renderParcelPolygon(geoData);
             } catch (e) {
                 console.warn('Existing GeoJSON parse error', e);
@@ -2369,12 +2369,14 @@
     function applyTkgmToProject() {
         if (!lastFoundTkgmDto) return;
 
+        var rawGeoJson = lastFoundTkgmDto.geoJson || lastFoundTkgmDto.geoJsonCoordinates || null;
+        var geoJsonStr = rawGeoJson ? (typeof rawGeoJson === 'string' ? rawGeoJson : JSON.stringify(rawGeoJson)) : null;
         var payload = {
             projectId: @Model.Id,
             ada: lastFoundTkgmDto.ada,
             parsel: lastFoundTkgmDto.parsel,
             area: lastFoundTkgmDto.alan,
-            geoJson: JSON.stringify(lastFoundTkgmDto.geoJsonCoordinates),
+            geoJson: geoJsonStr,
             latitude: lastFoundTkgmDto.centerLatitude,
             longitude: lastFoundTkgmDto.centerLongitude
         };
@@ -2396,8 +2398,11 @@
                 document.getElementById('dispAda').innerText = lastFoundTkgmDto.ada;
                 document.getElementById('dispParsel').innerText = lastFoundTkgmDto.parsel;
 
-                if (lastFoundTkgmDto.geoJsonCoordinates) {
-                    renderParcelPolygon(lastFoundTkgmDto.geoJsonCoordinates);
+                if (rawGeoJson) {
+                    try {
+                        var parsedPoly = typeof rawGeoJson === 'string' ? JSON.parse(rawGeoJson) : rawGeoJson;
+                        renderParcelPolygon(parsedPoly);
+                    } catch (e) { }
                 }
 
                 runContractorEstimate(true);

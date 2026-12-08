@@ -73,11 +73,20 @@ namespace GMK360.Web.Controllers
             {
                 try
                 {
-                    var tkgmService = HttpContext.RequestServices.GetRequiredService<GMK360.Core.Interfaces.ITkgmService>();
-                    var parcelRes = await tkgmService.GetParcelByCoordinatesAsync(project.Latitude.Value, project.Longitude.Value);
-                    if (parcelRes != null && parcelRes.Success && !string.IsNullOrWhiteSpace(parcelRes.GeoJson))
+                    if (!string.IsNullOrWhiteSpace(project.ParcelPolygonGeoJson))
                     {
-                        ViewBag.TkgmPolygonGeoJson = parcelRes.GeoJson;
+                        ViewBag.TkgmPolygonGeoJson = project.ParcelPolygonGeoJson;
+                    }
+                    else
+                    {
+                        var tkgmService = HttpContext.RequestServices.GetRequiredService<GMK360.Core.Interfaces.ITkgmService>();
+                        var parcelRes = await tkgmService.GetParcelByCoordinatesAsync(project.Latitude.Value, project.Longitude.Value);
+                        if (parcelRes != null && parcelRes.Success && !string.IsNullOrWhiteSpace(parcelRes.GeoJson))
+                        {
+                            ViewBag.TkgmPolygonGeoJson = parcelRes.GeoJson;
+                            project.ParcelPolygonGeoJson = parcelRes.GeoJson;
+                            await _context.SaveChangesAsync();
+                        }
                     }
                 }
                 catch { }
@@ -308,7 +317,8 @@ namespace GMK360.Web.Controllers
             IFormFile? kararDefteriDocumentFile,
             IFormFile? karotDocumentFile,
             IFormFile? applicantIdDocumentFile,
-            IFormFile? existingProjectDocumentFile)
+            IFormFile? existingProjectDocumentFile,
+            string? parcelPolygonGeoJson)
         {
             var agencyId = await GetUserAgencyIdAsync();
             if (agencyId == null) return Unauthorized();
@@ -329,6 +339,10 @@ namespace GMK360.Web.Controllers
             project.TotalLandArea = ParseFlexibleDouble(totalLandArea);
             project.Latitude = ParseFlexibleDouble(latitude);
             project.Longitude = ParseFlexibleDouble(longitude);
+            if (!string.IsNullOrWhiteSpace(parcelPolygonGeoJson))
+            {
+                project.ParcelPolygonGeoJson = parcelPolygonGeoJson.Trim();
+            }
             RepairCorruptedLatLng(project);
             project.BuildingAge = buildingAge;
             project.EskiKatSayisi = eskiKatSayisi;
@@ -2231,6 +2245,7 @@ namespace GMK360.Web.Controllers
                 project.TotalLandArea = landArea.Value;
             if (dto.CenterLatitude.HasValue && dto.CenterLatitude.Value > 0) project.Latitude = dto.CenterLatitude.Value;
             if (dto.CenterLongitude.HasValue && dto.CenterLongitude.Value > 0) project.Longitude = dto.CenterLongitude.Value;
+            if (!string.IsNullOrWhiteSpace(dto.GeoJson)) project.ParcelPolygonGeoJson = dto.GeoJson;
             await _context.SaveChangesAsync();
             return Json(new { success = true, message = "Parsel ve arsa verileri projeye başarıyla işlendi." });
         }

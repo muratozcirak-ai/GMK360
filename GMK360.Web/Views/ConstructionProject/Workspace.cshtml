@@ -302,6 +302,7 @@ else
 @Html.AntiForgeryToken()
 
 <input type="hidden" name="id" value="@Model.Id" />
+<input type="hidden" name="parcelPolygonGeoJson" id="parcelPolygonGeoJsonInput" value="@Model.ParcelPolygonGeoJson" />
 
 <div class="row g-3">
 
@@ -391,6 +392,7 @@ string currentRole = Model.BinaYoneticisi?.ContactType ?? "Bina Yöneticisi";
 @Html.AntiForgeryToken()
 
 <input type="hidden" name="id" value="@Model.Id" />
+<input type="hidden" name="parcelPolygonGeoJson" id="parcelPolygonGeoJsonInput" value="@Model.ParcelPolygonGeoJson" />
 
 <div class="card border border-light-subtle rounded-3 bg-white mb-2 shadow-sm overflow-hidden">
 
@@ -1933,6 +1935,10 @@ function queryTkgmInMapModal() {
                 if (data.ada) { var adaInp = document.querySelector('input[name="ada"]'); if (adaInp) adaInp.value = data.ada; }
                 if (data.parsel) { var parselInp = document.querySelector('input[name="parsel"]'); if (parselInp) parselInp.value = data.parsel; }
                 if (data.alan && data.alan > 0) { var areaInp = document.querySelector('input[name="totalLandArea"]'); if (areaInp) areaInp.value = data.alan; }
+                if (data.geoJson) {
+                    var polyInp = document.getElementById('parcelPolygonGeoJsonInput');
+                    if (polyInp) polyInp.value = typeof data.geoJson === 'string' ? data.geoJson : JSON.stringify(data.geoJson);
+                }
                 if (data.geoJson && kunyeMap) {
                     try {
                         if (kunyeParcelLayer) kunyeMap.removeLayer(kunyeParcelLayer);
@@ -1980,6 +1986,10 @@ function queryTkgmForKunye() {
                 if (data.ada) { var adaInp = document.querySelector('input[name="ada"]'); if (adaInp) adaInp.value = data.ada; }
                 if (data.parsel) { var parselInp = document.querySelector('input[name="parsel"]'); if (parselInp) parselInp.value = data.parsel; }
                 if (data.alan && data.alan > 0) { var areaInp = document.querySelector('input[name="totalLandArea"]'); if (areaInp) areaInp.value = data.alan; }
+                if (data.geoJson) {
+                    var polyInp = document.getElementById('parcelPolygonGeoJsonInput');
+                    if (polyInp) polyInp.value = typeof data.geoJson === 'string' ? data.geoJson : JSON.stringify(data.geoJson);
+                }
                 if (typeof triggerKunyeAutosave === 'function') triggerKunyeAutosave();
                 alert('Resmi TKGM Kadastro Bilgileri Çekildi:\nAda: ' + (data.ada || '-') + '\nParsel: ' + (data.parsel || '-') + '\nTapu Alanı: ' + (data.areaFormatted || data.alan) + ' m²');
             } else {
