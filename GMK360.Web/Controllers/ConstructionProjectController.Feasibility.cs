@@ -239,6 +239,16 @@ namespace GMK360.Web.Controllers
                 .OrderByDescending(d => d.UploadDate)
                 .FirstOrDefaultAsync();
             ViewBag.KarotDocumentUrl = karotDoc?.DocumentUrl ?? rentPolicy.KarotDocumentUrl;
+            var idDoc = await _context.DocumentArchives
+                .Where(d => d.ProjectId == id && d.Title == "Başvuru Sahibi Kimlik Fotokopisi" && !d.IsDeleted)
+                .OrderByDescending(d => d.UploadDate)
+                .FirstOrDefaultAsync();
+            ViewBag.ApplicantIdDocumentUrl = idDoc?.DocumentUrl ?? rentPolicy.ApplicantIdDocumentUrl;
+            var projDoc = await _context.DocumentArchives
+                .Where(d => d.ProjectId == id && d.Title == "Mevcut Mimari & Statik Proje" && !d.IsDeleted)
+                .OrderByDescending(d => d.UploadDate)
+                .FirstOrDefaultAsync();
+            ViewBag.ExistingProjectDocumentUrl = projDoc?.DocumentUrl ?? rentPolicy.ExistingProjectDocumentUrl;
             await PopulateLocationAndStageOneViewBagsAsync(project);
             return View(project);
         }
@@ -274,9 +284,23 @@ namespace GMK360.Web.Controllers
             int? ownerPreConsensusRate,
             string? transformationReason,
             string? coreSampleStatus,
+            string? existingBuildingName,
+            bool techRiskRebarCorrosion,
+            bool techRiskStirrupHook,
+            bool techRiskWeakSoil,
+            bool techRiskStructuralIrregularity,
+            string? docCheckTapuTakbis,
+            string? docCheckApplicantId,
+            string? docCheckExistingProjects,
+            string? docCheckKararDefteri,
+            string? docCheckImarCapi,
+            string? docCheckKarotReport,
+            string? docCheckGroundAndPhotos,
             IFormFile? imarCapiDocumentFile,
             IFormFile? kararDefteriDocumentFile,
-            IFormFile? karotDocumentFile)
+            IFormFile? karotDocumentFile,
+            IFormFile? applicantIdDocumentFile,
+            IFormFile? existingProjectDocumentFile)
         {
             var agencyId = await GetUserAgencyIdAsync();
             if (agencyId == null) return Unauthorized();
@@ -375,6 +399,21 @@ namespace GMK360.Web.Controllers
             {
                 policy.TransformationReason = transformationReason.Trim();
             }
+            if (existingBuildingName != null)
+            {
+                policy.ExistingBuildingName = string.IsNullOrWhiteSpace(existingBuildingName) ? null : existingBuildingName.Trim();
+            }
+            policy.TechRiskRebarCorrosion = techRiskRebarCorrosion;
+            policy.TechRiskStirrupHook = techRiskStirrupHook;
+            policy.TechRiskWeakSoil = techRiskWeakSoil;
+            policy.TechRiskStructuralIrregularity = techRiskStructuralIrregularity;
+            if (docCheckTapuTakbis != null) policy.DocCheckTapuTakbis = docCheckTapuTakbis.Trim();
+            if (docCheckApplicantId != null) policy.DocCheckApplicantId = docCheckApplicantId.Trim();
+            if (docCheckExistingProjects != null) policy.DocCheckExistingProjects = docCheckExistingProjects.Trim();
+            if (docCheckKararDefteri != null) policy.DocCheckKararDefteri = docCheckKararDefteri.Trim();
+            if (docCheckImarCapi != null) policy.DocCheckImarCapi = docCheckImarCapi.Trim();
+            if (docCheckKarotReport != null) policy.DocCheckKarotReport = docCheckKarotReport.Trim();
+            if (docCheckGroundAndPhotos != null) policy.DocCheckGroundAndPhotos = docCheckGroundAndPhotos.Trim();
             if (coreSampleStatus != null)
             {
                 policy.CoreSampleStatus = coreSampleStatus.Trim();
@@ -487,12 +526,87 @@ namespace GMK360.Web.Controllers
                         Status = "Tamamlandı"
                     });
                     await MarkMatchingLegalDocAsync(project.Id, new[] { "karot", "riskli yapı", "riskli yapi" }, docUrl, "Tamamlandı");
+                    policy.DocCheckKarotReport = "Var";
                 }
             }
+
+            // 6. İlk Evrak: Başvuru Sahibi Kimlik Fotokopisi
+            if (applicantIdDocumentFile != null && applicantIdDocumentFile.Length > 0)
+            {
+                var uploadsFolder = Path.Combine(_hostEnvironment.WebRootPath, "uploads", $"Agency_{agencyId.Value}", $"Project_{project.Id}", "documents");
+                if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
+                var extension = Path.GetExtension(applicantIdDocumentFile.FileName).ToLower();
+                if (allowedDocExts.Contains(extension))
+                {
+                    var standardizedName = $"Basvuru_Kimlik_{DateTime.Now:yyyyMMdd_HHmmss}{extension}";
+                    var filePath = Path.Combine(uploadsFolder, standardizedName);
+                    using (var stream = new FileStream(filePath, FileMode.Create))
+                    {
+                        await applicantIdDocumentFile.CopyToAsync(stream);
+                    }
+                    var docUrl = $"/uploads/Agency_{agencyId.Value}/Project_{project.Id}/documents/{standardizedName}";
+                    policy.ApplicantIdDocumentUrl = docUrl;
+                    policy.DocCheckApplicantId = "Var";
+                    _context.DocumentArchives.Add(new GMK360.Core.Entities.DocumentArchive
+                    {
+                        AgencyId = agencyId.Value,
+                        ProjectId = project.Id,
+                        Title = "Başvuru Sahibi Kimlik Fotokopisi",
+                        Category = "Resmi Evraklar",
+                        SourceModule = "Construction",
+                        DocumentUrl = docUrl,
+                        FileName = standardizedName,
+                        FileExtension = extension,
+                        Year = DateTime.Now.Year,
+                        UploadDate = DateTime.UtcNow,
+                        Status = "Tamamlandı"
+                    });
+                }
+            }
+
+            // 7. İlk Evrak: Mevcut Mimari & Statik Proje
+            if (existingProjectDocumentFile != null && existingProjectDocumentFile.Length > 0)
+            {
+                var uploadsFolder = Path.Combine(_hostEnvironment.WebRootPath, "uploads", $"Agency_{agencyId.Value}", $"Project_{project.Id}", "documents");
+                if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
+                var extension = Path.GetExtension(existingProjectDocumentFile.FileName).ToLower();
+                if (allowedDocExts.Contains(extension))
+                {
+                    var standardizedName = $"Mevcut_Proje_{DateTime.Now:yyyyMMdd_HHmmss}{extension}";
+                    var filePath = Path.Combine(uploadsFolder, standardizedName);
+                    using (var stream = new FileStream(filePath, FileMode.Create))
+                    {
+                        await existingProjectDocumentFile.CopyToAsync(stream);
+                    }
+                    var docUrl = $"/uploads/Agency_{agencyId.Value}/Project_{project.Id}/documents/{standardizedName}";
+                    policy.ExistingProjectDocumentUrl = docUrl;
+                    policy.DocCheckExistingProjects = "Var";
+                    _context.DocumentArchives.Add(new GMK360.Core.Entities.DocumentArchive
+                    {
+                        AgencyId = agencyId.Value,
+                        ProjectId = project.Id,
+                        Title = "Mevcut Mimari & Statik Proje",
+                        Category = "Resmi Evraklar",
+                        SourceModule = "Construction",
+                        DocumentUrl = docUrl,
+                        FileName = standardizedName,
+                        FileExtension = extension,
+                        Year = DateTime.Now.Year,
+                        UploadDate = DateTime.UtcNow,
+                        Status = "Tamamlandı"
+                    });
+                }
+            }
+
+            await SyncDayOneChecklistAndReasonToLegalDocsAsync(project, policy);
 
             project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
 
             await _context.SaveChangesAsync();
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+            {
+                return Json(new { success = true, message = "Proje künyesi ve evrak zinciri kaydedildi." });
+            }
             TempData["SuccessMessage"] = "Proje künyesi, dönüşüm dayanağı ve ilk kabul evrak zinciri başarıyla güncellendi.";
             return RedirectToAction(nameof(Workspace), new { id = id, tab = "kunye" });
         }
@@ -668,11 +782,11 @@ namespace GMK360.Web.Controllers
 
             var policy = project.RentAndRontgenPolicy;
             var imarDocMatch = docs.FirstOrDefault(d => d.Title == "İmar Durum Belgesi (İmar Çapı)" || (d.Title != null && d.Title.Contains("İmar")));
-            bool hasTapu = docs.Any(d => d.Title == "Tapu Belgesi" || (d.Title != null && d.Title.Contains("Tapu")));
-            bool hasImarCapi = policy.HasOfficialImarRules || !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl) || imarDocMatch != null;
-            bool hasKararDefteri = !string.IsNullOrWhiteSpace(policy.KararDefteriDocumentUrl) || docs.Any(d => d.Title == "Apartman Karar Defteri / Ön Uzlaşı" || (d.Title != null && d.Title.Contains("Karar Defteri")));
-            bool hasKarot = !string.IsNullOrWhiteSpace(policy.KarotDocumentUrl) || docs.Any(d => d.Title == "Karot / Riskli Yapı Tespit Raporu" || (d.Title != null && (d.Title.Contains("Karot") || d.Title.Contains("Riskli Yapı"))));
-            bool hasCepheFoto = !string.IsNullOrWhiteSpace(project.CurrentStateImageUrl) || docs.Any(d => d.Category == "Bina Görselleri" || (d.Title != null && (d.Title.Contains("Bina Cephe") || d.Title.Contains("Sokak Foto"))));
+            bool hasTapu = policy.DocCheckTapuTakbis == "Var" || docs.Any(d => d.Title == "Tapu Belgesi" || (d.Title != null && d.Title.Contains("Tapu")));
+            bool hasImarCapi = policy.HasOfficialImarRules || policy.DocCheckImarCapi == "Var" || !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl) || imarDocMatch != null;
+            bool hasKararDefteri = policy.DocCheckKararDefteri == "Var" || !string.IsNullOrWhiteSpace(policy.KararDefteriDocumentUrl) || docs.Any(d => d.Title == "Apartman Karar Defteri / Ön Uzlaşı" || (d.Title != null && d.Title.Contains("Karar Defteri")));
+            bool hasKarot = policy.DocCheckKarotReport == "Var" || !string.IsNullOrWhiteSpace(policy.KarotDocumentUrl) || docs.Any(d => d.Title == "Karot / Riskli Yapı Tespit Raporu" || (d.Title != null && (d.Title.Contains("Karot") || d.Title.Contains("Riskli Yapı"))));
+            bool hasCepheFoto = policy.DocCheckGroundAndPhotos == "Var" || !string.IsNullOrWhiteSpace(project.CurrentStateImageUrl) || docs.Any(d => d.Category == "Bina Görselleri" || (d.Title != null && (d.Title.Contains("Bina Cephe") || d.Title.Contains("Sokak Foto"))));
 
             if (string.IsNullOrWhiteSpace(ViewBag.ImarCapiDocumentUrl as string))
             {
@@ -696,29 +810,36 @@ namespace GMK360.Web.Controllers
         {
             var alerts = new List<string>();
             bool isKentsel = !project.ProjectOriginId.HasValue || project.ProjectOriginId == 1;
+            bool hasOtherTechnicalRisk = policy.TechRiskRebarCorrosion || policy.TechRiskStirrupHook || policy.TechRiskWeakSoil || policy.TechRiskStructuralIrregularity;
 
             if (isKentsel)
             {
                 if (string.IsNullOrWhiteSpace(policy.TransformationReason))
                 {
-                    alerts.Add("Kentsel dönüşüm sebebi / hukuki dayanak henüz belirlenmedi (6306 Riskli Yapı mı, karot sağlam olsa da imar/ekonomik yenileme mi?).");
+                    alerts.Add("Kentsel dönüşüm sebebi / hukuki dayanak henüz belirlenmedi (6306 Riskli Yapı mı, karot sağlam olsa da teknik kusur / çevreye uyum / rıza yenilemesi mi?).");
                 }
-                if (policy.CoreSampleStatus == "SaglamCikti" && policy.TransformationReason == "6306_RiskliYapi")
+                if (policy.CoreSampleStatus == "SaglamCikti" && hasOtherTechnicalRisk)
                 {
-                    alerts.Add("Karot sonucu 'Sağlam' görünüyor; 6306 sayılı Kanun vergi/harç muafiyeti ve salt çoğunluk (%50+1) bu durumda işlemeyebilir — dönüşüm sebebini güncelleyin veya %100 muvafakat esas alın.");
+                    alerts.Add("Beton (karot) sağlam olsa bile işaretlenen donatı/korozyon/zemin/statik kusurlar nedeniyle lisanslı kuruluştan Röntgen + Zemin + 3B Performans Analiziyle 6306 Riskli Yapı Raporu alınabilir.");
+                }
+                else if (policy.CoreSampleStatus == "SaglamCikti" && policy.TransformationReason == "6306_RiskliYapi")
+                {
+                    alerts.Add("Karot 'Sağlam' seçili: Başka teknik kusur (donatı/zemin/etriye/statik) yoksa 6306 avantajları doğrudan uygulanmaz — %100 oybirliği, Rezerv Alan veya normal 3194 yıkım/yapı ruhsatı yolu gerekir.");
                 }
                 else if (policy.CoreSampleStatus == "SaglamCikti")
                 {
-                    alerts.Add("Karot sağlam olarak işaretlendi: Proje 6306 dışı yenileme/kat karşılığı kapsamında değerlendirilmelidir (malik rızası kritik).");
+                    alerts.Add("Bina risksiz (sağlam) değerlendiriliyor: 6306 muafiyeti dışı olduğu için %100 malik rızası (oybirliği) veya ada bazlı Rezerv Yapı Alanı prosedürü izlenmelidir.");
                 }
-                if (!hasKarot && (policy.TransformationReason == "6306_RiskliYapi" || string.IsNullOrWhiteSpace(policy.CoreSampleStatus) || policy.CoreSampleStatus == "HenuzAlinmadi"))
+                if (!hasKarot && (policy.TransformationReason == "6306_RiskliYapi" || policy.TransformationReason == "6306_TeknikKusur" || string.IsNullOrWhiteSpace(policy.CoreSampleStatus) || policy.CoreSampleStatus == "HenuzAlinmadi"))
                 {
-                    alerts.Add("Karot / Riskli Yapı Tespit Raporu henüz yüklenmedi (ön tahmine devam edebilirsiniz, ancak teklif öncesi netleştirilmelidir).");
+                    alerts.Add("Lisanslı Kuruluş Karot / Donatı Röntgeni / Riskli Yapı Raporu henüz hazır değil (ön tahmine devam edebilirsiniz; talep listesinde takip ediliyor).");
                 }
             }
 
-            if (!hasTapu) alerts.Add("Tapu Kaydı / Fotokopisi henüz yüklenmedi.");
-            if (!hasKararDefteri) alerts.Add("Apartman Karar Defteri / Malik Ön Uzlaşı belgesi henüz yüklenmedi.");
+            if (!hasTapu) alerts.Add("Tapu Fotokopisi & Güncel TAKBİS belgesi henüz 'Var' işaretlenmedi / yüklenmedi.");
+            if (policy.DocCheckApplicantId != "Var" && string.IsNullOrWhiteSpace(policy.ApplicantIdDocumentUrl)) alerts.Add("Başvuru Sahibi Kimlik Fotokopisi henüz alınmadı.");
+            if (policy.DocCheckExistingProjects != "Var" && string.IsNullOrWhiteSpace(policy.ExistingProjectDocumentUrl)) alerts.Add("Mevcut Mimari & Statik Proje henüz yok (yoksa rölöve ölçümü talep edilecek).");
+            if (!hasKararDefteri && policy.DocCheckKararDefteri != "Muaf") alerts.Add("Apartman Karar Defteri / Ön Uzlaşı belgesi henüz alınmadı.");
             if (!hasImarCapi)
             {
                 alerts.Add(policy.FeasibilityDecisionStage == "ImarTalepEdildi"
@@ -726,6 +847,116 @@ namespace GMK360.Web.Controllers
                     : "Resmi İmar Çapı henüz yok — önce tecrübe tahminiyle 'Tamam mı / Devam mı' kararı verip İmar Durumu talep edebilirsiniz.");
             }
             return alerts;
+        }
+
+        private async Task SyncDayOneChecklistAndReasonToLegalDocsAsync(ConstructionProject project, GMK360.Core.DTOs.Construction.ProjectRentPolicyDto policy)
+        {
+            await EnsureProjectLegalDocsSeededAsync(project.Id);
+            var existingDocs = await _context.ProjectLegalDocuments
+                .Where(d => d.ConstructionProjectId == project.Id && d.IsActive)
+                .ToListAsync();
+
+            async Task ApplyChecklistRule(string checkState, string[] matchKeywords, string fallbackDocName, string institutionHint)
+            {
+                if (string.IsNullOrWhiteSpace(checkState)) return;
+
+                var doc = existingDocs.FirstOrDefault(d =>
+                    !string.IsNullOrWhiteSpace(d.DocumentName)
+                    && matchKeywords.Any(k => d.DocumentName.Contains(k, StringComparison.OrdinalIgnoreCase)));
+
+                if (doc == null)
+                {
+                    doc = new ProjectLegalDocument
+                    {
+                        ConstructionProjectId = project.Id,
+                        DocumentName = fallbackDocName,
+                        Stage = "1. Aşama: Ön Keşif & İmar Bürokrasisi",
+                        InstitutionContact = institutionHint,
+                        Status = "Bekliyor",
+                        DisplayOrder = 5,
+                        EstimatedCost = 0,
+                        ActualCost = 0,
+                        IsCustom = true
+                    };
+                    _context.ProjectLegalDocuments.Add(doc);
+                    existingDocs.Add(doc);
+                }
+
+                if (checkState == "Var" && doc.Status != "Tamamlandı")
+                {
+                    doc.Status = "Tamamlandı";
+                    doc.CompletedDate ??= DateTime.UtcNow;
+                    doc.StartDate ??= DateTime.UtcNow;
+                    doc.TrackingTag = string.IsNullOrWhiteSpace(doc.TrackingTag) ? "İlk Kabul Hazır" : doc.TrackingTag;
+                }
+                else if (checkState == "TalepEdilecek" && doc.Status != "Tamamlandı")
+                {
+                    doc.Status = "Kurumda / Talep Edildi";
+                    doc.StartDate ??= DateTime.UtcNow;
+                    doc.TrackingTag = "İlk Kabulden Talep";
+                }
+                else if (checkState == "Muaf" && doc.Status != "Tamamlandı")
+                {
+                    doc.Status = "Muaf / Gerekmiyor";
+                    doc.TrackingTag = "Tek Malik / Muaf";
+                }
+            }
+
+            await ApplyChecklistRule(policy.DocCheckTapuTakbis, new[] { "tapu", "takbis", "takyidat" }, "Tapu Fotokopisi & Güncel TAKBİS Kaydı", "Tapu Müdürlüğü / WebTapu");
+            await ApplyChecklistRule(policy.DocCheckApplicantId, new[] { "kimlik" }, "Başvuru Sahibi Kimlik Fotokopisi", "Malik / Yönetici");
+            await ApplyChecklistRule(policy.DocCheckExistingProjects, new[] { "mevcut mimari", "statik proje", "rölöve" }, "Mevcut Mimari & Statik Proje (Yoksa Rölöve)", "Belediye İmar Arşivi / Lisanslı Kuruluş");
+            await ApplyChecklistRule(policy.DocCheckKararDefteri, new[] { "karar", "uzlaş", "yönetim" }, "Apartman / Site Karar Defteri Örneği", "Apartman Yönetimi");
+            await ApplyChecklistRule(policy.DocCheckImarCapi, new[] { "imar durum", "imar çap" }, "Belediye Güncel İmar Durum Belgesi (İmar Çapı)", "Belediye İmar Müdürlüğü");
+            await ApplyChecklistRule(policy.DocCheckKarotReport, new[] { "karot", "riskli yapı" }, "Karot, Donatı Röntgeni & Riskli Yapı Tespit Raporu", "Bakanlık Lisanslı Kuruluş");
+            await ApplyChecklistRule(policy.DocCheckGroundAndPhotos, new[] { "zemin etüd", "fotoğraf", "cephe" }, "Zemin Etüdü & 4 Cephe Saha Görselleri", "Jeoloji Müh. / Saha Ekibi");
+
+            void EnsureCustomReasonDoc(string docName, string stage, string institution, string tag, string notes)
+            {
+                if (existingDocs.Any(d => string.Equals(d.DocumentName, docName, StringComparison.OrdinalIgnoreCase))) return;
+                var customDoc = new ProjectLegalDocument
+                {
+                    ConstructionProjectId = project.Id,
+                    DocumentName = docName,
+                    Stage = stage,
+                    InstitutionContact = institution,
+                    Status = "Kurumda / Talep Edildi",
+                    TrackingTag = tag,
+                    IssueNotes = notes,
+                    StartDate = DateTime.UtcNow,
+                    DisplayOrder = 12,
+                    IsCustom = true,
+                    EstimatedCost = 0,
+                    ActualCost = 0
+                };
+                _context.ProjectLegalDocuments.Add(customDoc);
+                existingDocs.Add(customDoc);
+            }
+
+            bool isNon6306Route = policy.TransformationReason is "KarotSaglam_CevreUyum" or "KarotSaglam_EkonomikDegil" or "KarotSaglam_ImarYenileme" or "KatKarsiligi_Normal";
+            if (isNon6306Route || (policy.CoreSampleStatus == "SaglamCikti" && !policy.TechRiskRebarCorrosion && !policy.TechRiskStirrupHook && !policy.TechRiskWeakSoil && !policy.TechRiskStructuralIrregularity))
+            {
+                EnsureCustomReasonDoc(
+                    "%100 Kat Maliki Muvafakatnamesi (6306 Dışı Kat Karşılığı)",
+                    "1. Aşama: Ön Keşif & İmar Bürokrasisi",
+                    "Noter / Tüm Malikler",
+                    "6306 Dışı — %100 Oybirliği",
+                    "Karot/yapı risksiz değerlendirildiği için yıkım ve yenilemede tüm maliklerin oybirliği gerekir.");
+                EnsureCustomReasonDoc(
+                    "Belediye Normal Yıkım & Çevreye Uyum / Yeni Yapı Ruhsatı Talebi",
+                    "2. Aşama: Resmi Proje & Belediye Ruhsat Süreci",
+                    "Belediye İmar & Ruhsat",
+                    "3194 Normal İmar Yolu",
+                    "6306 harç/vergi muafiyeti olmaksızın normal imar mevzuatı kapsamında işlem görür.");
+            }
+            else if (policy.TransformationReason == "Rezerv_OzelAlan")
+            {
+                EnsureCustomReasonDoc(
+                    "ÇŞİDB Ada Bazlı Rezerv Yapı Alanı / Riskli Alan Başvurusu",
+                    "1. Aşama: Ön Keşif & İmar Bürokrasisi",
+                    "Çevre, Şehircilik ve İklim Değ. Bakanlığı",
+                    "Rezerv Alan Talebi",
+                    "Altyapı/can-mal güvenliği ve çevreye uyum gerekçesiyle Bakanlık veya Belediye talebi.");
+            }
         }
 
         private async Task EnsureProjectLegalDocsSeededAsync(int projectId)

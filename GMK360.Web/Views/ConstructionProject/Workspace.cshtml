@@ -51,12 +51,15 @@ bool isKentsel = !Model.ProjectOriginId.HasValue || Model.ProjectOriginId == 1;
     int currentConsensus = kunyePolicy.OwnerPreConsensusRate;
     string currentReason = kunyePolicy.TransformationReason ?? "";
     string currentCoreStatus = kunyePolicy.CoreSampleStatus ?? "";
-    bool hasTapu = !string.IsNullOrEmpty(ViewBag.TapuDocumentUrl as string);
-    bool hasImarCapi = !string.IsNullOrEmpty(ViewBag.ImarCapiDocumentUrl as string);
-    bool hasKararDefteri = !string.IsNullOrEmpty(ViewBag.KararDefteriDocumentUrl as string);
-    bool hasKarot = !string.IsNullOrEmpty(ViewBag.KarotDocumentUrl as string);
-    bool hasCepheFoto = !string.IsNullOrEmpty(ViewBag.CurrentStateImageUrl as string);
-    int goldenDocCount = (hasTapu ? 1 : 0) + (hasImarCapi ? 1 : 0) + (hasKararDefteri ? 1 : 0) + (hasKarot ? 1 : 0) + (hasCepheFoto ? 1 : 0);
+    bool hasTapu = kunyePolicy.DocCheckTapuTakbis == "Var" || !string.IsNullOrEmpty(ViewBag.TapuDocumentUrl as string);
+    bool hasApplicantId = kunyePolicy.DocCheckApplicantId == "Var" || !string.IsNullOrEmpty(ViewBag.ApplicantIdDocumentUrl as string);
+    bool hasExistingProj = kunyePolicy.DocCheckExistingProjects == "Var" || !string.IsNullOrEmpty(ViewBag.ExistingProjectDocumentUrl as string);
+    bool hasImarCapi = kunyePolicy.HasOfficialImarRules || kunyePolicy.DocCheckImarCapi == "Var" || !string.IsNullOrEmpty(ViewBag.ImarCapiDocumentUrl as string);
+    bool hasKararDefteri = kunyePolicy.DocCheckKararDefteri == "Var" || !string.IsNullOrEmpty(ViewBag.KararDefteriDocumentUrl as string);
+    bool hasKarot = kunyePolicy.DocCheckKarotReport == "Var" || !string.IsNullOrEmpty(ViewBag.KarotDocumentUrl as string);
+    bool hasCepheFoto = kunyePolicy.DocCheckGroundAndPhotos == "Var" || !string.IsNullOrEmpty(ViewBag.CurrentStateImageUrl as string);
+    int goldenDocCount = (hasTapu ? 1 : 0) + (hasApplicantId ? 1 : 0) + (hasExistingProj ? 1 : 0) + (hasKararDefteri ? 1 : 0) + (hasImarCapi ? 1 : 0) + (hasKarot ? 1 : 0) + (hasCepheFoto ? 1 : 0);
+    int requestedDocCount = new[] { kunyePolicy.DocCheckTapuTakbis, kunyePolicy.DocCheckApplicantId, kunyePolicy.DocCheckExistingProjects, kunyePolicy.DocCheckKararDefteri, kunyePolicy.DocCheckImarCapi, kunyePolicy.DocCheckKarotReport, kunyePolicy.DocCheckGroundAndPhotos }.Count(s => s == "TalepEdilecek");
     string cityName = (ViewBag.CityName as string) ?? "İl Seçilmedi";
     string distName = (ViewBag.DistrictName as string) ?? "İlçe Seçilmedi";
     string neighName = (ViewBag.NeighborhoodName as string) ?? "";
@@ -607,6 +610,16 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 </div>
 
 <div class="col-md-3">
+    <label class="form-label fw-bold small text-muted">Mevcut Bina / Apartman Adı</label>
+    <input type="text" name="existingBuildingName" class="form-control rounded-3" value="@(string.IsNullOrWhiteSpace(kunyePolicy.ExistingBuildingName) ? Model.Name : kunyePolicy.ExistingBuildingName)" placeholder="Örn: Tiryaki Apartmanı" />
+</div>
+
+<div class="col-md-3">
+    <label class="form-label fw-bold small text-muted">Bina / Dış Kapı No</label>
+    <input type="text" name="address" id="fullAddress" class="form-control rounded-3" value="@Model.Address" placeholder="Örn: No: 14 / A Blok" />
+</div>
+
+<div class="col-md-2">
 
 <label class="form-label fw-bold small text-muted">Ada</label>
 
@@ -614,7 +627,7 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 
 </div>
 
-<div class="col-md-3">
+<div class="col-md-2">
 
 <label class="form-label fw-bold small text-muted">Parsel</label>
 
@@ -622,7 +635,7 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 
 </div>
 
-<div class="col-md-3">
+<div class="col-md-2">
 
 <label class="form-label fw-bold small text-muted">Toplam Arazi Alanı (m²)</label>
 
@@ -699,19 +712,11 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 
 <div class="row g-3 mb-3">
 
-<div class="col-md-3">
-
-<label class="form-label fw-bold small text-muted">Bina / Dış Kapı No</label>
-
-<input type="text" name="address" id="fullAddress" class="form-control rounded-3" value="@Model.Address"  />
-
-</div>
-
-<div class="col-md-3">
+<div class="col-md-4">
 
 <label class="form-label fw-bold small text-muted">Bina Yapım Tarihi / Yaşı <small class="text-secondary">(İsteğe Bağlı)</small></label>
 
-<input type="number" name="buildingAge" class="form-control rounded-3" value="@Model.BuildingAge"  />
+<input type="number" name="buildingAge" class="form-control rounded-3" value="@Model.BuildingAge" placeholder="Örn: 32 veya 1994" />
 
 </div>
 
@@ -776,9 +781,11 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
         <select name="transformationReason" id="selTransformationReason" class="form-select rounded-3 fw-semibold" onchange="updateKarotLegalNotice()">
             <option value="" selected="@(string.IsNullOrWhiteSpace(currentReason))">-- Seçiniz (Dönüşüm Dayanağı) --</option>
             <option value="6306_RiskliYapi" selected="@(currentReason == "6306_RiskliYapi")">6306 Sayılı Kanun — Riskli Yapı Kararı</option>
-            <option value="KarotSaglam_EkonomikDegil" selected="@(currentReason == "KarotSaglam_EkonomikDegil")">Karot Sağlam — Güçlendirme Ekonomik Değil / Yıkıp Yenileme</option>
-            <option value="KarotSaglam_ImarYenileme" selected="@(currentReason == "KarotSaglam_ImarYenileme")">Karot Sağlam — İmar / Değer Artışı (Kat Karşılığı Yenileme)</option>
-            <option value="Rezerv_OzelAlan" selected="@(currentReason == "Rezerv_OzelAlan")">Riskli Alan / Rezerv Yapı / Özel İmar Uygulaması</option>
+            <option value="6306_TeknikKusur" selected="@(currentReason == "6306_TeknikKusur")">Beton Sağlam Olsa da Donatı / Korozyon / Zemin / Statik Kusurla 6306 Başvurusu</option>
+            <option value="KarotSaglam_CevreUyum" selected="@(currentReason == "KarotSaglam_CevreUyum")">Bina Sağlam — Çevreye Uyum / Kentsel Estetik &amp; Yenileme (%100 Rıza / 3194)</option>
+            <option value="KarotSaglam_EkonomikDegil" selected="@(currentReason == "KarotSaglam_EkonomikDegil")">Bina Sağlam — Güçlendirme Ekonomik Değil / Yıkıp Yenileme (%100 Rıza)</option>
+            <option value="KarotSaglam_ImarYenileme" selected="@(currentReason == "KarotSaglam_ImarYenileme")">Bina Sağlam — İmar / Değer Artışı (Kat Karşılığı Yenileme)</option>
+            <option value="Rezerv_OzelAlan" selected="@(currentReason == "Rezerv_OzelAlan")">Ada Bazlı Rezerv Yapı Alanı / Riskli Alan Başvurusu (ÇŞİDB)</option>
             <option value="KatKarsiligi_Normal" selected="@(currentReason == "KatKarsiligi_Normal")">Sıfır Arsa / Standart Kat Karşılığı</option>
         </select>
     </div>
@@ -788,10 +795,46 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
             <option value="" selected="@(string.IsNullOrWhiteSpace(currentCoreStatus))">-- Seçiniz (Karot Durumu) --</option>
             <option value="HenuzAlinmadi" selected="@(currentCoreStatus == "HenuzAlinmadi")">Henüz Karot Alınmadı / İnceleniyor</option>
             <option value="RiskliYapiCikti" selected="@(currentCoreStatus == "RiskliYapiCikti")">Karot Alındı — Riskli Yapı Çıktı (6306 Uygun)</option>
-            <option value="SaglamCikti" selected="@(currentCoreStatus == "SaglamCikti")">Karot Alındı — Sağlam / Risksiz Çıktı</option>
+            <option value="SaglamCikti" selected="@(currentCoreStatus == "SaglamCikti")">Beton (Karot) Sağlam Çıktı</option>
             <option value="EskiYenilenmeli" selected="@(currentCoreStatus == "EskiYenilenmeli")">Eski / Eksik Rapor — Yenilenmeli</option>
         </select>
     </div>
+
+    <!-- KAROT SAĞLAM OLSA BİLE RİSKLİ YAPIYA GÖTÜREN 4 TEKNİK DETAY -->
+    <div class="col-12">
+        <div class="p-2.5 px-3 rounded-3 bg-white border border-warning border-opacity-50">
+            <div class="fw-bold small text-dark mb-1.5">
+                <i class="bi bi-wrench-adjustable-circle text-warning me-1"></i>Karot Sağlam Olsa Bile Yapıyı Riskli Çıkarabilen Diğer Teknik Bulgular (Varsa İşaretleyin):
+            </div>
+            <div class="row g-2 small">
+                <div class="col-md-6">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="techRiskRebarCorrosion" value="true" id="chkTechRebar" @(kunyePolicy.TechRiskRebarCorrosion ? "checked" : "") onchange="updateKarotLegalNotice()" />
+                        <label class="form-check-label text-dark" for="chkTechRebar"><b>Donatı (Demir) Korozyonu / Düz Demir:</b> Paslanma, çap kaybı, nervürsüz demir şüphesi (röntgen/sıyırma gerekir)</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="techRiskStirrupHook" value="true" id="chkTechStirrup" @(kunyePolicy.TechRiskStirrupHook ? "checked" : "") onchange="updateKarotLegalNotice()" />
+                        <label class="form-check-label text-dark" for="chkTechStirrup"><b>Etriye &amp; 1999/2007 Yönetmelik Eksiği:</b> Seyrek etriye, sıklaştırma yokluğu, 90° kanca veya eski yönetmelik</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="techRiskWeakSoil" value="true" id="chkTechSoil" @(kunyePolicy.TechRiskWeakSoil ? "checked" : "") onchange="updateKarotLegalNotice()" />
+                        <label class="form-check-label text-dark" for="chkTechSoil"><b>Zemin Sınıfı &amp; Sıvılaşma Riski:</b> Zayıf zemin (ZA-ZE), yüksek deprem büyütmesi (Zemin Etüdü gerekir)</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="techRiskStructuralIrregularity" value="true" id="chkTechStruct" @(kunyePolicy.TechRiskStructuralIrregularity ? "checked" : "") onchange="updateKarotLegalNotice()" />
+                        <label class="form-check-label text-dark" for="chkTechStruct"><b>Taşıyıcı Sistem Kusurları:</b> Yumuşak kat (alt dükkan), kısa kolon, ağır çıkma veya projeye aykırı tadilat</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="col-12" id="karotLegalNoticeContainer" style="display: none;">
         <div class="alert alert-warning py-2 px-3 mb-0 small rounded-3 border-warning" id="karotLegalNoticeText"></div>
     </div>
@@ -800,7 +843,7 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 </div> <!-- End of #kunyeSubYapiCollapse -->
 </div> <!-- End of #kentselDonusumSection -->
 
-<!-- 3. BÖLÜM: İLK KARŞILAMA EVRAK ZİNCİRİ (5 KRİTİK BELGE) & TARİHLER -->
+<!-- 3. BÖLÜM: İLK KARŞILAMA & LİSANSLI KURULUŞ EVRAK ZİNCİRİ (7 KRİTİK BELGE — VAR / YOK TİKLİ) & TARİHLER -->
 
 <div class="card mb-3 rounded-3 border overflow-hidden shadow-xs" style="background-color: #f8fafc; border-color: #cbd5e1 !important;">
 
@@ -808,20 +851,26 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
     <div>
         <h6 class="fw-bold text-dark mb-0 small d-flex align-items-center gap-2">
             <i class="bi bi-shield-fill-check text-primary fs-6"></i>
-            <span>3. İlk Karşılama: İlk Kabul Evrak Zinciri (5 Kritik Belge) &amp; Tarihler</span>
+            <span>3. İlk Karşılama &amp; Lisanslı Kuruluş Evrak Kontrolü (7 Belge — Var / Talep Et)</span>
         </h6>
     </div>
     <div class="d-flex align-items-center gap-2">
-        @if (goldenDocCount == 5)
+        @if (requestedDocCount > 0)
+        {
+            <span class="badge bg-info bg-opacity-15 text-dark border border-info px-2 py-1 rounded-pill fw-bold" style="font-size: 0.70rem;">
+                @requestedDocCount Talep Edilecek
+            </span>
+        }
+        @if (goldenDocCount == 7)
         {
             <span class="badge bg-success text-white px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                <i class="bi bi-check-circle-fill me-1"></i>5/5 Tamam
+                <i class="bi bi-check-circle-fill me-1"></i>7/7 Hazır
             </span>
         }
         else
         {
             <span class="badge bg-warning text-dark border border-warning px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                @goldenDocCount / 5 İlk Evrak
+                @goldenDocCount / 7 Hazır
             </span>
         }
         <i class="bi bi-chevron-down text-muted small"></i>
@@ -831,152 +880,105 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 <div class="collapse p-3 bg-white" id="kunyeSubEvrakCollapse" data-gmk-no-memory="true">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 p-2 px-3 rounded-3 bg-primary bg-opacity-10 border border-primary border-opacity-25">
         <small class="text-dark" style="font-size: 0.75rem;">
-            <i class="bi bi-link-45deg text-primary me-1"></i>Burada yüklenen her belge projenin <b>Evraklar (Faz 0 → Teslim)</b> zincirine otomatik olarak kaydedilir. Eksikler ilerlemenizi engellemez, uyarı olarak gösterilir.
+            <i class="bi bi-check2-square text-primary me-1"></i>Yönetici geldiğinde her belge için <b>Var (Elde)</b> veya <b>Yok (Talep Et)</b> işaretleyin. İşaretlenen talepler ve yüklenen dosyalar projenin <b>Evraklar (Faz 0 → Teslim)</b> bürokrasisine otomatik işlenir.
         </small>
         <a href="/PhaseZero/Index/@Model.Id" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" style="font-size: 0.72rem;">
             <i class="bi bi-folder-check me-1"></i>Tüm Evrak Takibi (@Model.Name)
         </a>
     </div>
 
-<div class="row g-3 mb-3">
-    <!-- 1. ALTIN EVRAK: TAPU KAYDI -->
-    <div class="col-md-6">
-        <div class="p-3 rounded-3 bg-white border h-100 @(hasTapu ? "border-success" : "border-warning")">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <label class="form-label fw-bold small text-dark mb-0">
-                    1. Tapu Kaydı / Tapu Fotokopileri
-                </label>
-                <span class="badge @(hasTapu ? "bg-success-subtle text-success border border-success" : "bg-warning-subtle text-dark border border-warning") rounded-pill">
-                    @(hasTapu ? "✓ Yüklendi" : "Eksik")
-                </span>
-            </div>
-            <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">
-                <b>Neden:</b> Ada/Parsel doğrulaması, hissedar sayısı, haciz/ipotek veya sit şerhi var mı hemen görmek için.
-            </small>
-            <input type="file" name="tapuDocumentFile" class="form-control form-control-sm rounded-3" accept="image/*,.pdf" />
-            @if (hasTapu)
-            {
-                <div class="mt-2">
-                    <a href="@ViewBag.TapuDocumentUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.74rem;">
-                        <i class="bi bi-file-earmark-check me-1"></i>Kayıtlı Tapu Belgesini Gör
-                    </a>
-                </div>
-            }
-        </div>
-    </div>
+@{
+    var checklistItems = new (string Key, string CheckField, string CurrentCheck, string Title, string Why, string FileField, string? DocUrl, bool IsDone, bool AllowMuaf)[]
+    {
+        ("tapu", "docCheckTapuTakbis", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckTapuTakbis) ? kunyePolicy.DocCheckTapuTakbis : (hasTapu ? "Var" : ""),
+            "1. Tapu Fotokopisi (Kat Mülkiyeti/İrtifakı) & Güncel TAKBİS",
+            "Lisanslı kuruluş başvurusu, ada/parsel doğrulaması, hisse ve haciz/ipotek tespiti için zorunludur.",
+            "tapuDocumentFile", ViewBag.TapuDocumentUrl as string, hasTapu, false),
+        ("kimlik", "docCheckApplicantId", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckApplicantId) ? kunyePolicy.DocCheckApplicantId : (hasApplicantId ? "Var" : ""),
+            "2. Başvuru Sahibi / Yönetici Kimlik Fotokopisi",
+            "Tek malik veya yönetim adına lisanslı kuruluşa/belediyeye yapılacak resmi başvuru için gereklidir.",
+            "applicantIdDocumentFile", ViewBag.ApplicantIdDocumentUrl as string, hasApplicantId, false),
+        ("projeler", "docCheckExistingProjects", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckExistingProjects) ? kunyePolicy.DocCheckExistingProjects : (hasExistingProj ? "Var" : ""),
+            "3. Belediyeden Alınmış Mevcut Mimari & Statik Proje",
+            "Taşıyıcı sistem & 3B performans analizi için gerekir (proje yoksa lisanslı kuruluş binada rölöve ölçümü yapar).",
+            "existingProjectDocumentFile", ViewBag.ExistingProjectDocumentUrl as string, hasExistingProj, false),
+        ("karar", "docCheckKararDefteri", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckKararDefteri) ? kunyePolicy.DocCheckKararDefteri : (hasKararDefteri ? "Var" : ""),
+            "4. Apartman / Site Karar Defteri & Ön Uzlaşı Belgesi",
+            "Ortak başvuru yapılacaksa yönetim kararı gerekir; tek malik kendi başvuruyorsa muaf tutulabilir.",
+            "kararDefteriDocumentFile", ViewBag.KararDefteriDocumentUrl as string, hasKararDefteri, true),
+        ("imar", "docCheckImarCapi", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckImarCapi) ? kunyePolicy.DocCheckImarCapi : (hasImarCapi ? "Var" : ""),
+            "5. Belediye Güncel İmar Durum Belgesi (İmar Çapı)",
+            "\"Yıkılınca yerine ne kadar inşaat yapılabiliyor?\" sorusunun resmi cevabı (ön etüt onayı sonrası talep edilebilir).",
+            "imarCapiDocumentFile", ViewBag.ImarCapiDocumentUrl as string, hasImarCapi, false),
+        ("karot", "docCheckKarotReport", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckKarotReport) ? kunyePolicy.DocCheckKarotReport : (hasKarot ? "Var" : ""),
+            "6. Karot, Donatı Röntgeni & Riskli Yapı Tespit Raporu",
+            "6306 Riskli Yapı kararı veya donatı/etriye/statik performans durumunu netleştirmek için temel teknik rapordur.",
+            "karotDocumentFile", ViewBag.KarotDocumentUrl as string, hasKarot, false),
+        ("zemin", "docCheckGroundAndPhotos", !string.IsNullOrWhiteSpace(kunyePolicy.DocCheckGroundAndPhotos) ? kunyePolicy.DocCheckGroundAndPhotos : (hasCepheFoto ? "Var" : ""),
+            "7. Zemin Etüdü & Yapının 4 Cepheden / Sokak Fotoğrafları",
+            "Zemin sınıfı (sıvılaşma), bitişik nizam/derz durumu ve sokak iş makinesi erişimi teşhisi için kullanılır.",
+            "currentStateImageFile", ViewBag.CurrentStateImageUrl as string, hasCepheFoto, false)
+    };
+}
 
-    <!-- 2. ALTIN EVRAK: GÜNCEL İMAR ÇAPI -->
-    <div class="col-md-6">
-        <div class="p-3 rounded-3 bg-white border h-100 @(hasImarCapi ? "border-success" : "border-warning")">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <label class="form-label fw-bold small text-dark mb-0">
-                    2. Belediye Güncel İmar Durum Belgesi (İmar Çapı)
-                </label>
-                <span class="badge @(hasImarCapi ? "bg-success-subtle text-success border border-success" : "bg-warning-subtle text-dark border border-warning") rounded-pill">
-                    @(hasImarCapi ? "✓ Yüklendi" : "Eksik")
-                </span>
-            </div>
-            <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">
-                <b>Neden:</b> "Bu bina yıkılınca yerine ne yapılabiliyor, müteahhide pay kalıyor mu?" sorusunun resmi cevabı için.
-            </small>
-            <input type="file" name="imarCapiDocumentFile" class="form-control form-control-sm rounded-3" accept="image/*,.pdf" />
-            <div class="mt-2 d-flex align-items-center justify-content-between flex-wrap gap-1">
-                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2.5 rounded-pill fw-bold" style="font-size: 0.72rem;" onclick="openImarRulesModal()">
-                    <i class="bi bi-table me-1"></i>@(kunyePolicy.HasOfficialImarRules ? "Katı Kurallar Tablosunu Düzenle" : "Katı Kurallar Tablosunu Gir")
-                </button>
-                @if (hasImarCapi && !string.IsNullOrWhiteSpace(ViewBag.ImarCapiDocumentUrl as string))
+<div class="row g-2.5 mb-3">
+    @foreach (var item in checklistItems)
+    {
+        bool isUploaded = !string.IsNullOrWhiteSpace(item.DocUrl);
+        string cardCls = item.CurrentCheck == "Var" || isUploaded ? "border-success"
+            : item.CurrentCheck == "TalepEdilecek" ? "border-info"
+            : item.CurrentCheck == "Muaf" ? "border-secondary"
+            : "border-warning";
+        <div class="@(item.Key == "zemin" ? "col-md-12" : "col-md-6")">
+            <div class="p-3 rounded-3 bg-white border h-100 @cardCls" id="docCard_@item.Key">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-1 mb-1">
+                    <label class="form-label fw-bold small text-dark mb-0">@item.Title</label>
+                    <span class="badge @(isUploaded ? "bg-success-subtle text-success border border-success" : item.CurrentCheck == "Var" ? "bg-success-subtle text-success border border-success" : item.CurrentCheck == "TalepEdilecek" ? "bg-info-subtle text-dark border border-info" : item.CurrentCheck == "Muaf" ? "bg-secondary-subtle text-secondary border" : "bg-warning-subtle text-dark border border-warning") rounded-pill" id="docBadge_@item.Key">
+                        @(isUploaded ? "✓ Dosya Yüklü" : item.CurrentCheck == "Var" ? "✓ Elde Mevcut" : item.CurrentCheck == "TalepEdilecek" ? "⏳ Talep Edilecek" : item.CurrentCheck == "Muaf" ? "— Muaf / Tek Malik" : "Bekliyor")
+                    </span>
+                </div>
+                <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">@item.Why</small>
+
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                    <div class="btn-group btn-group-sm" role="group">
+                        <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_var" value="Var" checked="@(item.CurrentCheck == "Var")" onchange="onDocCheckChange('@item.Key', 'Var')" />
+                        <label class="btn btn-outline-success py-0 px-2 fw-semibold" style="font-size: 0.71rem;" for="chk_@(item.Key)_var">✓ Var</label>
+
+                        <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_talep" value="TalepEdilecek" checked="@(item.CurrentCheck == "TalepEdilecek")" onchange="onDocCheckChange('@item.Key', 'TalepEdilecek')" />
+                        <label class="btn btn-outline-info text-dark py-0 px-2 fw-semibold" style="font-size: 0.71rem;" for="chk_@(item.Key)_talep">⏳ Yok → Talep Et</label>
+
+                        @if (item.AllowMuaf)
+                        {
+                            <input type="radio" class="btn-check" name="@item.CheckField" id="chk_@(item.Key)_muaf" value="Muaf" checked="@(item.CurrentCheck == "Muaf")" onchange="onDocCheckChange('@item.Key', 'Muaf')" />
+                            <label class="btn btn-outline-secondary py-0 px-2 fw-semibold" style="font-size: 0.71rem;" for="chk_@(item.Key)_muaf">Tek Malik / Muaf</label>
+                        }
+                    </div>
+                    @if (item.Key == "imar")
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2.5 rounded-pill fw-bold" style="font-size: 0.71rem;" onclick="openImarRulesModal()">
+                            <i class="bi bi-table me-1"></i>@(kunyePolicy.HasOfficialImarRules ? "Katı Kurallar Tablosunu Düzenle" : "Katı Kurallar Tablosunu Gir")
+                        </button>
+                    }
+                </div>
+
+                <input type="file" name="@item.FileField" class="form-control form-control-sm rounded-3" accept=".pdf,.jpg,.jpeg,.png,.webp" />
+                @if (isUploaded)
                 {
-                    <a href="@ViewBag.ImarCapiDocumentUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">
-                        <i class="bi bi-file-earmark-ruled me-1"></i>Kayıtlı İmar Çapını Gör
-                    </a>
+                    <div class="mt-2">
+                        <a href="@item.DocUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">
+                            <i class="bi bi-file-earmark-check me-1"></i>Yüklü Belgeyi Aç / Gör
+                        </a>
+                    </div>
+                }
+                @if (item.Key == "imar" && kunyePolicy.HasOfficialImarRules)
+                {
+                    <div class="mt-1 small text-success fw-semibold" style="font-size: 0.68rem;">
+                        <i class="bi bi-check2-circle me-1"></i>Belge: @(kunyePolicy.ImarDocumentNo ?? "-") | TAKS: @kunyePolicy.TabanOturumuTaks.ToString("0.00") | Emsal: @kunyePolicy.OnayliEmsal.ToString("0.00") @(kunyePolicy.ImarMaxFloors > 0 ? $"| Maks. {kunyePolicy.ImarMaxFloors} Kat" : "")
+                    </div>
                 }
             </div>
-            @if (kunyePolicy.HasOfficialImarRules)
-            {
-                <div class="mt-1 small text-success fw-semibold" style="font-size: 0.68rem;">
-                    <i class="bi bi-check2-circle me-1"></i>Belge: @(kunyePolicy.ImarDocumentNo ?? "-") | TAKS: @kunyePolicy.TabanOturumuTaks.ToString("0.00") | Emsal: @kunyePolicy.OnayliEmsal.ToString("0.00") @(kunyePolicy.ImarMaxFloors > 0 ? $"| Maks. {kunyePolicy.ImarMaxFloors} Kat" : "")
-                </div>
-            }
         </div>
-    </div>
-
-    <!-- 3. ALTIN EVRAK: APARTMAN KARAR DEFTERİ / MALİK UZLAŞI -->
-    <div class="col-md-6">
-        <div class="p-3 rounded-3 bg-white border h-100 @(hasKararDefteri ? "border-success" : "border-warning")">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <label class="form-label fw-bold small text-dark mb-0">
-                    3. Apartman Karar Defteri / Malik Ön Uzlaşı Belgesi
-                </label>
-                <span class="badge @(hasKararDefteri ? "bg-success-subtle text-success border border-success" : "bg-warning-subtle text-dark border border-warning") rounded-pill">
-                    @(hasKararDefteri ? "✓ Yüklendi" : "Eksik")
-                </span>
-            </div>
-            <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">
-                <b>Neden:</b> Yöneticinin arkasında gerçek bir çoğunluk var mı, yoksa tek başına mı geziyor? (Çoğunluk yoksa mesai harcanmaz).
-            </small>
-            <input type="file" name="kararDefteriDocumentFile" class="form-control form-control-sm rounded-3" accept="image/*,.pdf" />
-            @if (hasKararDefteri)
-            {
-                <div class="mt-2">
-                    <a href="@ViewBag.KararDefteriDocumentUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.74rem;">
-                        <i class="bi bi-journal-check me-1"></i>Kayıtlı Karar / Uzlaşı Belgesini Gör
-                    </a>
-                </div>
-            }
-        </div>
-    </div>
-
-    <!-- 4. ALTIN EVRAK: 4 CEPHEDEN VE SOKAĞINDAN FOTOĞRAFLAR -->
-    <div class="col-md-6">
-        <div class="p-3 rounded-3 bg-white border h-100 @(hasCepheFoto ? "border-success" : "border-warning")">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <label class="form-label fw-bold small text-dark mb-0" id="lblCurrentStateImage">
-                    4. @(isKentsel ? "Binanın 4 Cepheden ve Sokağından Fotoğrafları" : "Arsa / Saha ve Sokak Görseli")
-                </label>
-                <span class="badge @(hasCepheFoto ? "bg-success-subtle text-success border border-success" : "bg-warning-subtle text-dark border border-warning") rounded-pill">
-                    @(hasCepheFoto ? "✓ Yüklendi" : "Eksik")
-                </span>
-            </div>
-            <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">
-                <b>Neden:</b> Bina bitişik nizam mı, yan bina ile derz var mı, sokak iş makinesine/pompaya dar mı ilk bakışta teşhis için.
-            </small>
-            <input type="file" name="currentStateImageFile" class="form-control form-control-sm rounded-3" accept="image/*,.pdf" />
-            @if (hasCepheFoto)
-            {
-                <div class="mt-2">
-                    <a href="@ViewBag.CurrentStateImageUrl" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill fw-bold" style="font-size: 0.74rem;">
-                        <i class="bi bi-image me-1"></i>Kayıtlı Cephe / Sokak Görselini Gör
-                    </a>
-                </div>
-            }
-        </div>
-    </div>
-
-    <!-- 5. İLK EVRAK: KAROT / RİSKLİ YAPI TESPİT RAPORU -->
-    <div class="col-md-12">
-        <div class="p-3 rounded-3 bg-white border @(hasKarot ? "border-success" : "border-warning")">
-            <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
-                <label class="form-label fw-bold small text-dark mb-0">
-                    5. Karot / Riskli Yapı Tespit Ön Raporu (Varsa Deprem Performans / Teknik Rapor)
-                </label>
-                <span class="badge @(hasKarot ? "bg-success-subtle text-success border border-success" : "bg-warning-subtle text-dark border border-warning") rounded-pill">
-                    @(hasKarot ? "✓ Yüklendi" : "Bekleniyor / Kontrol Edilecek")
-                </span>
-            </div>
-            <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">
-                <b>Neden:</b> 6306 muafiyeti ve çoğunluk şartı için karot sonucu kritiktir; karot sağlam olsa bile yıkım/yenileme dayanağının belgelenmesi için buraya yükleyin.
-            </small>
-            <input type="file" name="karotDocumentFile" class="form-control form-control-sm rounded-3" accept=".pdf,.jpg,.jpeg,.png,.webp" />
-            @if (hasKarot)
-            {
-                <div class="mt-2">
-                    <a href="@ViewBag.KarotDocumentUrl" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.74rem;">
-                        <i class="bi bi-file-earmark-medical me-1"></i>Kayıtlı Karot / Teknik Raporu Gör
-                    </a>
-                </div>
-            }
-        </div>
-    </div>
+    }
 </div>
 
 <!-- PLANLANAN TARİHLER -->
@@ -2235,6 +2237,27 @@ executeKunyeAutosave();
         modal.show();
     }
 
+    function onDocCheckChange(key, val) {
+        var badge = document.getElementById('docBadge_' + key);
+        var card = document.getElementById('docCard_' + key);
+        if (badge) {
+            if (val === 'Var') {
+                badge.className = 'badge bg-success-subtle text-success border border-success rounded-pill';
+                badge.innerText = '✓ Elde Mevcut';
+            } else if (val === 'TalepEdilecek') {
+                badge.className = 'badge bg-info-subtle text-dark border border-info rounded-pill';
+                badge.innerText = '⏳ Talep Edilecek';
+            } else if (val === 'Muaf') {
+                badge.className = 'badge bg-secondary-subtle text-secondary border rounded-pill';
+                badge.innerText = '— Muaf / Tek Malik';
+            }
+        }
+        if (card) {
+            card.classList.remove('border-success', 'border-info', 'border-secondary', 'border-warning');
+            card.classList.add(val === 'Var' ? 'border-success' : val === 'TalepEdilecek' ? 'border-info' : val === 'Muaf' ? 'border-secondary' : 'border-warning');
+        }
+    }
+
     function updateKarotLegalNotice() {
         var reasonEl = document.getElementById('selTransformationReason');
         var coreEl = document.getElementById('selCoreSampleStatus');
@@ -2244,14 +2267,17 @@ executeKunyeAutosave();
 
         var r = reasonEl.value;
         var c = coreEl.value;
+        var hasTechRisk = (document.getElementById('chkTechRebar')?.checked || document.getElementById('chkTechStirrup')?.checked || document.getElementById('chkTechSoil')?.checked || document.getElementById('chkTechStruct')?.checked);
         var msg = '';
 
-        if (c === 'SaglamCikti' && r === '6306_RiskliYapi') {
-            msg = '<b>Dikkat (Hukuki Uyumsuzluk):</b> Karot sonucu <b>Sağlam</b> seçilmiş ancak dönüşüm sebebi hâlâ <b>6306 Riskli Yapı</b> görünüyor. Karot sağlam ise 6306 vergi/harç muafiyeti ve salt çoğunluk (%50+1) işlemeyebilir; dönüşüm sebebini güncelleyin veya %100 muvafakat hedefleyin.';
+        if (c === 'SaglamCikti' && hasTechRisk) {
+            msg = '<b>Teknik Fırsat (6306 Hâlâ Mümkün Olabilir):</b> Beton (karot) sağlam olsa bile işaretlediğiniz <b>donatı/korozyon, etriye, zemin sınıfı veya taşıyıcı sistem kusurları</b> nedeniyle lisanslı kuruluş 3B deprem performans analizinde yapıyı <b>6306 Riskli Yapı</b> çıkarabilir. Öncelikle Röntgen (Ferroscan) + Zemin Etüdü talep edilmelidir.';
+        } else if (c === 'SaglamCikti' && r === '6306_RiskliYapi') {
+            msg = '<b>Dikkat (Hukuki Ayrım):</b> Beton (karot) sağlam görünüyor ve ek teknik kusur işaretlenmedi. Yapı incelemede de risksiz çıkarsa 6306 vergi/harç muafiyeti ve kira yardımı doğrudan uygulanmaz; <b>%100 Oybirliği, Rezerv Alan veya 3194 Normal İmar/Yıkım Ruhsatı</b> yoluyla ilerlenir.';
         } else if (c === 'SaglamCikti') {
-            msg = '<b>Bilgi:</b> Karot sağlam olduğu için proje 6306 dışı dönüşüm / kat karşılığı yenileme kapsamında yürütülür. Maliklerin tamamının rızası (veya kat karşılığı sözleşmesi) esas alınmalıdır.';
-        } else if (r === '6306_RiskliYapi' && (!c || c === 'HenuzAlinmadi')) {
-            msg = '<b>Hatırlatma:</b> 6306 Riskli Yapı seçildi. Ön etüt ve teklif öncesi yetkili kuruluştan <b>Karot / Riskli Yapı Tespit Raporu</b> alınması gereklidir.';
+            msg = '<b>6306 Dışı Dönüşüm Yolları:</b> Bina teknik olarak da risksiz (sağlam) ise dönüşüm şu 3 yoldan biriyle yapılır: <b>1) %100 Kat Maliki Oybirliği</b> (Noter kat karşılığı), <b>2) Ada Bazlı Rezerv Yapı Alanı Başvurusu</b> (ÇŞİDB) veya <b>3) Normal 3194 Yıkım &amp; Yapı Ruhsatı</b>.';
+        } else if ((r === '6306_RiskliYapi' || r === '6306_TeknikKusur') && (!c || c === 'HenuzAlinmadi')) {
+            msg = '<b>Hatırlatma:</b> 6306 başvurusu için lisanslı kuruluştan <b>Karot + Donatı Röntgeni + Zemin Etüdü</b> talep edilmelidir (alttaki kontrol listesinden eksik evrakları <i>Yok → Talep Et</i> işaretleyebilirsiniz).';
         }
 
         if (msg) {

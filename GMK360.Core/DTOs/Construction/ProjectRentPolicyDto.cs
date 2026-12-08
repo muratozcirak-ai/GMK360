@@ -23,13 +23,29 @@ namespace GMK360.Core.DTOs.Construction
         // ====================================================================
         // 1. SAYFA (KÜNYE): İLK KABUL EVRAKLARI, DÖNÜŞÜM SEBEBİ & KAROT FİLTRESİ
         // ====================================================================
+        public string? ExistingBuildingName { get; set; }
         public string BuildingOrderType { get; set; } = ""; // Ayrık Nizam, Tek Yandan Bitişik Nizam, İki Yandan Bitişik Nizam
         public int OwnerPreConsensusRate { get; set; } = 0; // Malik Ön Uzlaşı Oranı (%)
-        public string TransformationReason { get; set; } = ""; // 6306_RiskliYapi, KarotSaglam_EkonomikDegil, KarotSaglam_ImarYenileme, Rezerv_OzelAlan, KatKarsiligi_Normal
+        public string TransformationReason { get; set; } = ""; // 6306_RiskliYapi, 6306_TeknikKusur, KarotSaglam_CevreUyum, KarotSaglam_EkonomikDegil, KarotSaglam_ImarYenileme, Rezerv_OzelAlan, KatKarsiligi_Normal
         public string CoreSampleStatus { get; set; } = ""; // HenuzAlinmadi, RiskliYapiCikti, SaglamCikti, EskiYenilenmeli
+        public bool TechRiskRebarCorrosion { get; set; }
+        public bool TechRiskStirrupHook { get; set; }
+        public bool TechRiskWeakSoil { get; set; }
+        public bool TechRiskStructuralIrregularity { get; set; }
         public string? ImarCapiDocumentUrl { get; set; }
         public string? KararDefteriDocumentUrl { get; set; }
         public string? KarotDocumentUrl { get; set; }
+        public string? ApplicantIdDocumentUrl { get; set; }
+        public string? ExistingProjectDocumentUrl { get; set; }
+
+        // Lisanslı Kuruluş & İlk Kabul "Var mı / Yok mu?" Tikli Evrak Kontrolü ("Var", "TalepEdilecek", "Muaf", "")
+        public string DocCheckTapuTakbis { get; set; } = "";
+        public string DocCheckApplicantId { get; set; } = "";
+        public string DocCheckExistingProjects { get; set; } = "";
+        public string DocCheckKararDefteri { get; set; } = "";
+        public string DocCheckImarCapi { get; set; } = "";
+        public string DocCheckKarotReport { get; set; } = "";
+        public string DocCheckGroundAndPhotos { get; set; } = "";
 
         // 2. SAYFA KARAR KAPISI (Ön Tahmin -> İmar Durumu Talebi -> Teklif Kararı)
         public string FeasibilityDecisionStage { get; set; } = ""; // ImarTalepEdildi, BeklemeyeAlindi, TeklifeUygun, TeklifeUygunDegil
