@@ -450,8 +450,8 @@ string currentRole = Model.BinaYoneticisi?.ContactType ?? "Bina Yöneticisi";
             <span>1. İlk Karşılama &amp; Evrak Kontrolü</span>
         </div>
         <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
-            <button type="button" class="btn btn-sm btn-success rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.72rem;" onclick="openMissingDocsModal()" title="Eksik belgeleri yöneticiye WhatsApp veya kopyala ile ilet">
-                <i class="bi bi-whatsapp me-1"></i>Eksikleri İste
+            <button type="button" class="btn btn-sm btn-success rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.72rem;" onclick="openMissingDocsModal()" title="Seçilen veya eksik belgeleri yöneticiye E-Posta / WhatsApp ile gönder">
+                <i class="bi bi-send me-1"></i>Eksikleri İste
             </button>
             <span id="docHeaderCountBadge" class="badge @(mandatoryMissing.Count == 0 ? "bg-success text-white" : "bg-warning text-dark border border-warning") px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.72rem;" data-bs-toggle="collapse" data-bs-target="#kunyeSubEvrakCollapse">
                 @goldenDocCount / 7 Hazır
@@ -1446,27 +1446,48 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
 
 <partial name="_ImarRulesModalPartial" model="Model" />
 
-<!-- YÖNETİCİYE EKSİK EVRAK LİSTESİ GÖNDER MODALI -->
+<!-- YÖNETİCİYE EKSİK EVRAK LİSTESİ GÖNDER MODALI (E-POSTA + WHATSAPP) -->
 <div class="modal fade" id="missingDocsSendModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header border-bottom py-3 bg-success text-white">
-                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-whatsapp me-2"></i>Yöneticiye / Muhataba İlk Kabul Evrak Talebi</h6>
+            <div class="modal-header border-bottom py-3 bg-primary text-white">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-envelope-paper me-2"></i>Yöneticiye / Muhataba Evrak Talebi Gönder (E-Posta &amp; WhatsApp)</h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
             </div>
             <div class="modal-body p-3 p-md-4">
-                <p class="small text-muted mb-2">
-                    Masadaki eksik evraklara göre hazırlanmış mesaj taslağını doğrudan WhatsApp'tan atabilir veya panoya kopyalayabilirsiniz:
-                </p>
-                <textarea id="missingDocsMessageText" rows="11" class="form-control rounded-3 font-monospace" style="font-size: 0.80rem;"></textarea>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-muted mb-1"><i class="bi bi-envelope text-primary me-1"></i>Alıcı E-Posta Adresi</label>
+                        <input type="email" id="missingDocsEmailTo" class="form-control form-control-sm rounded-3" value="@(Model.BinaYoneticisi?.Email ?? "")" placeholder="Örn: dire12@gmk360.com" />
+                        <small id="missingDocsEmailWarn" class="text-danger fw-semibold" style="display:none; font-size:0.72rem;"></small>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-muted mb-1">E-Posta Konusu</label>
+                        <input type="text" id="missingDocsEmailSubject" class="form-control form-control-sm rounded-3" value="@Model.Name — Evrak Talebi (Ön Kabul)" />
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <span class="small text-muted">
+                        Seçilen evraklara göre hazırlanan talebi doğrudan <b>E-Posta</b> veya <b>WhatsApp</b> ile iletebilirsiniz:
+                    </span>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="chkOnlyRequestedDocs" onchange="rebuildMissingDocsDraft()" />
+                        <label class="form-check-label small fw-bold text-primary" for="chkOnlyRequestedDocs">Sadece "Talep Et" işaretliler</label>
+                    </div>
+                </div>
+                <textarea id="missingDocsMessageText" rows="10" class="form-control rounded-3 font-monospace" style="font-size: 0.80rem;"></textarea>
+                <div id="missingDocsSendStatus" class="mt-2" style="display: none;"></div>
             </div>
-            <div class="modal-footer border-top bg-light py-2.5 d-flex justify-content-between">
-                <button type="button" class="btn btn-outline-secondary rounded-pill px-4 fw-bold" onclick="copyMissingDocsMessage()">
-                    <i class="bi bi-clipboard me-1"></i>Metni Kopyala
+            <div class="modal-footer border-top bg-light py-2.5 d-flex justify-content-between flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-3 fw-bold btn-sm" onclick="copyMissingDocsMessage()">
+                    <i class="bi bi-clipboard me-1"></i>Kopyala
                 </button>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Kapat</button>
-                    <button type="button" class="btn btn-success rounded-pill px-4 fw-bold" onclick="sendMissingDocsWhatsapp()">
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-light rounded-pill px-3 btn-sm" data-bs-dismiss="modal">Kapat</button>
+                    <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold btn-sm" id="btnSendMissingDocsEmail" onclick="sendMissingDocsEmail()">
+                        <i class="bi bi-envelope-fill me-1"></i>E-Posta ile Gönder
+                    </button>
+                    <button type="button" class="btn btn-success rounded-pill px-4 fw-bold btn-sm" onclick="sendMissingDocsWhatsapp()">
                         <i class="bi bi-whatsapp me-1"></i>WhatsApp ile Gönder
                     </button>
                 </div>
@@ -2360,10 +2381,40 @@ executeKunyeAutosave();
     }
 
     function openMissingDocsModal() {
+        var liveEmailInp = document.querySelector('#contactCollapse input[name="email"]');
+        var modalEmailInp = document.getElementById('missingDocsEmailTo');
+        var emailWarn = document.getElementById('missingDocsEmailWarn');
+        if (modalEmailInp && liveEmailInp) {
+            modalEmailInp.value = (liveEmailInp.value || '').trim();
+        }
+        if (emailWarn && modalEmailInp) {
+            var ev = (modalEmailInp.value || '').trim();
+            if (ev && (!ev.includes('@@') || !ev.includes('.'))) {
+                emailWarn.innerText = 'İrtibattaki adres eksik görünüyor ("' + ev + '") — lütfen tam adresi yazın (örn. dire12@@gmk360.com).';
+                emailWarn.style.display = 'block';
+            } else {
+                emailWarn.style.display = 'none';
+            }
+        }
+        var statusEl = document.getElementById('missingDocsSendStatus');
+        if (statusEl) { statusEl.style.display = 'none'; statusEl.innerHTML = ''; }
+
+        var anyRequested = DOC_META.some(function(item) { return getLiveDocState(item) === 'TalepEdilecek'; });
+        var chkOnly = document.getElementById('chkOnlyRequestedDocs');
+        if (chkOnly) chkOnly.checked = anyRequested;
+
+        rebuildMissingDocsDraft();
+        var modalEl = document.getElementById('missingDocsSendModal');
+        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
+    function rebuildMissingDocsDraft() {
+        var onlyRequested = document.getElementById('chkOnlyRequestedDocs')?.checked || false;
         var mandList = [], procList = [];
         DOC_META.forEach(function(item) {
             var st = getLiveDocState(item);
-            if (st !== 'Var' && st !== 'Muaf') {
+            var include = onlyRequested ? (st === 'TalepEdilecek') : (st !== 'Var' && st !== 'Muaf');
+            if (include) {
                 if (item.mandatory) mandList.push('• ' + item.fullTitle);
                 else procList.push('• ' + item.fullTitle);
             }
@@ -2385,7 +2436,9 @@ executeKunyeAutosave();
             lines.push('');
         }
         if (mandList.length === 0 && procList.length === 0) {
-            lines.push('✅ Tüm ön kabul evraklarınız tamamlanmış görünmektedir. Hızlı Ön Etüt ve teklif çalışmasına geçiyoruz.');
+            lines.push(onlyRequested
+                ? 'ℹ️ "Talep Et" olarak işaretlenmiş belge bulunmuyor (tüm eksikleri görmek için yukarıdaki anahtarı kapatabilirsiniz).'
+                : '✅ Tüm ön kabul evraklarınız tamamlanmış görünmektedir. Hızlı Ön Etüt ve teklif çalışmasına geçiyoruz.');
         } else {
             lines.push('Bu belgeler bize ulaştığında ön etüdü ve teklif çalışmasını hemen hazırlayıp paylaşacağız.');
         }
@@ -2393,8 +2446,58 @@ executeKunyeAutosave();
 
         var txt = document.getElementById('missingDocsMessageText');
         if (txt) txt.value = lines.join('\n');
-        var modalEl = document.getElementById('missingDocsSendModal');
-        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
+    function sendMissingDocsEmail() {
+        var emailInp = document.getElementById('missingDocsEmailTo');
+        var subjInp = document.getElementById('missingDocsEmailSubject');
+        var txtInp = document.getElementById('missingDocsMessageText');
+        var statusEl = document.getElementById('missingDocsSendStatus');
+        var warnEl = document.getElementById('missingDocsEmailWarn');
+        var btn = document.getElementById('btnSendMissingDocsEmail');
+
+        var toEmail = (emailInp?.value || '').trim();
+        var subject = (subjInp?.value || '').trim();
+        var body = (txtInp?.value || '').trim();
+
+        if (!toEmail || !toEmail.includes('@@') || !toEmail.includes('.')) {
+            if (warnEl) {
+                warnEl.innerText = 'Lütfen geçerli bir alıcı e-posta adresi girin (örn: dire12@@gmk360.com).';
+                warnEl.style.display = 'block';
+            }
+            if (emailInp) emailInp.focus();
+            return;
+        }
+        if (warnEl) warnEl.style.display = 'none';
+
+        if (btn) btn.disabled = true;
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.innerHTML = '<div class="alert alert-info py-2 px-3 mb-0 small rounded-3"><span class="spinner-border spinner-border-sm me-2"></span>E-posta gönderiliyor (' + toEmail + ')...</div>';
+        }
+
+        fetch('/ConstructionProject/SendMissingDocsEmail', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify({ projectId: @Model.Id, toEmail: toEmail, subject: subject, messageBody: body })
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (btn) btn.disabled = false;
+            if (statusEl) {
+                statusEl.style.display = 'block';
+                statusEl.innerHTML = data && data.success
+                    ? '<div class="alert alert-success py-2 px-3 mb-0 small rounded-3"><i class="bi bi-check-circle-fill me-1"></i>' + (data.message || 'E-posta gönderildi.') + '</div>'
+                    : '<div class="alert alert-danger py-2 px-3 mb-0 small rounded-3"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + ((data && data.message) ? data.message : 'E-posta gönderilemedi.') + '</div>';
+            }
+        })
+        .catch(function() {
+            if (btn) btn.disabled = false;
+            if (statusEl) {
+                statusEl.style.display = 'block';
+                statusEl.innerHTML = '<div class="alert alert-danger py-2 px-3 mb-0 small rounded-3">E-posta servisine bağlanırken hata oluştu.</div>';
+            }
+        });
     }
 
     function copyMissingDocsMessage() {

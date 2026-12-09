@@ -5468,5 +5468,79 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
             }
             return changed;
         }
+
+        public sealed class SendMissingDocsEmailDto
+        {
+            public int ProjectId { get; set; }
+            public string? ToEmail { get; set; }
+            public string? Subject { get; set; }
+            public string? MessageBody { get; set; }
+        }
+
+        [HttpPost]
+        [IgnoreAntiforgeryToken]
+        public async Task<IActionResult> SendMissingDocsEmail([FromBody] SendMissingDocsEmailDto? dto)
+        {
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+            if (dto == null || dto.ProjectId <= 0)
+                return Json(new { success = false, message = "Geçersiz proje bilgisi." });
+
+            var project = await _context.ConstructionProjects
+                .Include(p => p.BinaYoneticisi)
+                .FirstOrDefaultAsync(p => p.Id == dto.ProjectId && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null)
+                return Json(new { success = false, message = "Proje bulunamadı." });
+
+            var targetEmail = string.IsNullOrWhiteSpace(dto.ToEmail) ? project.BinaYoneticisi?.Email : dto.ToEmail;
+            targetEmail = targetEmail?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(targetEmail) || !targetEmail.Contains('@') || !targetEmail.Contains('.') || !MimeKit.MailboxAddress.TryParse(targetEmail, out _))
+            {
+                return Json(new { success = false, message = $"Geçerli bir alıcı e-posta adresi girin (girilen: '{targetEmail}'). Örn: dire12@gmk360.com" });
+            }
+
+            if (string.IsNullOrWhiteSpace(dto.MessageBody))
+            {
+                return Json(new { success = false, message = "Gönderilecek mesaj içeriği boş olamaz." });
+            }
+
+            var emailService = HttpContext.RequestServices.GetService<GMK360.Core.Interfaces.IEmailService>();
+            if (emailService == null)
+            {
+                return Json(new { success = false, message = "E-posta servisi sistemde tanımlı değil." });
+            }
+
+            string subject = string.IsNullOrWhiteSpace(dto.Subject)
+                ? $"{project.Name} — Evrak Talebi (Kentsel Dönüşüm Ön Kabul)"
+                : dto.Subject.Trim();
+
+            string safeHtmlMessage = System.Net.WebUtility.HtmlEncode(dto.MessageBody.Trim()).Replace("\r\n", "<br/>").Replace("\n", "<br/>");
+            string adaParselText = (!string.IsNullOrWhiteSpace(project.Ada) || !string.IsNullOrWhiteSpace(project.Parsel))
+                ? $"Ada: {System.Net.WebUtility.HtmlEncode(project.Ada ?? "-")} / Parsel: {System.Net.WebUtility.HtmlEncode(project.Parsel ?? "-")}"
+                : "";
+
+            string htmlBody = $@"
+<div style=""font-family: Arial, Helvetica, sans-serif; color: #1e293b; max-width: 640px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;"">
+  <div style=""background: #0d6efd; color: #ffffff; padding: 16px 20px;"">
+    <h3 style=""margin: 0; font-size: 16px;"">{System.Net.WebUtility.HtmlEncode(project.Name)} — Evrak Talebi</h3>
+    {(string.IsNullOrEmpty(adaParselText) ? "" : $"<div style=\"font-size: 12px; opacity: 0.9; margin-top: 4px;\">{adaParselText}</div>")}
+  </div>
+  <div style=""padding: 20px; font-size: 14px; line-height: 1.6; background: #ffffff;"">
+    {safeHtmlMessage}
+  </div>
+  <div style=""background: #f8fafc; padding: 12px 20px; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;"">
+    Bu bilgilendirme GMK360 Proje Yönetimi üzerinden gönderilmiştir.
+  </div>
+</div>";
+
+            var sendResult = await emailService.SendEmailWithResultAsync(targetEmail, subject, htmlBody);
+            return Json(new
+            {
+                success = sendResult.Success,
+                message = sendResult.Success
+                    ? $"Evrak talebi e-postası {targetEmail} adresine başarıyla gönderildi."
+                    : sendResult.Message
+            });
+        }
     }
 }
