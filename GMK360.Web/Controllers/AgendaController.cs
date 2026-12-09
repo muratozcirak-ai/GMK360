@@ -643,22 +643,141 @@ namespace GMK360.Web.Controllers
 
                 .ThenInclude(r => r.Items)
 
+                .Include(p => p.Phonebook)
+                .Include(p => p.AgendaRecord).ThenInclude(r => r.Agency)
                 .Include(p => p.AgendaRecord).ThenInclude(r => r.Project).ThenInclude(pr => pr.Agency)
+                .Include(p => p.AgendaRecord).ThenInclude(r => r.Project).ThenInclude(pr => pr.BinaYoneticisi)
                 .Include(p => p.AgendaRecord).ThenInclude(r => r.Phonebook)
-                .Include(p => p.AgendaRecord).ThenInclude(r => r.Participants)
+                .Include(p => p.AgendaRecord).ThenInclude(r => r.Participants).ThenInclude(ap => ap.Phonebook)
                 .FirstOrDefaultAsync(p => p.AccessToken == token);
 
             if (participant != null && participant.AgendaRecord != null)
             {
-                var gContact = await _context.AgencyPhonebooks.FirstOrDefaultAsync(c => c.Id == participant.PhonebookId);
-                var gItemIds = participant.AgendaRecord.Items != null ? participant.AgendaRecord.Items.Select(i => i.Id).ToList() : new System.Collections.Generic.List<int>();
-                var gDocs = await _context.DocumentArchives
+                var record = participant.AgendaRecord;
+                var gContact = participant.Phonebook ?? await _context.AgencyPhonebooks.FirstOrDefaultAsync(c => c.Id == participant.PhonebookId);
+                var allItems = record.Items != null
+                    ? record.Items.OrderBy(i => i.OrderNo).ToList()
+                    : new System.Collections.Generic.List<AgendaItem>();
+                var gItemIds = allItems.Select(i => i.Id).ToList();
+
+                var allDocs = await _context.DocumentArchives
                     .Where(d => d.SourceModule == "AgendaItem" && d.SourceRecordId.HasValue && gItemIds.Contains(d.SourceRecordId.Value) && !d.IsDeleted)
                     .OrderBy(d => d.Id)
                     .ToListAsync();
+
+                string myPublicTag = $"participant:{participant.Id}";
+                string myPrivateTag = $"private:{participant.Id}";
+
+                var publicItems = allItems
+                    .Where(i => !(i.ImageUrl ?? "").StartsWith("private:", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var myPublicItemIds = allItems
+                    .Where(i => string.Equals(i.ImageUrl, myPublicTag, StringComparison.OrdinalIgnoreCase))
+                    .Select(i => i.Id)
+                    .ToHashSet();
+                var myPrivateItemIds = allItems
+                    .Where(i => string.Equals(i.ImageUrl, myPrivateTag, StringComparison.OrdinalIgnoreCase))
+                    .Select(i => i.Id)
+                    .ToHashSet();
+
+                // Firma belgeleri ("Gönderilen Belge") herkese görünür; yüklenen diğer belgeler sadece yükleyen katılımcıya açıktır.
+                var visibleTopicDocs = allDocs
+                    .Where(d => d.Category == "Gönderilen Belge"
+                             || (d.SourceRecordId.HasValue && myPublicItemIds.Contains(d.SourceRecordId.Value)))
+                    .ToList();
+
+                var myPrivateDocs = allDocs
+                    .Where(d => d.SourceRecordId.HasValue && myPrivateItemIds.Contains(d.SourceRecordId.Value))
+                    .OrderByDescending(d => d.UploadDate)
+                    .ToList();
+
+                var stakeholders = record.ProjectId.HasValue
+                    ? await _context.ProjectStakeholders
+                        .Where(s => s.ProjectId == record.ProjectId.Value && !s.IsDeleted)
+                        .ToListAsync()
+                    : new System.Collections.Generic.List<ProjectStakeholder>();
+
+                string? currentUserId = participant.UserId ?? gContact?.LinkedUserId;
+                var participantUserIds = (record.Participants ?? Enumerable.Empty<AgendaParticipant>())
+                    .Select(ap => ap.UserId)
+                    .Where(uid => !string.IsNullOrWhiteSpace(uid))
+                    .Distinct()
+                    .ToList();
+                if (!string.IsNullOrWhiteSpace(currentUserId) && !participantUserIds.Contains(currentUserId))
+                {
+                    participantUserIds.Add(currentUserId);
+                }
+
+                var usersById = participantUserIds.Any()
+                    ? await _context.Users
+                        .Where(u => participantUserIds.Contains(u.Id))
+                        .ToDictionaryAsync(u => u.Id)
+                    : new System.Collections.Generic.Dictionary<string, GMK360.Core.Entities.Identity.ApplicationUser>();
+
+                GMK360.Core.Entities.Identity.ApplicationUser? currentUser = null;
+                if (!string.IsNullOrWhiteSpace(currentUserId) && usersById.TryGetValue(currentUserId, out var uFound))
+                {
+                    currentUser = uFound;
+                }
+
+                var myStakeholder = !string.IsNullOrWhiteSpace(currentUserId)
+                    ? stakeholders.FirstOrDefault(s => s.UserId == currentUserId)
+                    : null;
+
+                bool isPrimaryRep = IsPrimaryRepresentative(participant, record, stakeholders);
+
+                var maskedResidents = new System.Collections.Generic.List<GuestResidentStatusDto>();
+                if (isPrimaryRep && record.Participants != null)
+                {
+                    foreach (var other in record.Participants.Where(ap => ap.Id != participant.Id).OrderBy(ap => ap.Id))
+                    {
+                        string otherPublicTag = $"participant:{other.Id}";
+                        string otherPrivateTag = $"private:{other.Id}";
+                        var otherItemIds = allItems
+                            .Where(i => string.Equals(i.ImageUrl, otherPublicTag, StringComparison.OrdinalIgnoreCase)
+                                     || string.Equals(i.ImageUrl, otherPrivateTag, StringComparison.OrdinalIgnoreCase))
+                            .Select(i => i.Id)
+                            .ToHashSet();
+
+                        bool hasDoc = allDocs.Any(d => d.Category != "Gönderilen Belge" && d.SourceRecordId.HasValue && otherItemIds.Contains(d.SourceRecordId.Value));
+                        bool hasTc = !string.IsNullOrWhiteSpace(other.UserId)
+                                     && usersById.TryGetValue(other.UserId, out var otherUser)
+                                     && !string.IsNullOrWhiteSpace(otherUser.TcIdentityNo);
+
+                        var st = !string.IsNullOrWhiteSpace(other.UserId)
+                            ? stakeholders.FirstOrDefault(s => s.UserId == other.UserId)
+                            : null;
+                        string unitLabel = !string.IsNullOrWhiteSpace(st?.UnitNumbers)
+                            ? st.UnitNumbers
+                            : (!string.IsNullOrWhiteSpace(other.Phonebook?.Tags) ? other.Phonebook.Tags : "Daire / Dükkan");
+
+                        string statusLabel = hasDoc ? "Evrak Yüklendi" : (other.IsViewed ? "Giriş Yaptı" : "Davet Gönderildi");
+                        string badgeClass = hasDoc
+                            ? "bg-success text-white"
+                            : (other.IsViewed ? "bg-info text-dark" : "bg-warning text-dark");
+
+                        maskedResidents.Add(new GuestResidentStatusDto
+                        {
+                            UnitLabel = unitLabel,
+                            MaskedName = MaskPersonName(other.Phonebook?.Name),
+                            StatusLabel = statusLabel,
+                            BadgeClass = badgeClass,
+                            HasTc = hasTc,
+                            HasDoc = hasDoc
+                        });
+                    }
+                }
+
                 ViewBag.ParticipantToken = participant.AccessToken;
                 ViewBag.ParticipantContact = gContact;
-                ViewBag.TopicDocuments = gDocs;
+                ViewBag.PublicItems = publicItems;
+                ViewBag.TopicDocuments = visibleTopicDocs;
+                ViewBag.MyPrivateDocs = myPrivateDocs;
+                ViewBag.IsPrimaryRepresentative = isPrimaryRep;
+                ViewBag.MyUnitNumbers = myStakeholder?.UnitNumbers ?? "";
+                ViewBag.MaskedTc = MaskTcNumber(currentUser?.TcIdentityNo);
+                ViewBag.HasTcSaved = !string.IsNullOrWhiteSpace(currentUser?.TcIdentityNo);
+                ViewBag.MaskedInvitedResidents = maskedResidents;
             }
 
 
@@ -714,6 +833,521 @@ namespace GMK360.Web.Controllers
         [AllowAnonymous]
         [HttpPost]
         [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GuestInviteResident(
+            string token,
+            string firstName,
+            string? lastName,
+            string unitNumber,
+            string? email,
+            string? phone)
+        {
+            if (string.IsNullOrWhiteSpace(token)) return NotFound();
+
+            var inviter = await _context.AgendaParticipants
+                .Include(p => p.Phonebook)
+                .Include(p => p.AgendaRecord).ThenInclude(r => r.Agency)
+                .Include(p => p.AgendaRecord).ThenInclude(r => r.Project).ThenInclude(pr => pr.Agency)
+                .Include(p => p.AgendaRecord).ThenInclude(r => r.Project).ThenInclude(pr => pr.BinaYoneticisi)
+                .FirstOrDefaultAsync(p => p.AccessToken == token);
+
+            if (inviter == null || inviter.AgendaRecord == null) return NotFound();
+
+            var record = inviter.AgendaRecord;
+            var stakeholders = record.ProjectId.HasValue
+                ? await _context.ProjectStakeholders.Where(s => s.ProjectId == record.ProjectId.Value && !s.IsDeleted).ToListAsync()
+                : new System.Collections.Generic.List<ProjectStakeholder>();
+
+            if (!IsPrimaryRepresentative(inviter, record, stakeholders))
+            {
+                TempData["GuestError"] = "Daire sakini daveti yalnızca proje muhatabı / bina yöneticisi tarafından yapılabilir.";
+                return RedirectToAction(nameof(Guest), new { token });
+            }
+
+            if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(unitNumber))
+            {
+                TempData["GuestError"] = "Lütfen en az Ad ve Eski Daire / Dükkan No alanlarını doldurun.";
+                return RedirectToAction(nameof(Guest), new { token });
+            }
+
+            string cleanEmail = string.IsNullOrWhiteSpace(email) ? "" : email.Trim().ToLowerInvariant();
+            string cleanPhone = string.IsNullOrWhiteSpace(phone) ? "" : phone.Trim();
+            if (string.IsNullOrWhiteSpace(cleanEmail) && string.IsNullOrWhiteSpace(cleanPhone))
+            {
+                TempData["GuestError"] = "Davet gönderebilmek için E-Posta veya Telefon bilgisinden en az birini girmelisiniz.";
+                return RedirectToAction(nameof(Guest), new { token });
+            }
+
+            string fullName = $"{firstName.Trim()} {lastName?.Trim()}".Trim();
+            string cleanUnit = unitNumber.Trim();
+            string normPhone = NormalizePhoneForCompare(cleanPhone);
+
+            var userManager = HttpContext.RequestServices.GetService(typeof(Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>))
+                as Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>;
+
+            GMK360.Core.Entities.Identity.ApplicationUser? residentUser = null;
+            if (userManager != null)
+            {
+                if (!string.IsNullOrWhiteSpace(cleanEmail))
+                {
+                    residentUser = await userManager.FindByEmailAsync(cleanEmail);
+                }
+
+                if (residentUser == null && !string.IsNullOrWhiteSpace(normPhone) && normPhone.Length >= 10)
+                {
+                    residentUser = await _context.Users
+                        .FirstOrDefaultAsync(u => u.PhoneNumber != null && (u.PhoneNumber == cleanPhone || u.PhoneNumber.EndsWith(normPhone)));
+                }
+
+                if (residentUser == null)
+                {
+                    string uname = !string.IsNullOrWhiteSpace(normPhone)
+                        ? "sakin_" + normPhone
+                        : "sakin_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+
+                    residentUser = new GMK360.Core.Entities.Identity.ApplicationUser
+                    {
+                        UserName = uname,
+                        FirstName = firstName.Trim(),
+                        LastName = string.IsNullOrWhiteSpace(lastName) ? null : lastName.Trim(),
+                        DisplayName = fullName,
+                        Email = string.IsNullOrWhiteSpace(cleanEmail) ? null : cleanEmail,
+                        PhoneNumber = string.IsNullOrWhiteSpace(cleanPhone) ? null : cleanPhone,
+                        EmailConfirmed = false,
+                        PhoneNumberConfirmed = false,
+                        UserType = GMK360.Core.Entities.Identity.UserType.PropertyOwner,
+                        IsShadowAccount = true,
+                        ShadowCreatorId = inviter.UserId
+                    };
+
+                    var createRes = await userManager.CreateAsync(residentUser, "Shadow.User2026!");
+                    if (!createRes.Succeeded)
+                    {
+                        residentUser.UserName = "sakin_" + Guid.NewGuid().ToString("N").Substring(0, 10);
+                        await userManager.CreateAsync(residentUser, "Shadow.User2026!");
+                    }
+                }
+            }
+
+            if (record.ProjectId.HasValue && residentUser != null)
+            {
+                var existingSt = stakeholders.FirstOrDefault(s => s.UserId == residentUser.Id);
+                if (existingSt == null)
+                {
+                    _context.ProjectStakeholders.Add(new ProjectStakeholder
+                    {
+                        ProjectId = record.ProjectId.Value,
+                        UserId = residentUser.Id,
+                        Role = StakeholderRole.Landowner,
+                        UnitNumbers = cleanUnit,
+                        UnitCount = 1,
+                        Notes = "Muhatap tarafından toplantı portalından davet edildi.",
+                        CreatedAt = DateTime.UtcNow,
+                        IsDeleted = false
+                    });
+                }
+                else if (string.IsNullOrWhiteSpace(existingSt.UnitNumbers))
+                {
+                    existingSt.UnitNumbers = cleanUnit;
+                }
+            }
+
+            var agencyPhonebooks = await _context.AgencyPhonebooks
+                .Where(pb => pb.AgencyId == record.AgencyId && !pb.IsDeleted)
+                .ToListAsync();
+
+            var residentPb = agencyPhonebooks.FirstOrDefault(pb =>
+                (residentUser != null && pb.LinkedUserId == residentUser.Id)
+                || (!string.IsNullOrWhiteSpace(cleanEmail) && string.Equals(pb.Email?.Trim(), cleanEmail, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(normPhone) && normPhone.Length >= 10 && NormalizePhoneForCompare(pb.PhoneNumber) == normPhone));
+
+            if (residentPb == null)
+            {
+                residentPb = new AgencyPhonebook
+                {
+                    AgencyId = record.AgencyId,
+                    Name = fullName,
+                    PhoneNumber = cleanPhone,
+                    Email = string.IsNullOrWhiteSpace(cleanEmail) ? null : cleanEmail,
+                    ContactType = 1,
+                    Tags = cleanUnit,
+                    Notes = $"Daire / Dükkan: {cleanUnit}",
+                    IsRegistered = false,
+                    LinkedUserId = residentUser?.Id,
+                    CreatedAt = DateTime.UtcNow,
+                    IsDeleted = false
+                };
+                _context.AgencyPhonebooks.Add(residentPb);
+                await _context.SaveChangesAsync();
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(residentPb.LinkedUserId) && residentUser != null) residentPb.LinkedUserId = residentUser.Id;
+                if (string.IsNullOrWhiteSpace(residentPb.Email) && !string.IsNullOrWhiteSpace(cleanEmail)) residentPb.Email = cleanEmail;
+                if (string.IsNullOrWhiteSpace(residentPb.PhoneNumber) && !string.IsNullOrWhiteSpace(cleanPhone)) residentPb.PhoneNumber = cleanPhone;
+                if (string.IsNullOrWhiteSpace(residentPb.Tags)) residentPb.Tags = cleanUnit;
+                await _context.SaveChangesAsync();
+            }
+
+            var residentParticipant = await _context.AgendaParticipants.FirstOrDefaultAsync(ap =>
+                ap.AgendaRecordId == record.Id
+                && (ap.PhonebookId == residentPb.Id || (residentUser != null && ap.UserId == residentUser.Id)));
+
+            if (residentParticipant == null)
+            {
+                residentParticipant = new AgendaParticipant
+                {
+                    AgendaRecordId = record.Id,
+                    PhonebookId = residentPb.Id,
+                    UserId = residentUser?.Id,
+                    AccessToken = Guid.NewGuid().ToString("N")
+                };
+                _context.AgendaParticipants.Add(residentParticipant);
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(residentParticipant.UserId) && residentUser != null) residentParticipant.UserId = residentUser.Id;
+                if (string.IsNullOrWhiteSpace(residentParticipant.AccessToken)) residentParticipant.AccessToken = Guid.NewGuid().ToString("N");
+            }
+
+            await _context.SaveChangesAsync();
+
+            string guestUrl = Url.Action("Guest", "Agenda", new { token = residentParticipant.AccessToken }, Request.Scheme) ?? "";
+            string companyName = !string.IsNullOrWhiteSpace(record.Project?.Agency?.CompanyName)
+                ? record.Project.Agency.CompanyName.Trim()
+                : (!string.IsNullOrWhiteSpace(record.Agency?.CompanyName) ? record.Agency.CompanyName.Trim() : "GMK360 Yapı");
+            string projectName = record.Project?.Name ?? record.Title;
+
+            bool mailSent = false;
+            if (!string.IsNullOrWhiteSpace(cleanEmail))
+            {
+                var emailService = HttpContext.RequestServices.GetService(typeof(GMK360.Core.Interfaces.IEmailService))
+                    as GMK360.Core.Interfaces.IEmailService;
+                if (emailService != null)
+                {
+                    string safeName = System.Net.WebUtility.HtmlEncode(fullName);
+                    string safeCompany = System.Net.WebUtility.HtmlEncode(companyName);
+                    string safeProject = System.Net.WebUtility.HtmlEncode(projectName);
+                    string safeUnit = System.Net.WebUtility.HtmlEncode(cleanUnit);
+                    string safeUrl = System.Net.WebUtility.HtmlEncode(guestUrl);
+
+                    string subject = $"{projectName} — Dijital Toplantı & Evrak Portalı Davetiniz";
+                    string htmlBody = $@"
+<div style='font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;'>
+  <div style='background:#0f172a;color:#fff;padding:18px 22px;'>
+    <h2 style='margin:0;font-size:18px;'>{safeCompany}</h2>
+    <p style='margin:4px 0 0 0;font-size:13px;color:#cbd5e1;'>{safeProject} • {safeUnit} Hak Sahibi Portalı</p>
+  </div>
+  <div style='padding:22px;color:#1e293b;line-height:1.6;font-size:14px;'>
+    <p>Sayın <strong>{safeName}</strong>,</p>
+    <p><strong>{safeProject}</strong> kentsel dönüşüm ön değerlendirme ve toplantı sürecine <strong>{safeUnit}</strong> hak sahibi olarak davet edildiniz.</p>
+    <p>Size özel şifresiz bağlantı üzerinden:</p>
+    <ul>
+      <li>T.C. Kimlik No ve tapu/kimlik gibi şahsi belgelerinizi <strong>yalnızca kendiniz ve yetkili firma ({safeCompany})</strong> görecek şekilde güvenle yükleyebilir,</li>
+      <li>Firma sunumlarını ve ortak karar gündemini takip edebilir,</li>
+      <li>Sorularınızı ve randevu talebinizi doğrudan iletebilirsiniz.</li>
+    </ul>
+    <p style='margin:22px 0;'>
+      <a href='{safeUrl}' style='background:#2563eb;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;display:inline-block;'>Kişisel Portalıma Giriş Yap</a>
+    </p>
+    <p style='font-size:12px;color:#64748b;'>Güvenlik Notu: Bu bağlantı yalnızca size özeldir. Eklediğiniz T.C. Kimlik numarası ve kişisel belgeleriniz bina yöneticisi veya diğer komşular tarafından görüntülenemez.</p>
+  </div>
+</div>";
+
+                    var mailRes = await emailService.SendEmailWithResultAsync(cleanEmail, subject, htmlBody, senderNameOverride: companyName);
+                    mailSent = mailRes.Success;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(guestUrl))
+            {
+                string waText = $"Merhaba {fullName}, {projectName} ({cleanUnit}) kentsel dönüşüm toplantı ve kişisel evrak portalı bağlantınız: {guestUrl}";
+                string encodedWaText = Uri.EscapeDataString(waText);
+                string waTargetPhone = normPhone.Length == 10 && normPhone.StartsWith("5") ? ("90" + normPhone) : normPhone;
+                TempData["LastInvitedResidentWhatsappUrl"] = !string.IsNullOrWhiteSpace(waTargetPhone)
+                    ? $"https://wa.me/{waTargetPhone}?text={encodedWaText}"
+                    : $"https://wa.me/?text={encodedWaText}";
+                TempData["LastInvitedResidentLabel"] = $"{cleanUnit} — {MaskPersonName(fullName)}";
+            }
+
+            TempData["GuestSuccess"] = mailSent
+                ? $"{cleanUnit} sakini kaydedildi ve {companyName} adıyla davet e-postası gönderildi."
+                : $"{cleanUnit} sakini kaydedildi. KVKK gereği iletişim bilgileri gizlendi; aşağıdaki WhatsApp butonuyla davet bağlantısını paylaşabilirsiniz.";
+
+            return RedirectToAction(nameof(Guest), new { token });
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GuestUpdatePersonalInfo(string token, string? unitNumber, string? tcIdentityNo)
+        {
+            if (string.IsNullOrWhiteSpace(token)) return NotFound();
+
+            var participant = await _context.AgendaParticipants
+                .Include(p => p.Phonebook)
+                .Include(p => p.AgendaRecord)
+                .FirstOrDefaultAsync(p => p.AccessToken == token);
+
+            if (participant == null || participant.AgendaRecord == null) return NotFound();
+
+            string? cleanTc = string.IsNullOrWhiteSpace(tcIdentityNo) ? null : new string(tcIdentityNo.Where(char.IsDigit).ToArray());
+            if (!string.IsNullOrWhiteSpace(tcIdentityNo) && (cleanTc == null || cleanTc.Length != 11))
+            {
+                TempData["GuestError"] = "T.C. Kimlik No 11 haneli rakamlardan oluşmalıdır.";
+                return RedirectToAction(nameof(Guest), new { token });
+            }
+
+            var user = await ResolveOrCreateParticipantUserAsync(participant);
+            if (user != null && !string.IsNullOrWhiteSpace(cleanTc))
+            {
+                user.TcIdentityNo = cleanTc;
+            }
+
+            if (participant.AgendaRecord.ProjectId.HasValue && user != null)
+            {
+                var st = await _context.ProjectStakeholders.FirstOrDefaultAsync(s =>
+                    s.ProjectId == participant.AgendaRecord.ProjectId.Value && s.UserId == user.Id && !s.IsDeleted);
+
+                string cleanUnit = unitNumber?.Trim() ?? "";
+                if (st == null && !string.IsNullOrWhiteSpace(cleanUnit))
+                {
+                    _context.ProjectStakeholders.Add(new ProjectStakeholder
+                    {
+                        ProjectId = participant.AgendaRecord.ProjectId.Value,
+                        UserId = user.Id,
+                        Role = StakeholderRole.Landowner,
+                        UnitNumbers = cleanUnit,
+                        UnitCount = 1,
+                        Notes = "Katılımcı kendi portalından daire bilgisini girdi.",
+                        CreatedAt = DateTime.UtcNow,
+                        IsDeleted = false
+                    });
+                }
+                else if (st != null && !string.IsNullOrWhiteSpace(cleanUnit))
+                {
+                    st.UnitNumbers = cleanUnit;
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            TempData["GuestSuccess"] = "Kişisel bilgileriniz kaydedildi. Gizliliğiniz için T.C. Kimlik numaranız maskelenerek korunmaktadır.";
+            return RedirectToAction(nameof(Guest), new { token });
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GuestUploadPrivateDoc(string token, string? docTitle, IFormFile? privateFile)
+        {
+            if (string.IsNullOrWhiteSpace(token)) return NotFound();
+
+            var participant = await _context.AgendaParticipants
+                .Include(p => p.Phonebook)
+                .Include(p => p.AgendaRecord).ThenInclude(r => r.Items)
+                .FirstOrDefaultAsync(p => p.AccessToken == token);
+
+            if (participant == null || participant.AgendaRecord == null) return NotFound();
+
+            if (privateFile == null || privateFile.Length == 0)
+            {
+                TempData["GuestError"] = "Lütfen yüklemek istediğiniz belge veya fotoğrafı seçin.";
+                return RedirectToAction(nameof(Guest), new { token });
+            }
+
+            var record = participant.AgendaRecord;
+            int nextOrder = record.Items != null && record.Items.Any() ? record.Items.Max(i => i.OrderNo) + 1 : 1;
+            string cleanTitle = !string.IsNullOrWhiteSpace(docTitle)
+                ? docTitle.Trim()
+                : Path.GetFileNameWithoutExtension(privateFile.FileName);
+            string ownerName = participant.Phonebook?.Name ?? "Katılımcı";
+
+            var hiddenItem = new AgendaItem
+            {
+                AgendaRecordId = record.Id,
+                TopicTitle = $"{ownerName} (Özel Evrak)",
+                PresentationText = $"[Özel Evrak Yüklendi: {cleanTitle}]",
+                LiveMeetingNotes = "",
+                ImageUrl = $"private:{participant.Id}",
+                OrderNo = nextOrder
+            };
+            _context.AgendaItems.Add(hiddenItem);
+            await _context.SaveChangesAsync();
+
+            string uploadsFolder = Path.Combine(_hostEnvironment.WebRootPath, "uploads", "agenda");
+            Directory.CreateDirectory(uploadsFolder);
+            string safeExt = Path.GetExtension(privateFile.FileName).ToLowerInvariant();
+            if (string.IsNullOrEmpty(safeExt)) safeExt = ".jpg";
+            string uniqueFileName = Guid.NewGuid().ToString("N") + safeExt;
+            string filePath = Path.Combine(uploadsFolder, uniqueFileName);
+
+            using (var fileStream = new FileStream(filePath, FileMode.Create))
+            {
+                await privateFile.CopyToAsync(fileStream);
+            }
+
+            var doc = new DocumentArchive
+            {
+                AgencyId = record.AgencyId,
+                ProjectId = record.ProjectId,
+                SourceModule = "AgendaItem",
+                SourceRecordId = hiddenItem.Id,
+                Title = cleanTitle,
+                FileName = cleanTitle + safeExt,
+                FileExtension = safeExt,
+                DocumentUrl = "/uploads/agenda/" + uniqueFileName,
+                Category = "Alınan Belge",
+                UploadDate = DateTime.Now,
+                Status = "Tamamlandı",
+                CreatedAt = DateTime.Now,
+                IsDeleted = false
+            };
+
+            _context.DocumentArchives.Add(doc);
+            await _context.SaveChangesAsync();
+
+            TempData["GuestSuccess"] = $"\"{cleanTitle}\" belgeniz gizli alanınıza yüklendi (yalnızca siz ve yetkili firma görebilir).";
+            return RedirectToAction(nameof(Guest), new { token });
+        }
+
+        private async Task<GMK360.Core.Entities.Identity.ApplicationUser?> ResolveOrCreateParticipantUserAsync(AgendaParticipant participant)
+        {
+            var userManager = HttpContext.RequestServices.GetService(typeof(Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>))
+                as Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>;
+
+            string? uid = participant.UserId ?? participant.Phonebook?.LinkedUserId;
+            if (!string.IsNullOrWhiteSpace(uid))
+            {
+                var existing = await _context.Users.FirstOrDefaultAsync(u => u.Id == uid);
+                if (existing != null)
+                {
+                    if (string.IsNullOrWhiteSpace(participant.UserId)) participant.UserId = existing.Id;
+                    return existing;
+                }
+            }
+
+            if (userManager == null) return null;
+
+            string? pbEmail = participant.Phonebook?.Email?.Trim().ToLowerInvariant();
+            string? pbPhone = participant.Phonebook?.PhoneNumber?.Trim();
+            string normPhone = NormalizePhoneForCompare(pbPhone);
+
+            GMK360.Core.Entities.Identity.ApplicationUser? user = null;
+            if (!string.IsNullOrWhiteSpace(pbEmail))
+            {
+                user = await userManager.FindByEmailAsync(pbEmail);
+            }
+            if (user == null && normPhone.Length >= 10)
+            {
+                user = await _context.Users.FirstOrDefaultAsync(u => u.PhoneNumber != null && (u.PhoneNumber == pbPhone || u.PhoneNumber.EndsWith(normPhone)));
+            }
+
+            if (user == null)
+            {
+                string fullName = participant.Phonebook?.Name?.Trim() ?? "Katılımcı";
+                var nameParts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                user = new GMK360.Core.Entities.Identity.ApplicationUser
+                {
+                    UserName = normPhone.Length >= 10 ? "sakin_" + normPhone : "sakin_" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                    FirstName = nameParts.Length > 0 ? nameParts[0] : fullName,
+                    LastName = nameParts.Length > 1 ? string.Join(" ", nameParts.Skip(1)) : null,
+                    DisplayName = fullName,
+                    Email = string.IsNullOrWhiteSpace(pbEmail) ? null : pbEmail,
+                    PhoneNumber = string.IsNullOrWhiteSpace(pbPhone) ? null : pbPhone,
+                    EmailConfirmed = false,
+                    PhoneNumberConfirmed = false,
+                    UserType = GMK360.Core.Entities.Identity.UserType.PropertyOwner,
+                    IsShadowAccount = true
+                };
+                var res = await userManager.CreateAsync(user, "Shadow.User2026!");
+                if (!res.Succeeded)
+                {
+                    user.UserName = "sakin_" + Guid.NewGuid().ToString("N").Substring(0, 10);
+                    await userManager.CreateAsync(user, "Shadow.User2026!");
+                }
+            }
+
+            participant.UserId = user.Id;
+            if (participant.Phonebook != null && string.IsNullOrWhiteSpace(participant.Phonebook.LinkedUserId))
+            {
+                participant.Phonebook.LinkedUserId = user.Id;
+            }
+            return user;
+        }
+
+        private static bool IsPrimaryRepresentative(
+            AgendaParticipant participant,
+            AgendaRecord record,
+            System.Collections.Generic.List<ProjectStakeholder> stakeholders)
+        {
+            if (record.PhonebookId.HasValue && record.PhonebookId.Value == participant.PhonebookId)
+                return true;
+
+            if (!string.IsNullOrWhiteSpace(participant.UserId)
+                && stakeholders.Any(s => s.Role == StakeholderRole.Representative && s.UserId == participant.UserId))
+                return true;
+
+            var rep = record.Project?.BinaYoneticisi;
+            var pb = participant.Phonebook;
+            if (rep != null && pb != null)
+            {
+                string repPhone = NormalizePhoneForCompare(rep.PhoneNumber);
+                string pbPhone = NormalizePhoneForCompare(pb.PhoneNumber);
+                if (!string.IsNullOrWhiteSpace(repPhone) && repPhone.Length >= 10 && repPhone == pbPhone)
+                    return true;
+
+                if (!string.IsNullOrWhiteSpace(rep.Email) && !string.IsNullOrWhiteSpace(pb.Email)
+                    && string.Equals(rep.Email.Trim(), pb.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static string NormalizePhoneForCompare(string? phone)
+        {
+            if (string.IsNullOrWhiteSpace(phone)) return "";
+            var digits = new string(phone.Where(char.IsDigit).ToArray());
+            if (digits.Length > 10)
+            {
+                return digits.Substring(digits.Length - 10);
+            }
+            return digits;
+        }
+
+        private static string MaskPersonName(string? fullName)
+        {
+            if (string.IsNullOrWhiteSpace(fullName)) return "Sakin";
+            var parts = fullName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 1)
+            {
+                return parts[0].Length > 1 ? parts[0].Substring(0, 1) + new string('*', Math.Min(3, parts[0].Length - 1)) : parts[0];
+            }
+            string last = parts[parts.Length - 1];
+            string prefix = string.Join(" ", parts.Take(parts.Length - 1));
+            return $"{prefix} {last.Substring(0, 1).ToUpperInvariant()}.";
+        }
+
+        private static string MaskTcNumber(string? tc)
+        {
+            if (string.IsNullOrWhiteSpace(tc)) return "";
+            string clean = tc.Trim();
+            if (clean.Length <= 2) return clean;
+            return new string('*', clean.Length - 2) + clean.Substring(clean.Length - 2);
+        }
+
+        public class GuestResidentStatusDto
+        {
+            public string UnitLabel { get; set; } = "";
+            public string MaskedName { get; set; } = "";
+            public string StatusLabel { get; set; } = "";
+            public string BadgeClass { get; set; } = "bg-secondary";
+            public bool HasTc { get; set; }
+            public bool HasDoc { get; set; }
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> GuestAddEntry(string token, string? messageText, string? docTitle, IFormFile? mediaFile)
         {
             if (string.IsNullOrWhiteSpace(token)) return NotFound();
@@ -753,7 +1387,7 @@ namespace GMK360.Web.Controllers
                 TopicTitle = "Katılımcı",
                 PresentationText = statement,
                 LiveMeetingNotes = "",
-                ImageUrl = "",
+                ImageUrl = $"participant:{participant.Id}",
                 OrderNo = nextOrder
             };
 
