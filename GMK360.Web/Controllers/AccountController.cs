@@ -192,7 +192,9 @@ namespace GMK360.Web.Controllers
             var agency = await _context.Agencies.AsNoTracking().FirstOrDefaultAsync(a => !a.IsDeleted && a.Subdomain == cleanSub);
             if (agency != null)
             {
-                return await _context.AgencyConsultants.AnyAsync(ac => ac.AgencyId == agency.Id && ac.UserId == user.Id && ac.IsActive);
+                return await _context.AgencyConsultants.AnyAsync(ac => ac.AgencyId == agency.Id && ac.UserId == user.Id && ac.IsActive)
+                    || await _context.ProjectStakeholders.AnyAsync(s => !s.IsDeleted && s.UserId == user.Id && s.Project != null && s.Project.AgencyId == agency.Id)
+                    || await _context.AgendaParticipants.AnyAsync(ap => ap.UserId == user.Id && ap.AgendaRecord != null && ap.AgendaRecord.AgencyId == agency.Id);
             }
 
             var mgmt = await _context.ManagementCompanies.AsNoTracking().FirstOrDefaultAsync(m => !m.IsDeleted && m.Subdomain == cleanSub);
@@ -488,17 +490,37 @@ namespace GMK360.Web.Controllers
         public async Task<IActionResult> QuickPinLogin(
             string phone,
             string pin,
-            [FromServices] GMK360.Web.Services.FacilityTaskDispatchService dispatchService)
+            [FromServices] GMK360.Web.Services.FacilityTaskDispatchService dispatchService,
+            string? returnUrl = null)
         {
             var res = await dispatchService.AuthenticateByPhoneAndPinAsync(phone, pin);
             if (!res.Success || res.User == null)
             {
                 TempData["QuickPinError"] = res.Message;
-                return RedirectToAction(nameof(Login));
+                return RedirectToAction(nameof(Login), new { returnUrl });
+            }
+
+            var subdomain = HttpContext.Items["Subdomain"] as string;
+            var tenantType = HttpContext.Items["TenantType"] as string;
+            if (!string.IsNullOrEmpty(subdomain) && !string.IsNullOrEmpty(tenantType)
+                && !await _userManager.IsInRoleAsync(res.User, "Admin")
+                && !await _userManager.IsInRoleAsync(res.User, "SuperAdmin"))
+            {
+                bool hasAccess = await UserHasTenantSubdomainAccessAsync(res.User, subdomain, tenantType);
+                if (!hasAccess)
+                {
+                    TempData["QuickPinError"] = "Bu kurumsal panele / site adresine giriş yetkiniz bulunmuyor.";
+                    return RedirectToAction(nameof(Login), new { returnUrl });
+                }
             }
 
             await _signInManager.SignInAsync(res.User, isPersistent: true);
-            return RedirectToAction("Index", "FacilityPortal");
+            if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            {
+                return LocalRedirect(returnUrl);
+            }
+            var pinLanding = await GMK360.Web.Helpers.RoleLandingHelper.ResolveLandingUrlAsync(_userManager, _context, res.User);
+            return LocalRedirect(pinLanding);
         }
 
         [AcceptVerbs("GET", "POST")]
@@ -1332,7 +1354,7 @@ namespace GMK360.Web.Controllers
 
         [AllowAnonymous]
         [HttpGet]
-        public async Task<IActionResult> ActivateResident(string token)
+        public async Task<IActionResult> ActivateResident(string token, string? returnUrl = null)
         {
             if (string.IsNullOrWhiteSpace(token))
             {
@@ -1366,6 +1388,7 @@ namespace GMK360.Web.Controllers
             ViewBag.LinkedStaffs = linkedStaffs;
             ViewBag.IsStaffActivation = linkedStaffs.Any() || await _userManager.IsInRoleAsync(user, "Personel");
             ViewBag.Token = token.Trim();
+            ViewBag.ReturnUrl = returnUrl;
             return View(user);
         }
 
@@ -1391,7 +1414,8 @@ namespace GMK360.Web.Controllers
             int? addressStreetId = null,
             string? addressStreetName = null,
             string? addressBuildingNo = null,
-            string? addressApartmentNo = null)
+            string? addressApartmentNo = null,
+            string? returnUrl = null)
         {
             if (string.IsNullOrWhiteSpace(token))
             {
@@ -1421,6 +1445,7 @@ namespace GMK360.Web.Controllers
             ViewBag.LinkedStaffs = linkedStaffs;
             ViewBag.IsStaffActivation = isStaffActivation;
             ViewBag.Token = token.Trim();
+            ViewBag.ReturnUrl = returnUrl;
 
             string? effectiveTc = null;
             if (!isStaffActivation)
@@ -1559,6 +1584,10 @@ namespace GMK360.Web.Controllers
             TempData["SuccessMessage"] = isStaffActivation
                 ? "🎉 Personel aktivasyonunuz tamamlandı! Yeni şifreniz, kişisel gizli PIN'iniz ve adresiniz kaydedildi."
                 : "🎉 Profiliniz doğrulandı, şifreniz ve kişisel gizli PIN'iniz kaydedildi!";
+            if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            {
+                return LocalRedirect(returnUrl);
+            }
             var landingUrl = await GMK360.Web.Helpers.RoleLandingHelper.ResolveLandingUrlAsync(_userManager, _context, user);
             return LocalRedirect(landingUrl);
         }

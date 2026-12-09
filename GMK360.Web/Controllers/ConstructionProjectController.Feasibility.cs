@@ -5631,12 +5631,12 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
 
             string portalBlock = string.IsNullOrWhiteSpace(guestUrl) ? "" : $@"
   <div style=""margin-top: 18px; padding: 14px 16px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px;"">
-    <div style=""font-weight: bold; color: #166534; font-size: 13px; margin-bottom: 6px;"">📲 Dijital Evrak Yükleme &amp; Randevu Masası (Şifresiz Gölge Erişim)</div>
+    <div style=""font-weight: bold; color: #166534; font-size: 13px; margin-bottom: 6px;"">📲 Dijital Evrak Yükleme &amp; Randevu Masası (Şifre &amp; PIN Korumalı Gölge Portal)</div>
     <div style=""font-size: 12px; color: #1e293b; margin-bottom: 10px;"">
-      Aşağıdaki özel bağlantıya tıklayarak elinizdeki belgeleri (kimlik fotoğrafı, tapu, karar defteri vb.) doğrudan yükleyebilir, sorularınızı yazabilir ve randevu talep edebilirsiniz:
+      İlk girişte şifrenizi ve 4–6 haneli PWA PIN kodunuzu belirleyeceksiniz. Ardından elinizdeki belgeleri (kimlik, tapu, karar defteri vb.) güvenle yükleyebilir, daire sakinlerini davet edebilir ve randevu talep edebilirsiniz:
     </div>
     <a href=""{guestUrl}"" style=""display: inline-block; background: #16a34a; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 13px; padding: 10px 18px; border-radius: 999px;"">
-      📎 Belgeleri Yükle / Soru Sor / Randevu Al
+      🔐 Şifre Oluştur &amp; Portala Giriş Yap
     </a>
     <div style=""font-size: 11px; color: #64748b; margin-top: 8px; word-break: break-all;"">Bağlantı: {guestUrl}</div>
   </div>";

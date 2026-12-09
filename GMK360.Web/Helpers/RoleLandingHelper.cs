@@ -122,6 +122,18 @@ namespace GMK360.Web.Helpers
             if (user.UserType == UserType.Individual || user.UserType == UserType.PropertyOwner)
             {
                 bool hasCompletedWizard = await context.Properties.AnyAsync(p => p.UserId == user.Id);
+                if (!hasCompletedWizard)
+                {
+                    var latestGuestToken = await context.AgendaParticipants
+                        .Where(ap => ap.UserId == user.Id && ap.AccessToken != null)
+                        .OrderByDescending(ap => ap.Id)
+                        .Select(ap => ap.AccessToken)
+                        .FirstOrDefaultAsync();
+                    if (!string.IsNullOrWhiteSpace(latestGuestToken))
+                    {
+                        return $"/Agenda/Guest?token={latestGuestToken}";
+                    }
+                }
                 return hasCompletedWizard ? "/Dashboard/PropertyOwner" : "/DigitalHome/SetupWizard";
             }
 

@@ -651,7 +651,12 @@ namespace GMK360.Web.Controllers
                 .Include(p => p.AgendaRecord).ThenInclude(r => r.Participants).ThenInclude(ap => ap.Phonebook)
                 .FirstOrDefaultAsync(p => p.AccessToken == token);
 
-            if (participant != null && participant.AgendaRecord != null)
+            if (participant == null) return NotFound();
+
+            var authGate = await AuthorizeGuestSessionOrRedirectAsync(participant, token);
+            if (authGate != null) return authGate;
+
+            if (participant.AgendaRecord != null)
             {
                 var record = participant.AgendaRecord;
                 var gContact = participant.Phonebook ?? await _context.AgencyPhonebooks.FirstOrDefaultAsync(c => c.Id == participant.PhonebookId);
@@ -824,6 +829,16 @@ namespace GMK360.Web.Controllers
 
             {
 
+                var guestAuthUserManager = HttpContext.RequestServices.GetService(typeof(Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>))
+                    as Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>;
+                string? signedInUserId = User?.Identity?.IsAuthenticated == true && guestAuthUserManager != null
+                    ? guestAuthUserManager.GetUserId(User)
+                    : null;
+                if (string.IsNullOrWhiteSpace(signedInUserId) || p.UserId != signedInUserId)
+                {
+                    return Unauthorized();
+                }
+
                 p.ParticipantNotes = notes;
                 await _context.SaveChangesAsync();
             }
@@ -851,6 +866,9 @@ namespace GMK360.Web.Controllers
                 .FirstOrDefaultAsync(p => p.AccessToken == token);
 
             if (inviter == null || inviter.AgendaRecord == null) return NotFound();
+
+            var authGate = await AuthorizeGuestSessionOrRedirectAsync(inviter, token);
+            if (authGate != null) return authGate;
 
             var record = inviter.AgendaRecord;
             var stakeholders = record.ProjectId.HasValue
@@ -916,6 +934,7 @@ namespace GMK360.Web.Controllers
                         PhoneNumberConfirmed = false,
                         UserType = GMK360.Core.Entities.Identity.UserType.PropertyOwner,
                         IsShadowAccount = true,
+                        MustChangePassword = true,
                         ShadowCreatorId = inviter.UserId
                     };
 
@@ -1040,16 +1059,16 @@ namespace GMK360.Web.Controllers
   <div style='padding:22px;color:#1e293b;line-height:1.6;font-size:14px;'>
     <p>Sayın <strong>{safeName}</strong>,</p>
     <p><strong>{safeProject}</strong> kentsel dönüşüm ön değerlendirme ve toplantı sürecine <strong>{safeUnit}</strong> hak sahibi olarak davet edildiniz.</p>
-    <p>Size özel şifresiz bağlantı üzerinden:</p>
+    <p>Güvenliğiniz için ilk girişte size özel şifrenizi ve 4–6 haneli PWA PIN kodunuzu belirleyeceksiniz; sonraki tüm girişleriniz şifre ve PIN korumalı olacaktır. Kendi hesabınız üzerinden:</p>
     <ul>
       <li>T.C. Kimlik No ve tapu/kimlik gibi şahsi belgelerinizi <strong>yalnızca kendiniz ve yetkili firma ({safeCompany})</strong> görecek şekilde güvenle yükleyebilir,</li>
       <li>Firma sunumlarını ve ortak karar gündemini takip edebilir,</li>
       <li>Sorularınızı ve randevu talebinizi doğrudan iletebilirsiniz.</li>
     </ul>
     <p style='margin:22px 0;'>
-      <a href='{safeUrl}' style='background:#2563eb;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;display:inline-block;'>Kişisel Portalıma Giriş Yap</a>
+      <a href='{safeUrl}' style='background:#2563eb;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;display:inline-block;'>Şifre Oluştur &amp; Portalıma Giriş Yap</a>
     </p>
-    <p style='font-size:12px;color:#64748b;'>Güvenlik Notu: Bu bağlantı yalnızca size özeldir. Eklediğiniz T.C. Kimlik numarası ve kişisel belgeleriniz bina yöneticisi veya diğer komşular tarafından görüntülenemez.</p>
+    <p style='font-size:12px;color:#64748b;'>Güvenlik Notu: Eklediğiniz T.C. Kimlik numarası ve kişisel belgeleriniz bina yöneticisi veya diğer komşular tarafından görüntülenemez; şifreniz ve PIN kodunuz olmadan kimse hesabınıza erişemez.</p>
   </div>
 </div>";
 
@@ -1089,6 +1108,9 @@ namespace GMK360.Web.Controllers
                 .FirstOrDefaultAsync(p => p.AccessToken == token);
 
             if (participant == null || participant.AgendaRecord == null) return NotFound();
+
+            var authGate = await AuthorizeGuestSessionOrRedirectAsync(participant, token);
+            if (authGate != null) return authGate;
 
             string? cleanTc = string.IsNullOrWhiteSpace(tcIdentityNo) ? null : new string(tcIdentityNo.Where(char.IsDigit).ToArray());
             if (!string.IsNullOrWhiteSpace(tcIdentityNo) && (cleanTc == null || cleanTc.Length != 11))
@@ -1147,6 +1169,9 @@ namespace GMK360.Web.Controllers
                 .FirstOrDefaultAsync(p => p.AccessToken == token);
 
             if (participant == null || participant.AgendaRecord == null) return NotFound();
+
+            var authGate = await AuthorizeGuestSessionOrRedirectAsync(participant, token);
+            if (authGate != null) return authGate;
 
             if (privateFile == null || privateFile.Length == 0)
             {
@@ -1209,6 +1234,51 @@ namespace GMK360.Web.Controllers
             return RedirectToAction(nameof(Guest), new { token });
         }
 
+        private async Task<IActionResult?> AuthorizeGuestSessionOrRedirectAsync(AgendaParticipant participant, string token)
+        {
+            var guestUser = await ResolveOrCreateParticipantUserAsync(participant);
+            await _context.SaveChangesAsync();
+
+            if (guestUser == null)
+            {
+                TempData["ErrorMessage"] = "Güvenliğiniz için lütfen hesabınıza giriş yapın.";
+                return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Guest), "Agenda", new { token }) });
+            }
+
+            if (guestUser.IsShadowAccount || guestUser.MustChangePassword || string.IsNullOrWhiteSpace(guestUser.PasswordHash))
+            {
+                if (string.IsNullOrWhiteSpace(guestUser.ActivationToken)
+                    || !guestUser.ActivationTokenExpiresAt.HasValue
+                    || guestUser.ActivationTokenExpiresAt.Value < DateTime.UtcNow)
+                {
+                    guestUser.ActivationToken = Guid.NewGuid().ToString("N");
+                    guestUser.ActivationTokenExpiresAt = DateTime.UtcNow.AddDays(14);
+                    await _context.SaveChangesAsync();
+                }
+
+                TempData["InfoMessage"] = "Güvenliğiniz için ilk girişinizde şifrenizi ve 4–6 haneli PWA PIN kodunuzu belirlemeniz gerekmektedir.";
+                return RedirectToAction("ActivateResident", "Account", new
+                {
+                    token = guestUser.ActivationToken,
+                    returnUrl = Url.Action(nameof(Guest), "Agenda", new { token })
+                });
+            }
+
+            var userManager = HttpContext.RequestServices.GetService(typeof(Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>))
+                as Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>;
+            string? signedInUserId = User?.Identity?.IsAuthenticated == true && userManager != null
+                ? userManager.GetUserId(User)
+                : null;
+
+            if (signedInUserId != guestUser.Id)
+            {
+                TempData["InfoMessage"] = "Güvenliğiniz için kişisel toplantı ve evrak portalınıza şifrenizle veya telefon + PIN kodunuzla giriş yapınız.";
+                return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Guest), "Agenda", new { token }) });
+            }
+
+            return null;
+        }
+
         private async Task<GMK360.Core.Entities.Identity.ApplicationUser?> ResolveOrCreateParticipantUserAsync(AgendaParticipant participant)
         {
             var userManager = HttpContext.RequestServices.GetService(typeof(Microsoft.AspNetCore.Identity.UserManager<GMK360.Core.Entities.Identity.ApplicationUser>))
@@ -1256,7 +1326,8 @@ namespace GMK360.Web.Controllers
                     EmailConfirmed = false,
                     PhoneNumberConfirmed = false,
                     UserType = GMK360.Core.Entities.Identity.UserType.PropertyOwner,
-                    IsShadowAccount = true
+                    IsShadowAccount = true,
+                    MustChangePassword = true
                 };
                 var res = await userManager.CreateAsync(user, "Shadow.User2026!");
                 if (!res.Succeeded)
@@ -1353,14 +1424,18 @@ namespace GMK360.Web.Controllers
             if (string.IsNullOrWhiteSpace(token)) return NotFound();
 
             var participant = await _context.AgendaParticipants
+                .Include(p => p.Phonebook)
                 .Include(p => p.AgendaRecord)
                     .ThenInclude(r => r.Items)
                 .FirstOrDefaultAsync(p => p.AccessToken == token);
 
             if (participant == null || participant.AgendaRecord == null) return NotFound();
 
+            var authGate = await AuthorizeGuestSessionOrRedirectAsync(participant, token);
+            if (authGate != null) return authGate;
+
             var record = participant.AgendaRecord;
-            var contact = await _context.AgencyPhonebooks.FirstOrDefaultAsync(c => c.Id == participant.PhonebookId);
+            var contact = participant.Phonebook ?? await _context.AgencyPhonebooks.FirstOrDefaultAsync(c => c.Id == participant.PhonebookId);
             string speakerName = contact != null && !string.IsNullOrWhiteSpace(contact.Name) ? contact.Name : "Katılımcı";
 
             bool hasText = !string.IsNullOrWhiteSpace(messageText);
@@ -1442,14 +1517,18 @@ namespace GMK360.Web.Controllers
             if (string.IsNullOrWhiteSpace(token)) return NotFound();
 
             var participant = await _context.AgendaParticipants
+                .Include(p => p.Phonebook)
                 .Include(p => p.AgendaRecord)
                     .ThenInclude(r => r.Items)
                 .FirstOrDefaultAsync(p => p.AccessToken == token);
 
             if (participant == null || participant.AgendaRecord == null) return NotFound();
 
+            var authGate = await AuthorizeGuestSessionOrRedirectAsync(participant, token);
+            if (authGate != null) return authGate;
+
             var record = participant.AgendaRecord;
-            var contact = await _context.AgencyPhonebooks.FirstOrDefaultAsync(c => c.Id == participant.PhonebookId);
+            var contact = participant.Phonebook ?? await _context.AgencyPhonebooks.FirstOrDefaultAsync(c => c.Id == participant.PhonebookId);
             string speakerName = contact != null && !string.IsNullOrWhiteSpace(contact.Name) ? contact.Name : "Katılımcı";
 
             DateTime targetDate = DateTime.Today.AddDays(2).AddHours(14);
