@@ -26,9 +26,22 @@ namespace GMK360.Core.Services
             await SendEmailWithResultAsync(to, subject, body, null);
         }
 
-        public Task<EmailSendResult> SendEmailWithResultAsync(string to, string subject, string body, MailSettings? overrideSettings = null)
+        public Task<EmailSendResult> SendEmailWithResultAsync(string to, string subject, string body, MailSettings? overrideSettings = null, string? senderNameOverride = null)
         {
             var effective = overrideSettings ?? _mailSettings;
+            if (!string.IsNullOrWhiteSpace(senderNameOverride) && effective != null)
+            {
+                effective = new MailSettings
+                {
+                    Host = effective.Host,
+                    Port = effective.Port,
+                    Mail = effective.Mail,
+                    Password = effective.Password,
+                    SenderName = senderNameOverride.Trim(),
+                    EnableSsl = effective.EnableSsl,
+                    IgnoreCertificateErrors = effective.IgnoreCertificateErrors
+                };
+            }
             return SendWithSettingsAsync(effective, to, subject, body, _logger);
         }
 

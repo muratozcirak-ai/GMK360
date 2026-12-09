@@ -12,6 +12,6 @@ namespace GMK360.Core.Interfaces
     public interface IEmailService
     {
         Task SendEmailAsync(string to, string subject, string body);
-        Task<EmailSendResult> SendEmailWithResultAsync(string to, string subject, string body, MailSettings? overrideSettings = null);
+        Task<EmailSendResult> SendEmailWithResultAsync(string to, string subject, string body, MailSettings? overrideSettings = null, string? senderNameOverride = null);
     }
 }

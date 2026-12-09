@@ -1455,7 +1455,7 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
             </div>
             <div class="modal-body p-3 p-md-4">
-                <div class="row g-2 mb-3">
+                <div class="row g-2 mb-2">
                     <div class="col-md-6">
                         <label class="form-label fw-bold small text-muted mb-1"><i class="bi bi-envelope text-primary me-1"></i>Alıcı E-Posta Adresi</label>
                         <input type="email" id="missingDocsEmailTo" class="form-control form-control-sm rounded-3" value="@(Model.BinaYoneticisi?.Email ?? "")" placeholder="Örn: dire12@gmk360.com" />
@@ -1466,10 +1466,15 @@ Proje niteliğine göre yıkılacak yapı ve tahmini destek alanları akıllıca
                         <input type="text" id="missingDocsEmailSubject" class="form-control form-control-sm rounded-3" value="@Model.Name — Evrak Talebi (Ön Kabul)" />
                     </div>
                 </div>
+                <div class="mb-2">
+                    <label class="form-label fw-bold small text-muted mb-1"><i class="bi bi-pencil-square text-warning me-1"></i>Ek Not <span class="fw-normal">(İsteğe Bağlı — mesaj sonuna eklenir)</span></label>
+                    <input type="text" id="missingDocsExtraNote" class="form-control form-control-sm rounded-3" placeholder="Örn: Sorunuz olursa link üzerinden sorabilir veya randevu saati belirleyebilirsiniz." oninput="rebuildMissingDocsDraft()" />
+                </div>
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                    <span class="small text-muted">
-                        Seçilen evraklara göre hazırlanan talebi doğrudan <b>E-Posta</b> veya <b>WhatsApp</b> ile iletebilirsiniz:
-                    </span>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="chkIncludePortalLink" checked />
+                        <label class="form-check-label small fw-bold text-success" for="chkIncludePortalLink">Toplantıya Konu Ekle &amp; Şifresiz Evrak Yükleme/Randevu Linki Gönder</label>
+                    </div>
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" id="chkOnlyRequestedDocs" onchange="rebuildMissingDocsDraft()" />
                         <label class="form-check-label small fw-bold text-primary" for="chkOnlyRequestedDocs">Sadece "Talep Et" işaretliler</label>
@@ -2442,6 +2447,11 @@ executeKunyeAutosave();
         } else {
             lines.push('Bu belgeler bize ulaştığında ön etüdü ve teklif çalışmasını hemen hazırlayıp paylaşacağız.');
         }
+        var extraNote = (document.getElementById('missingDocsExtraNote')?.value || '').trim();
+        if (extraNote) {
+            lines.push('');
+            lines.push('📝 EK NOT: ' + extraNote);
+        }
         lines.push('Bilgilerinize sunar, iyi çalışmalar dileriz.');
 
         var txt = document.getElementById('missingDocsMessageText');
@@ -2455,6 +2465,7 @@ executeKunyeAutosave();
         var statusEl = document.getElementById('missingDocsSendStatus');
         var warnEl = document.getElementById('missingDocsEmailWarn');
         var btn = document.getElementById('btnSendMissingDocsEmail');
+        var includePortal = document.getElementById('chkIncludePortalLink')?.checked !== false;
 
         var toEmail = (emailInp?.value || '').trim();
         var subject = (subjInp?.value || '').trim();
@@ -2479,16 +2490,29 @@ executeKunyeAutosave();
         fetch('/ConstructionProject/SendMissingDocsEmail', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            body: JSON.stringify({ projectId: @Model.Id, toEmail: toEmail, subject: subject, messageBody: body })
+            body: JSON.stringify({ projectId: @Model.Id, toEmail: toEmail, subject: subject, messageBody: body, includePortalLink: includePortal })
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {
             if (btn) btn.disabled = false;
             if (statusEl) {
                 statusEl.style.display = 'block';
-                statusEl.innerHTML = data && data.success
-                    ? '<div class="alert alert-success py-2 px-3 mb-0 small rounded-3"><i class="bi bi-check-circle-fill me-1"></i>' + (data.message || 'E-posta gönderildi.') + '</div>'
-                    : '<div class="alert alert-danger py-2 px-3 mb-0 small rounded-3"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + ((data && data.message) ? data.message : 'E-posta gönderilemedi.') + '</div>';
+                if (data && data.success) {
+                    var actionLinks = '';
+                    if (data.guestUrl || data.meetingId) {
+                        actionLinks = '<div class="d-flex flex-wrap gap-2 mt-2">';
+                        if (data.guestUrl) {
+                            actionLinks += '<a href="' + data.guestUrl + '" target="_blank" class="btn btn-sm btn-outline-success rounded-pill px-3 py-0 fw-bold" style="font-size:0.74rem;"><i class="bi bi-box-arrow-up-right me-1"></i>Katılımcı Sayfasını Önizle (Gölge)</a>';
+                        }
+                        if (data.meetingId) {
+                            actionLinks += '<a href="/Agenda/MeetingRoom/' + data.meetingId + '" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-0 fw-bold" style="font-size:0.74rem;"><i class="bi bi-chat-square-text me-1"></i>Toplantı Masasını Aç</a>';
+                        }
+                        actionLinks += '</div>';
+                    }
+                    statusEl.innerHTML = '<div class="alert alert-success py-2 px-3 mb-0 small rounded-3"><i class="bi bi-check-circle-fill me-1"></i>' + (data.message || 'E-posta gönderildi.') + actionLinks + '</div>';
+                } else {
+                    statusEl.innerHTML = '<div class="alert alert-danger py-2 px-3 mb-0 small rounded-3"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + ((data && data.message) ? data.message : 'E-posta gönderilemedi.') + '</div>';
+                }
             }
         })
         .catch(function() {

@@ -257,7 +257,7 @@ namespace GMK360.Web.Controllers
                 .FirstOrDefaultAsync();
             ViewBag.KarotDocumentUrl = karotDoc?.DocumentUrl ?? rentPolicy.KarotDocumentUrl;
             var idDoc = await _context.DocumentArchives
-                .Where(d => d.ProjectId == id && d.Title == "Başvuru Sahibi Kimlik Fotokopisi" && !d.IsDeleted)
+                .Where(d => d.ProjectId == id && (d.Title == "Başvuru Sahibi Kimlik Fotokopisi" || (d.Title != null && d.Title.Contains("Kimlik"))) && !d.IsDeleted)
                 .OrderByDescending(d => d.UploadDate)
                 .FirstOrDefaultAsync();
             ViewBag.ApplicantIdDocumentUrl = idDoc?.DocumentUrl ?? rentPolicy.ApplicantIdDocumentUrl;
@@ -922,8 +922,8 @@ namespace GMK360.Web.Controllers
             var policy = project.RentAndRontgenPolicy;
             var imarDocMatch = docs.FirstOrDefault(d => d.Title == "İmar Durum Belgesi (İmar Çapı)" || (d.Title != null && d.Title.Contains("İmar")));
             bool hasTapu = policy.DocCheckTapuTakbis == "Var" || docs.Any(d => d.Title == "Tapu Belgesi" || (d.Title != null && d.Title.Contains("Tapu")));
-            bool hasApplicantId = policy.DocCheckApplicantId == "Var" || !string.IsNullOrWhiteSpace(policy.ApplicantIdDocumentUrl) || docs.Any(d => d.Title == "Başvuru Sahibi Kimlik Fotokopisi");
-            bool hasExistingProj = policy.DocCheckExistingProjects == "Var" || !string.IsNullOrWhiteSpace(policy.ExistingProjectDocumentUrl) || docs.Any(d => d.Title == "Mevcut Mimari & Statik Proje");
+            bool hasApplicantId = policy.DocCheckApplicantId == "Var" || !string.IsNullOrWhiteSpace(policy.ApplicantIdDocumentUrl) || docs.Any(d => d.Title == "Başvuru Sahibi Kimlik Fotokopisi" || (d.Title != null && d.Title.Contains("Kimlik")));
+            bool hasExistingProj = policy.DocCheckExistingProjects == "Var" || !string.IsNullOrWhiteSpace(policy.ExistingProjectDocumentUrl) || docs.Any(d => d.Title == "Mevcut Mimari & Statik Proje" || (d.Title != null && (d.Title.Contains("Mimari") || d.Title.Contains("Statik"))));
             bool hasImarCapi = policy.HasOfficialImarRules || policy.DocCheckImarCapi == "Var" || !string.IsNullOrWhiteSpace(policy.ImarCapiDocumentUrl) || imarDocMatch != null;
             bool hasKararDefteri = policy.DocCheckKararDefteri == "Var" || policy.DocCheckKararDefteri == "Muaf" || !string.IsNullOrWhiteSpace(policy.KararDefteriDocumentUrl) || docs.Any(d => d.Title == "Apartman Karar Defteri / Ön Uzlaşı" || (d.Title != null && d.Title.Contains("Karar Defteri")));
             bool hasKarot = policy.DocCheckKarotReport == "Var" || !string.IsNullOrWhiteSpace(policy.KarotDocumentUrl) || docs.Any(d => d.Title == "Karot / Riskli Yapı Tespit Raporu" || (d.Title != null && (d.Title.Contains("Karot") || d.Title.Contains("Riskli Yapı"))));
@@ -5475,6 +5475,7 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
             public string? ToEmail { get; set; }
             public string? Subject { get; set; }
             public string? MessageBody { get; set; }
+            public bool IncludePortalLink { get; set; } = true;
         }
 
         [HttpPost]
@@ -5488,6 +5489,7 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
 
             var project = await _context.ConstructionProjects
                 .Include(p => p.BinaYoneticisi)
+                .Include(p => p.Agency)
                 .FirstOrDefaultAsync(p => p.Id == dto.ProjectId && p.AgencyId == agencyId.Value && !p.IsDeleted);
             if (project == null)
                 return Json(new { success = false, message = "Proje bulunamadı." });
@@ -5510,8 +5512,116 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
                 return Json(new { success = false, message = "E-posta servisi sistemde tanımlı değil." });
             }
 
+            string companyName = !string.IsNullOrWhiteSpace(project.Agency?.CompanyName)
+                ? project.Agency.CompanyName.Trim()
+                : "GMK360 Proje Yönetimi";
+
+            string? guestUrl = null;
+            int? meetingId = null;
+
+            if (dto.IncludePortalLink)
+            {
+                try
+                {
+                    string contactName = project.BinaYoneticisi != null
+                        ? $"{project.BinaYoneticisi.FirstName} {project.BinaYoneticisi.LastName}".Trim()
+                        : string.Empty;
+                    if (string.IsNullOrWhiteSpace(contactName)) contactName = targetEmail;
+                    string contactPhone = project.BinaYoneticisi?.PhoneNumber?.Trim() ?? string.Empty;
+
+                    var phonebook = await _context.AgencyPhonebooks
+                        .FirstOrDefaultAsync(pb => pb.AgencyId == agencyId.Value && !pb.IsDeleted &&
+                            ((!string.IsNullOrEmpty(pb.Email) && pb.Email.ToLower() == targetEmail.ToLower()) ||
+                             (!string.IsNullOrEmpty(contactPhone) && pb.PhoneNumber == contactPhone)));
+
+                    if (phonebook == null)
+                    {
+                        phonebook = new AgencyPhonebook
+                        {
+                            AgencyId = agencyId.Value,
+                            Name = contactName,
+                            PhoneNumber = contactPhone,
+                            Email = targetEmail,
+                            ContactType = 1,
+                            Tags = "Proje Muhatabı (Gölge Katılımcı)",
+                            Notes = $"{project.Name} evrak talebi sırasında otomatik eklendi.",
+                            IsRegistered = false
+                        };
+                        _context.AgencyPhonebooks.Add(phonebook);
+                        await _context.SaveChangesAsync();
+                    }
+                    else if (string.IsNullOrWhiteSpace(phonebook.Email))
+                    {
+                        phonebook.Email = targetEmail;
+                        await _context.SaveChangesAsync();
+                    }
+
+                    var agendaRecord = await _context.AgendaRecords
+                        .Include(a => a.Items)
+                        .Include(a => a.Participants)
+                        .Where(a => a.AgencyId == agencyId.Value && a.ProjectId == project.Id && !a.IsDeleted && a.StatusId != AgendaConstants.StatusTamamlandi)
+                        .OrderByDescending(a => a.EventDate)
+                        .FirstOrDefaultAsync();
+
+                    if (agendaRecord == null)
+                    {
+                        agendaRecord = new AgendaRecord
+                        {
+                            AgencyId = agencyId.Value,
+                            ProjectId = project.Id,
+                            Title = $"{project.Name} — Evrak Talebi & Ön Görüşme Masası",
+                            Notes = "Künye ekranından gönderilen evrak talebi ve dijital katılımcı masası.",
+                            EventDate = DateTime.Now,
+                            RecordTypeId = AgendaConstants.TypeMusteriGorusmesi,
+                            StatusId = AgendaConstants.StatusPlanlandi,
+                            PhonebookId = phonebook.Id,
+                            ImageUrl = string.Empty,
+                            CreatedAt = DateTime.Now,
+                            IsDeleted = false,
+                            Items = new System.Collections.Generic.List<AgendaItem>(),
+                            Participants = new System.Collections.Generic.List<AgendaParticipant>()
+                        };
+                        _context.AgendaRecords.Add(agendaRecord);
+                        await _context.SaveChangesAsync();
+                    }
+
+                    int nextOrder = (agendaRecord.Items != null && agendaRecord.Items.Any() ? agendaRecord.Items.Max(i => i.OrderNo) : 0) + 1;
+                    _context.AgendaItems.Add(new AgendaItem
+                    {
+                        AgendaRecordId = agendaRecord.Id,
+                        TopicTitle = "Biz",
+                        PresentationText = $"📧 [{targetEmail} adresine e-posta ile evrak talebi gönderildi]\n{dto.MessageBody.Trim()}",
+                        LiveMeetingNotes = string.Empty,
+                        ImageUrl = string.Empty,
+                        OrderNo = nextOrder
+                    });
+
+                    var participant = agendaRecord.Participants?.FirstOrDefault(p => p.PhonebookId == phonebook.Id);
+                    if (participant == null)
+                    {
+                        participant = new AgendaParticipant
+                        {
+                            AgendaRecordId = agendaRecord.Id,
+                            PhonebookId = phonebook.Id,
+                            UserId = phonebook.LinkedUserId,
+                            AccessToken = Guid.NewGuid().ToString("N")
+                        };
+                        _context.AgendaParticipants.Add(participant);
+                    }
+                    else if (string.IsNullOrWhiteSpace(participant.AccessToken))
+                    {
+                        participant.AccessToken = Guid.NewGuid().ToString("N");
+                    }
+
+                    await _context.SaveChangesAsync();
+                    meetingId = agendaRecord.Id;
+                    guestUrl = $"{Request.Scheme}://{Request.Host}/Agenda/Guest?token={participant.AccessToken}";
+                }
+                catch { }
+            }
+
             string subject = string.IsNullOrWhiteSpace(dto.Subject)
-                ? $"{project.Name} — Evrak Talebi (Kentsel Dönüşüm Ön Kabul)"
+                ? $"{project.Name} — Evrak Talebi ({companyName})"
                 : dto.Subject.Trim();
 
             string safeHtmlMessage = System.Net.WebUtility.HtmlEncode(dto.MessageBody.Trim()).Replace("\r\n", "<br/>").Replace("\n", "<br/>");
@@ -5519,27 +5629,43 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
                 ? $"Ada: {System.Net.WebUtility.HtmlEncode(project.Ada ?? "-")} / Parsel: {System.Net.WebUtility.HtmlEncode(project.Parsel ?? "-")}"
                 : "";
 
+            string portalBlock = string.IsNullOrWhiteSpace(guestUrl) ? "" : $@"
+  <div style=""margin-top: 18px; padding: 14px 16px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px;"">
+    <div style=""font-weight: bold; color: #166534; font-size: 13px; margin-bottom: 6px;"">📲 Dijital Evrak Yükleme &amp; Randevu Masası (Şifresiz Gölge Erişim)</div>
+    <div style=""font-size: 12px; color: #1e293b; margin-bottom: 10px;"">
+      Aşağıdaki özel bağlantıya tıklayarak elinizdeki belgeleri (kimlik fotoğrafı, tapu, karar defteri vb.) doğrudan yükleyebilir, sorularınızı yazabilir ve randevu talep edebilirsiniz:
+    </div>
+    <a href=""{guestUrl}"" style=""display: inline-block; background: #16a34a; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 13px; padding: 10px 18px; border-radius: 999px;"">
+      📎 Belgeleri Yükle / Soru Sor / Randevu Al
+    </a>
+    <div style=""font-size: 11px; color: #64748b; margin-top: 8px; word-break: break-all;"">Bağlantı: {guestUrl}</div>
+  </div>";
+
             string htmlBody = $@"
 <div style=""font-family: Arial, Helvetica, sans-serif; color: #1e293b; max-width: 640px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;"">
   <div style=""background: #0d6efd; color: #ffffff; padding: 16px 20px;"">
+    <div style=""font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.9; margin-bottom: 2px;"">{System.Net.WebUtility.HtmlEncode(companyName)}</div>
     <h3 style=""margin: 0; font-size: 16px;"">{System.Net.WebUtility.HtmlEncode(project.Name)} — Evrak Talebi</h3>
     {(string.IsNullOrEmpty(adaParselText) ? "" : $"<div style=\"font-size: 12px; opacity: 0.9; margin-top: 4px;\">{adaParselText}</div>")}
   </div>
   <div style=""padding: 20px; font-size: 14px; line-height: 1.6; background: #ffffff;"">
     {safeHtmlMessage}
+    {portalBlock}
   </div>
   <div style=""background: #f8fafc; padding: 12px 20px; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;"">
-    Bu bilgilendirme GMK360 Proje Yönetimi üzerinden gönderilmiştir.
+    Bu bilgilendirme <b>{System.Net.WebUtility.HtmlEncode(companyName)}</b> adına gönderilmiştir.
   </div>
 </div>";
 
-            var sendResult = await emailService.SendEmailWithResultAsync(targetEmail, subject, htmlBody);
+            var sendResult = await emailService.SendEmailWithResultAsync(targetEmail, subject, htmlBody, senderNameOverride: companyName);
             return Json(new
             {
                 success = sendResult.Success,
                 message = sendResult.Success
-                    ? $"Evrak talebi e-postası {targetEmail} adresine başarıyla gönderildi."
-                    : sendResult.Message
+                    ? $"Evrak talebi e-postası {companyName} adıyla {targetEmail} adresine gönderildi" + (meetingId.HasValue ? " ve Görüşmeler & Toplantılar'a konu olarak eklendi." : ".")
+                    : sendResult.Message,
+                guestUrl,
+                meetingId
             });
         }
     }

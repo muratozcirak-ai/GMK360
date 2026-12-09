@@ -34,10 +34,23 @@ namespace GMK360.Web.Services
             await SendEmailWithResultAsync(to, subject, body, null);
         }
 
-        public async Task<EmailSendResult> SendEmailWithResultAsync(string to, string subject, string body, MailSettings? overrideSettings = null)
+        public async Task<EmailSendResult> SendEmailWithResultAsync(string to, string subject, string body, MailSettings? overrideSettings = null, string? senderNameOverride = null)
         {
             if (overrideSettings != null)
             {
+                if (!string.IsNullOrWhiteSpace(senderNameOverride))
+                {
+                    overrideSettings = new MailSettings
+                    {
+                        Host = overrideSettings.Host,
+                        Port = overrideSettings.Port,
+                        Mail = overrideSettings.Mail,
+                        Password = overrideSettings.Password,
+                        SenderName = senderNameOverride.Trim(),
+                        EnableSsl = overrideSettings.EnableSsl,
+                        IgnoreCertificateErrors = overrideSettings.IgnoreCertificateErrors
+                    };
+                }
                 return await EmailService.SendWithSettingsAsync(overrideSettings, to, subject, body, _logger);
             }
 
@@ -48,6 +61,10 @@ namespace GMK360.Web.Services
                 .OrderByDescending(s => s.Id)
                 .FirstOrDefaultAsync();
 
+            string effectiveSender = !string.IsNullOrWhiteSpace(senderNameOverride)
+                ? senderNameOverride.Trim()
+                : (dbSetting != null && !string.IsNullOrWhiteSpace(dbSetting.SenderName) ? dbSetting.SenderName : fb.SenderName);
+
             var effective = dbSetting != null
                 ? new MailSettings
                 {
@@ -55,11 +72,20 @@ namespace GMK360.Web.Services
                     Port = dbSetting.Port > 0 ? dbSetting.Port : (fb.Port > 0 ? fb.Port : 587),
                     Mail = !string.IsNullOrWhiteSpace(dbSetting.Mail) ? dbSetting.Mail : fb.Mail,
                     Password = !string.IsNullOrWhiteSpace(dbSetting.Password) ? dbSetting.Password : fb.Password,
-                    SenderName = !string.IsNullOrWhiteSpace(dbSetting.SenderName) ? dbSetting.SenderName : fb.SenderName,
+                    SenderName = effectiveSender,
                     EnableSsl = dbSetting.EnableSsl,
                     IgnoreCertificateErrors = dbSetting.IgnoreCertificateErrors
                 }
-                : fb;
+                : new MailSettings
+                {
+                    Host = fb.Host,
+                    Port = fb.Port,
+                    Mail = fb.Mail,
+                    Password = fb.Password,
+                    SenderName = effectiveSender,
+                    EnableSsl = fb.EnableSsl,
+                    IgnoreCertificateErrors = fb.IgnoreCertificateErrors
+                };
 
             return await EmailService.SendWithSettingsAsync(effective, to, subject, body, _logger);
         }

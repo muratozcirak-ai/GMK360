@@ -643,7 +643,7 @@ namespace GMK360.Web.Controllers
 
                 .ThenInclude(r => r.Items)
 
-                .Include(p => p.AgendaRecord).ThenInclude(r => r.Project)
+                .Include(p => p.AgendaRecord).ThenInclude(r => r.Project).ThenInclude(pr => pr.Agency)
                 .Include(p => p.AgendaRecord).ThenInclude(r => r.Phonebook)
                 .Include(p => p.AgendaRecord).ThenInclude(r => r.Participants)
                 .FirstOrDefaultAsync(p => p.AccessToken == token);
