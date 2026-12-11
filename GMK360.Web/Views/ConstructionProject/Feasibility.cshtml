@@ -23,9 +23,7 @@
     var ministryCost = ViewBag.MinistryCostPerM2 ?? 18500.0;
     var aiSaleMid = (ViewBag.AiSaleMidpointPerSqm as decimal?) ?? 0m;
     var aiSaleRangeText = (ViewBag.AiSaleRangeText as string) ?? "";
-    bool showShopsAndRent = (Model.EskiDukkanSayisi ?? 0) > 0 || policy.PlannedNewShops > 0 || policy.IncludeRentInFeasibility;
-    string curPartnershipMode = string.Equals(policy.EntryPartnershipMode, "Ortakli", StringComparison.OrdinalIgnoreCase) ? "Ortakli" : "Tek";
-    decimal curCompanyShare = curPartnershipMode == "Tek" ? 100m : (policy.CompanyPartnershipSharePercent > 0 && policy.CompanyPartnershipSharePercent <= 100m ? policy.CompanyPartnershipSharePercent : 50m);
+    bool showShopsAndRent = false;
 }
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
@@ -144,21 +142,21 @@
                 <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold shadow-xs" onclick="openImarRulesModal()">
                     <i class="bi bi-file-earmark-ruled me-1"></i>@(policy.HasOfficialImarRules ? "Resmi İmar Kuralları (Düzenle)" : "Resmi İmar Çapı & Kuralları İşle")
                 </button>
-                <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-xs" onclick="saveFeasibilityDecision('TeklifeUygun', true)">
-                    <i class="bi bi-check2-all me-1"></i>Olumlu → Resmi Teklife Geç ➔
+                <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-xs" onclick="saveFeasibilityDecision('TeklifeUygun', 'Analysis')">
+                    <i class="bi bi-check2-all me-1"></i>Teklif Verelim → Detaylı İnceleme Aç ➔
                 </button>
                 @if (!hasImarCapi)
                 {
-                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" onclick="saveFeasibilityDecision('ImarTalepEdildi', false)">
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" onclick="saveFeasibilityDecision('ImarTalepEdildi')">
                         <i class="bi bi-file-earmark-arrow-up me-1"></i>İmar Çapı İste
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onclick="saveFeasibilityDecision('BeklemeyeAlindi', false)">
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onclick="saveFeasibilityDecision('BeklemeyeAlindi')">
                         <i class="bi bi-pause-circle me-1"></i>Kurtarmıyor / Bekle
                     </button>
                 }
                 else
                 {
-                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onclick="saveFeasibilityDecision('TeklifeUygunDegil', false)">
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onclick="saveFeasibilityDecision('TeklifeUygunDegil')">
                         <i class="bi bi-x-circle me-1"></i>Kurtarmadı → Teklife Geçmez
                     </button>
                 }
@@ -271,86 +269,16 @@
                         </div>
                     </div>
 
-                    <!-- Sağ Taraf: Mimari Kat Oturum Krokisi (Çekme Mesafeli Hesap) -->
+                    <!-- Sağ Taraf: Mimari Kat Oturum Krokisi (Önizleme) -->
                     <div class="col-lg-5">
-                        @{
-                            decimal initFrontW = policy.ParcelFrontWidth > 0 ? policy.ParcelFrontWidth : (landArea > 0 ? Math.Round((decimal)Math.Sqrt(landArea / 1.25), 1) : 0m);
-                            decimal initDepth = policy.ParcelDepth > 0 ? policy.ParcelDepth : (landArea > 0 && initFrontW > 0 ? Math.Round((decimal)landArea / initFrontW, 1) : 0m);
-                            decimal initFrontSb = policy.HasOfficialImarRules && policy.ImarFrontSetback.HasValue ? policy.ImarFrontSetback.Value : (policy.PreFrontSetback > 0 ? policy.PreFrontSetback : 5m);
-                            decimal initRearSb = policy.HasOfficialImarRules && policy.ImarRearSetback.HasValue ? policy.ImarRearSetback.Value : (policy.PreRearSetback > 0 ? policy.PreRearSetback : 5m);
-                            decimal initLeftSb = policy.HasOfficialImarRules && policy.ImarSideSetback.HasValue ? policy.ImarSideSetback.Value : (policy.PreLeftSetback > 0 ? policy.PreLeftSetback : 3m);
-                            decimal initRightSb = policy.HasOfficialImarRules && policy.ImarSideSetback.HasValue ? policy.ImarSideSetback.Value : (policy.PreRightSetback > 0 ? policy.PreRightSetback : 3m);
-                        }
                         <div class="p-3 rounded-4 border bg-white shadow-xs text-center position-relative">
-                            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom flex-wrap gap-1">
+                            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
                                 <span class="fw-bold text-dark small">
-                                    <i class="bi bi-rulers text-primary me-1"></i>Arsa Ebatları &amp; Çekme (5/5/3/3)
+                                    <i class="bi bi-rulers text-primary me-1"></i>Arsa &amp; Kat Oturum Krokisi
                                 </span>
-                                <div class="input-group input-group-sm" style="max-width: 175px;" title="Gerekirse tapu arsa m² değerini doğrudan düzeltin">
-                                    <span class="input-group-text bg-primary bg-opacity-10 text-primary fw-bold border-primary" style="font-size: 0.68rem;">Arsa</span>
-                                    <input type="number" step="0.01" min="0" id="calcLandAreaInput" class="form-control fw-bold text-primary border-primary text-end"
-                                           value="@(landArea > 0 ? landArea.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "")"
-                                           oninput="onManualLandAreaChange(this.value)" placeholder="m²" style="font-size: 0.74rem;" />
-                                    <span class="input-group-text text-muted border-primary" style="font-size: 0.68rem;">m²</span>
-                                </div>
-                            </div>
-
-                            <!-- Arsa Cephe × Derinlik -->
-                            <div class="row g-1 mb-2 text-start">
-                                <div class="col-6">
-                                    <div class="input-group input-group-sm">
-                                        <span class="input-group-text text-muted" style="font-size: 0.68rem;">Ön Cephe</span>
-                                        <input type="number" step="0.5" min="0" id="calcFrontWidth" name="parcelFrontWidth" form="simForm"
-                                               value="@(initFrontW > 0 ? initFrontW.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "")"
-                                               class="form-control fw-bold text-dark text-end" oninput="onParcelDimsChange('front')" style="font-size: 0.74rem;" />
-                                        <span class="input-group-text text-muted" style="font-size: 0.68rem;">m</span>
-                                    </div>
-                                </div>
-                                <div class="col-6">
-                                    <div class="input-group input-group-sm">
-                                        <span class="input-group-text text-muted" style="font-size: 0.68rem;">Derinlik</span>
-                                        <input type="number" step="0.5" min="0" id="calcDepth" name="parcelDepth" form="simForm"
-                                               value="@(initDepth > 0 ? initDepth.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "")"
-                                               class="form-control fw-bold text-dark text-end" oninput="onParcelDimsChange('depth')" style="font-size: 0.74rem;" />
-                                        <span class="input-group-text text-muted" style="font-size: 0.68rem;">m</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Çekme Mesafeleri (Ön / Arka / Sol / Sağ) -->
-                            <div class="row g-1 mb-2 text-start">
-                                <div class="col-3">
-                                    <div class="input-group input-group-sm">
-                                        <span class="input-group-text px-1 text-muted" style="font-size: 0.64rem;">Ön</span>
-                                        <input type="number" step="0.5" min="0" max="30" id="calcFrontSetback" name="preFrontSetback" form="simForm"
-                                               value="@initFrontSb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
-                                               class="form-control px-1 fw-bold text-danger text-center" oninput="runContractorEstimate(true)" style="font-size: 0.72rem;" />
-                                    </div>
-                                </div>
-                                <div class="col-3">
-                                    <div class="input-group input-group-sm">
-                                        <span class="input-group-text px-1 text-muted" style="font-size: 0.64rem;">Arka</span>
-                                        <input type="number" step="0.5" min="0" max="30" id="calcRearSetback" name="preRearSetback" form="simForm"
-                                               value="@initRearSb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
-                                               class="form-control px-1 fw-bold text-danger text-center" oninput="runContractorEstimate(true)" style="font-size: 0.72rem;" />
-                                    </div>
-                                </div>
-                                <div class="col-3">
-                                    <div class="input-group input-group-sm">
-                                        <span class="input-group-text px-1 text-muted" style="font-size: 0.64rem;">Sol</span>
-                                        <input type="number" step="0.5" min="0" max="30" id="calcLeftSetback" name="preLeftSetback" form="simForm"
-                                               value="@initLeftSb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
-                                               class="form-control px-1 fw-bold text-danger text-center" oninput="runContractorEstimate(true)" style="font-size: 0.72rem;" />
-                                    </div>
-                                </div>
-                                <div class="col-3">
-                                    <div class="input-group input-group-sm">
-                                        <span class="input-group-text px-1 text-muted" style="font-size: 0.64rem;">Sağ</span>
-                                        <input type="number" step="0.5" min="0" max="30" id="calcRightSetback" name="preRightSetback" form="simForm"
-                                               value="@initRightSb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
-                                               class="form-control px-1 fw-bold text-danger text-center" oninput="runContractorEstimate(true)" style="font-size: 0.72rem;" />
-                                    </div>
-                                </div>
+                                <span id="badgeSchemLandArea" class="badge bg-primary bg-opacity-10 text-primary border border-primary px-2 py-1 rounded-pill fw-bold" style="font-size: 0.68rem;">
+                                    @(landArea > 0 ? landArea.ToString("N2") + " m² Arsa" : "Arsa m² Girilmedi")
+                                </span>
                             </div>
 
                             <!-- Şematik Arsa Kutusu -->
@@ -445,6 +373,91 @@
             <input type="hidden" name="parsel" id="calcParsel" value="@Model.Parsel" />
             <input type="hidden" name="totalLandArea" id="calcLandArea" value="@landArea.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)" />
             <input type="hidden" name="TargetTotalApartments" id="hiddenTargetUnits" value="@(Model.TargetTotalApartments ?? 0)" />
+
+            <!-- SABİT ARSA, ÇEKME MESAFELERİ (5/5/3/3) & YAPI OTURUM ÖZETİ -->
+            @{
+                decimal initFrontW = policy.ParcelFrontWidth > 0 ? policy.ParcelFrontWidth : (landArea > 0 ? Math.Round((decimal)Math.Sqrt(landArea / 1.25), 1) : 0m);
+                decimal initDepth = policy.ParcelDepth > 0 ? policy.ParcelDepth : (landArea > 0 && initFrontW > 0 ? Math.Round((decimal)landArea / initFrontW, 1) : 0m);
+                decimal initFrontSb = policy.HasOfficialImarRules && policy.ImarFrontSetback.HasValue ? policy.ImarFrontSetback.Value : (policy.PreFrontSetback > 0 ? policy.PreFrontSetback : 5m);
+                decimal initRearSb = policy.HasOfficialImarRules && policy.ImarRearSetback.HasValue ? policy.ImarRearSetback.Value : (policy.PreRearSetback > 0 ? policy.PreRearSetback : 5m);
+                decimal initLeftSb = policy.HasOfficialImarRules && policy.ImarSideSetback.HasValue ? policy.ImarSideSetback.Value : (policy.PreLeftSetback > 0 ? policy.PreLeftSetback : 3m);
+                decimal initRightSb = policy.HasOfficialImarRules && policy.ImarSideSetback.HasValue ? policy.ImarSideSetback.Value : (policy.PreRightSetback > 0 ? policy.PreRightSetback : 3m);
+            }
+            <div class="p-2.5 px-3 rounded-4 border border-primary border-opacity-25 bg-primary bg-opacity-10 mb-3">
+                <div class="row g-2 align-items-center">
+                    <div class="col-xl-7">
+                        <div class="row g-1.5 align-items-end">
+                            <div class="col-4 col-md-2">
+                                <label class="form-label fw-bold text-primary mb-0.5" style="font-size: 0.70rem;">Arsa (m²)</label>
+                                <input type="number" step="0.01" min="0" id="calcLandAreaInput" class="form-control form-control-sm fw-bold text-primary border-primary"
+                                       value="@(landArea > 0 ? landArea.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "")"
+                                       oninput="onManualLandAreaChange(this.value)" placeholder="Örn: 746" />
+                            </div>
+                            <div class="col-4 col-md-2">
+                                <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.70rem;">Ön Cephe (m)</label>
+                                <input type="number" step="0.5" min="0" id="calcFrontWidth" name="parcelFrontWidth"
+                                       value="@(initFrontW > 0 ? initFrontW.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "")"
+                                       class="form-control form-control-sm fw-bold text-dark" oninput="onParcelDimsChange('front')" />
+                            </div>
+                            <div class="col-4 col-md-2">
+                                <label class="form-label fw-bold text-dark mb-0.5" style="font-size: 0.70rem;">Derinlik (m)</label>
+                                <input type="number" step="0.5" min="0" id="calcDepth" name="parcelDepth"
+                                       value="@(initDepth > 0 ? initDepth.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "")"
+                                       class="form-control form-control-sm fw-bold text-dark" oninput="onParcelDimsChange('depth')" />
+                            </div>
+                            <div class="col-3 col-md-1">
+                                <label class="form-label fw-bold text-danger mb-0.5" style="font-size: 0.68rem;">Ön (m)</label>
+                                <input type="number" step="0.5" min="0" max="30" id="calcFrontSetback" name="preFrontSetback"
+                                       value="@initFrontSb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                       class="form-control form-control-sm px-1 fw-bold text-danger text-center" oninput="runContractorEstimate(true)" />
+                            </div>
+                            <div class="col-3 col-md-1">
+                                <label class="form-label fw-bold text-danger mb-0.5" style="font-size: 0.68rem;">Arka</label>
+                                <input type="number" step="0.5" min="0" max="30" id="calcRearSetback" name="preRearSetback"
+                                       value="@initRearSb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                       class="form-control form-control-sm px-1 fw-bold text-danger text-center" oninput="runContractorEstimate(true)" />
+                            </div>
+                            <div class="col-3 col-md-1">
+                                <label class="form-label fw-bold text-danger mb-0.5" style="font-size: 0.68rem;">Sol</label>
+                                <input type="number" step="0.5" min="0" max="30" id="calcLeftSetback" name="preLeftSetback"
+                                       value="@initLeftSb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                       class="form-control form-control-sm px-1 fw-bold text-danger text-center" oninput="runContractorEstimate(true)" />
+                            </div>
+                            <div class="col-3 col-md-1">
+                                <label class="form-label fw-bold text-danger mb-0.5" style="font-size: 0.68rem;">Sağ</label>
+                                <input type="number" step="0.5" min="0" max="30" id="calcRightSetback" name="preRightSetback"
+                                       value="@initRightSb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                       class="form-control form-control-sm px-1 fw-bold text-danger text-center" oninput="runContractorEstimate(true)" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-xl-5">
+                        <div class="row g-1.5 text-center">
+                            <div class="col-4">
+                                <div class="p-1.5 rounded-3 bg-white border border-success">
+                                    <div class="text-muted fw-semibold" style="font-size: 0.63rem;">YAPI OTURUMU (1 KAT)</div>
+                                    <div class="fw-extrabold text-success" style="font-size: 0.92rem;" id="summaryFootprintSqm">0 m²</div>
+                                    <div class="text-muted text-truncate" style="font-size: 0.62rem;" id="summaryNetDimsBadge">0 × 0 m</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-1.5 rounded-3 bg-white border">
+                                    <div class="text-muted fw-semibold" style="font-size: 0.63rem;">AÇIK BAHÇE ALANI</div>
+                                    <div class="fw-extrabold text-dark" style="font-size: 0.92rem;" id="summaryGardenSqm">0 m²</div>
+                                    <div class="text-muted" style="font-size: 0.62rem;">Çekme + Bahçe</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-1.5 rounded-3 bg-white border border-primary">
+                                    <div class="text-muted fw-semibold" style="font-size: 0.63rem;">TOPLAM İNŞAAT</div>
+                                    <div class="fw-extrabold text-primary" style="font-size: 0.92rem;" id="summaryTotalConstSqm">0 m²</div>
+                                    <div class="text-muted" style="font-size: 0.62rem;">Bodrum + Zemin + Çatı</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <!-- ADIM 1: BİNA & MALİK PAYLAŞIMI -->
             <div class="d-flex align-items-center gap-2 mb-2">
@@ -584,10 +597,16 @@
                             @if (aiSaleMid > 0)
                             {
                                 <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.69rem;" onclick="applyAiRegionSalePrice(@aiSaleMid.ToString("0", System.Globalization.CultureInfo.InvariantCulture))" title="@neighName AI raporu: @aiSaleRangeText">
-                                    <i class="bi bi-stars me-1"></i>Bölge Ort. (@aiSaleMid.ToString("N0") ₺/m²) Uygula
+                                    <i class="bi bi-stars me-1"></i>AI Bölge Ort. (@aiSaleMid.ToString("N0") ₺/m²)
                                 </button>
                             }
                         </div>
+                        @if (aiSaleMid > 0)
+                        {
+                            <small class="text-primary d-block mt-1" style="font-size: 0.67rem;">
+                                <i class="bi bi-robot me-1"></i>Yapay zeka bölge rayici (@aiSaleMid.ToString("N0") ₺/m²) hazır alınır; yeni bina kalitesi ve teslim tarihindeki değer artışına göre kendi satış fiyatınızı elle yazabilirsiniz.
+                            </small>
+                        }
                     </div>
                 </div>
 
@@ -623,33 +642,6 @@
                                 </button>
                             </div>
                         </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- GİRİŞ MODELİ: TEK Mİ / ORTAKLI MI? & İSTEĞE BAĞLI DÜKKAN / KİRA YÜKÜ -->
-            <div class="rounded-4 bg-white border border-primary border-opacity-25 p-2.5 px-3 mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <span class="fw-bold text-dark small" style="font-size: 0.78rem;">
-                        <i class="bi bi-people-fill text-primary me-1"></i>Projeye Giriş Modeli:
-                    </span>
-                    <input type="hidden" id="inputEntryPartnershipMode" name="entryPartnershipMode" value="@curPartnershipMode" />
-                    <div class="btn-group btn-group-sm" role="group">
-                        <button type="button" id="btnPartnershipTek" class="btn @(curPartnershipMode == "Tek" ? "btn-primary fw-bold" : "btn-outline-primary")" onclick="setEntryPartnershipMode('Tek')">
-                            Tek Başına (%100)
-                        </button>
-                        <button type="button" id="btnPartnershipOrtakli" class="btn @(curPartnershipMode == "Ortakli" ? "btn-primary fw-bold" : "btn-outline-primary")" onclick="setEntryPartnershipMode('Ortakli')">
-                            Ortaklı Girilecek (% Pay)
-                        </button>
-                    </div>
-                </div>
-                <div id="companyShareInputWrap" class="align-items-center gap-2" style="display: @(curPartnershipMode == "Ortakli" ? "flex" : "none");">
-                    <label class="small fw-bold text-dark mb-0" style="font-size: 0.75rem;">Firmamızın Hisse Payı:</label>
-                    <div class="input-group input-group-sm" style="max-width: 130px;">
-                        <input type="number" id="calcCompanySharePercent" name="companyPartnershipSharePercent" min="1" max="100" step="1"
-                               value="@curCompanyShare.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
-                               class="form-control fw-bold text-primary text-end" oninput="runContractorEstimate(true)" />
-                        <span class="input-group-text text-muted fw-bold">%</span>
                     </div>
                 </div>
             </div>
@@ -759,19 +751,6 @@
                 </div>
             </div>
 
-            <!-- ORTAKLI GİRİŞ ÖZET SATIRI (YALNIZCA ORTAKLI SEÇİLİRSE AÇILIR) -->
-            <div class="p-2 px-3 rounded-3 bg-primary bg-opacity-10 border border-primary border-opacity-25 mt-2 d-flex justify-content-between align-items-center flex-wrap gap-2"
-                 id="resPartnershipSummaryRow" style="display: @(curPartnershipMode == "Ortakli" ? "flex" : "none") !important;">
-                <div class="fw-bold text-dark" style="font-size: 0.80rem;">
-                    <i class="bi bi-diagram-3-fill text-primary me-1"></i>
-                    <span id="resPartnershipTitle">Firmamız Payı (%@curCompanyShare.ToString("0.#")):</span>
-                    Sermaye / Maliyet = <span class="text-danger" id="resPartnerCost">0 TL</span>
-                    <span class="mx-1 text-muted">|</span>
-                    Size Kalan Net Kâr = <span class="text-success" id="resPartnerProfit">0 TL</span>
-                </div>
-                <span class="badge bg-primary text-white rounded-pill px-2.5 py-1 fw-bold" id="resPartnerUnitsBadge">~0 Daire Payı</span>
-            </div>
-
             <!-- Canlı Senaryo Yorumu & Karar Notu -->
             <div class="p-2 px-3 rounded-3 bg-white border border-success border-opacity-25 d-flex align-items-center gap-2 mt-2" style="font-size: 0.78rem;">
                 <i class="bi bi-lightbulb-fill text-warning fs-5"></i>
@@ -853,9 +832,9 @@
                     <i class="bi bi-file-earmark-pdf-fill"></i>
                     <span id="btnDownloadPdfText">Ön Teklif &amp; Fizibilite Raporu (PDF)</span>
                 </button>
-                <button type="button" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm d-flex align-items-center gap-2" onclick="saveFeasibilityDecision('TeklifeUygun', true)">
-                    <i class="bi bi-file-earmark-check-fill"></i>
-                    <span>Olumlu → Resmi Teklif Aşamasına Geç ➔</span>
+                <button type="button" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm d-flex align-items-center gap-2" onclick="saveFeasibilityDecision('TeklifeUygun', 'Analysis')">
+                    <i class="bi bi-clipboard2-check-fill"></i>
+                    <span>Teklif Verelim → Detaylı İnceleme Aç ➔</span>
                 </button>
             </div>
         </div>
@@ -1226,8 +1205,20 @@
             initLeafletMap();
         }
 
-        // İlk hesaplamayı çalıştır
-        runContractorEstimate();
+        // Satış fiyatı henüz boşsa AI bölge ortalamasını hazır doldur (kullanıcı elle değiştirebilir)
+        var flatInp = document.getElementById('calcFlatSalePrice');
+        var sqmInp = document.getElementById('calcSalePricePerSqm');
+        var aiMidSqm = @aiSaleMid.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        if (aiMidSqm > 0 && flatInp && (parseFloat(flatInp.value) || 0) <= 0) {
+            if (sqmInp) sqmInp.value = aiMidSqm;
+            _lastPriceEditMode = 'sqm';
+            var initM = computeFeasibilityMetrics();
+            var effSqm = initM.unitSqm > 0 ? initM.unitSqm : 100;
+            flatInp.value = Math.round(aiMidSqm * effSqm);
+        }
+
+        // İlk hesaplamayı çalıştır (autosave tetiklemeden)
+        runContractorEstimate(false);
 
         // Kayıtlı modelleri yerel depolamadan yükle (Gezinip gelince kaybolmaz)
         loadScenariosFromStorage();
@@ -1284,8 +1275,8 @@
         });
     }
 
-    function saveFeasibilityDecision(stage, goToProposal) {
-        if (stage === 'TeklifeUygun' && goToProposal) {
+    function saveFeasibilityDecision(stage, redirectTarget) {
+        if (stage === 'TeklifeUygun' && redirectTarget) {
             saveQuickContractorPlan(true);
         }
 
@@ -1317,8 +1308,11 @@
                         badge.innerText = 'Karar: Teklife Uygun Değil';
                     }
                 }
-                if (stage === 'TeklifeUygun' && goToProposal) {
-                    window.location.href = '/ConstructionProject/Proposal/@Model.Id';
+                if (stage === 'TeklifeUygun' && redirectTarget) {
+                    var targetUrl = redirectTarget === 'Proposal'
+                        ? '/ConstructionProject/Proposal/@Model.Id'
+                        : '/ConstructionProject/Analysis/@Model.Id';
+                    window.location.href = targetUrl;
                     return;
                 }
                 if (stage === 'ImarTalepEdildi') {
@@ -1608,6 +1602,17 @@
         if (headerHint) {
             headerHint.innerText = grossFloorArea > 0 ? ('~' + grossFloorArea.toLocaleString('tr-TR') + ' m²') : 'Arsa m² bekleniyor';
         }
+        var schemLandBadge = document.getElementById('badgeSchemLandArea');
+        if (schemLandBadge) {
+            schemLandBadge.innerText = landArea > 0 ? (landArea.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m² Arsa') : 'Arsa m² Girilmedi';
+        }
+        var elSumFoot = document.getElementById('summaryFootprintSqm');
+        var elSumDims = document.getElementById('summaryNetDimsBadge');
+        var elSumGarden = document.getElementById('summaryGardenSqm');
+        if (elSumFoot) elSumFoot.innerText = grossFloorArea > 0 ? ('~' + grossFloorArea.toLocaleString('tr-TR') + ' m²') : '0 m²';
+        if (elSumDims) elSumDims.innerText = (g.netW > 0 && g.netD > 0) ? (g.netW.toFixed(1).replace('.', ',') + ' × ' + g.netD.toFixed(1).replace('.', ',') + ' m') : '0 × 0 m';
+        if (elSumGarden) elSumGarden.innerText = openGardenArea > 0 ? ('~' + openGardenArea.toLocaleString('tr-TR') + ' m²') : '0 m²';
+
         var schemSetback = document.getElementById('schemSetbackSummary');
         if (schemSetback) {
             schemSetback.innerText = '(Ön ' + g.sbFront + 'm • Arka ' + g.sbRear + 'm • Sol ' + g.sbLeft + 'm • Sağ ' + g.sbRight + 'm)';
@@ -1957,6 +1962,8 @@
 
         var elConstSqm = document.getElementById('resTotalConstSqm');
         if (elConstSqm) elConstSqm.innerText = m.totalConstSqm.toLocaleString('tr-TR') + ' m²';
+        var elSumConstSqm = document.getElementById('summaryTotalConstSqm');
+        if (elSumConstSqm) elSumConstSqm.innerText = m.totalConstSqm > 0 ? (m.totalConstSqm.toLocaleString('tr-TR') + ' m²') : '0 m²';
 
         var elConstCalc = document.getElementById('resConstCalcDetail');
         if (elConstCalc) {
@@ -1998,31 +2005,6 @@
                     elProfitBadge.className = 'badge bg-danger text-white px-3 py-2 fw-bold';
                     elProfitBadge.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>ZARAR RİSKİ';
                 }
-            }
-        }
-
-        var partnerMode = document.getElementById('inputEntryPartnershipMode')?.value || 'Tek';
-        var partnerShare = partnerMode === 'Ortakli' ? Math.min(100, Math.max(1, parseFloat(document.getElementById('calcCompanySharePercent')?.value) || 50)) : 100;
-        var partnerRow = document.getElementById('resPartnershipSummaryRow');
-        if (partnerRow) {
-            if (partnerMode === 'Ortakli' && partnerShare < 100) {
-                partnerRow.style.setProperty('display', 'flex', 'important');
-                var pCost = Math.round(m.totalCost * (partnerShare / 100.0));
-                var pProfit = Math.round(m.netProfit * (partnerShare / 100.0));
-                var pUnits = (m.contractorKeptUnits * (partnerShare / 100.0)).toFixed(1).replace('.0', '');
-                var elPTitle = document.getElementById('resPartnershipTitle');
-                var elPCost = document.getElementById('resPartnerCost');
-                var elPProf = document.getElementById('resPartnerProfit');
-                var elPUnits = document.getElementById('resPartnerUnitsBadge');
-                if (elPTitle) elPTitle.innerText = 'Firmamız Payı (%' + partnerShare + '):';
-                if (elPCost) elPCost.innerText = pCost.toLocaleString('tr-TR') + ' TL';
-                if (elPProf) {
-                    elPProf.innerText = pProfit.toLocaleString('tr-TR') + ' TL';
-                    elPProf.className = pProfit >= 0 ? 'text-success' : 'text-danger';
-                }
-                if (elPUnits) elPUnits.innerText = '~' + pUnits + ' Daire Payı';
-            } else {
-                partnerRow.style.setProperty('display', 'none', 'important');
             }
         }
 
@@ -2777,7 +2759,7 @@
 </script>
 <script>
     document.addEventListener("DOMContentLoaded", function () {
-        if (localStorage.getItem('gmk_map_feasibility_@Model.Id') === 'open' || @(Model.Latitude.HasValue && Model.Longitude.HasValue ? "true" : "false")) {
+        if (localStorage.getItem('gmk_map_feasibility_@Model.Id') === 'open') {
             toggleMapCollapse(true);
         }
     });
