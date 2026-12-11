@@ -5511,54 +5511,62 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
 
         private static bool RepairCorruptedLandAreaFromPolygon(ConstructionProject project)
         {
-            if (!project.TotalLandArea.HasValue || project.TotalLandArea.Value <= 5000 || string.IsNullOrWhiteSpace(project.ParcelPolygonGeoJson))
-                return false;
+            bool changed = false;
 
-            try
+            if (project.TotalLandArea.HasValue && project.TotalLandArea.Value > 5000 && !string.IsNullOrWhiteSpace(project.ParcelPolygonGeoJson))
             {
-                using var doc = System.Text.Json.JsonDocument.Parse(project.ParcelPolygonGeoJson);
-                var ring = ExtractFirstCoordinateRing(doc.RootElement);
-                if (ring == null || ring.Count < 3) return false;
-
-                double avgLat = ring.Average(pt => pt.Lat);
-                double avgLatRad = avgLat * Math.PI / 180.0;
-                double mPerDegLat = 111132.92;
-                double mPerDegLng = 111412.84 * Math.Cos(avgLatRad);
-
-                double areaSum = 0;
-                for (int i = 0; i < ring.Count; i++)
+                try
                 {
-                    var p1 = ring[i];
-                    var p2 = ring[(i + 1) % ring.Count];
-                    double x1 = p1.Lng * mPerDegLng;
-                    double y1 = p1.Lat * mPerDegLat;
-                    double x2 = p2.Lng * mPerDegLng;
-                    double y2 = p2.Lat * mPerDegLat;
-                    areaSum += (x1 * y2) - (x2 * y1);
-                }
-
-                double polyArea = Math.Abs(areaSum) / 2.0;
-                if (polyArea < 30) return false;
-
-                double curArea = project.TotalLandArea.Value;
-                if (Math.Abs((curArea / 100.0) - polyArea) / polyArea < 0.35)
-                {
-                    project.TotalLandArea = Math.Round(curArea / 100.0, 2);
-                    var policy = project.RentAndRontgenPolicy;
-                    if ((double)(policy.ParcelFrontWidth * policy.ParcelDepth) > polyArea * 10)
+                    using var doc = System.Text.Json.JsonDocument.Parse(project.ParcelPolygonGeoJson);
+                    var ring = ExtractFirstCoordinateRing(doc.RootElement);
+                    if (ring != null && ring.Count >= 3)
                     {
-                        policy.ParcelFrontWidth = 0m;
-                        policy.ParcelDepth = 0m;
-                        project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
+                        double avgLat = ring.Average(pt => pt.Lat);
+                        double avgLatRad = avgLat * Math.PI / 180.0;
+                        double mPerDegLat = 111132.92;
+                        double mPerDegLng = 111412.84 * Math.Cos(avgLatRad);
+
+                        double areaSum = 0;
+                        for (int i = 0; i < ring.Count; i++)
+                        {
+                            var p1 = ring[i];
+                            var p2 = ring[(i + 1) % ring.Count];
+                            double x1 = p1.Lng * mPerDegLng;
+                            double y1 = p1.Lat * mPerDegLat;
+                            double x2 = p2.Lng * mPerDegLng;
+                            double y2 = p2.Lat * mPerDegLat;
+                            areaSum += (x1 * y2) - (x2 * y1);
+                        }
+
+                        double polyArea = Math.Abs(areaSum) / 2.0;
+                        double curArea = project.TotalLandArea.Value;
+                        if (polyArea >= 30 && Math.Abs((curArea / 100.0) - polyArea) / polyArea < 0.35)
+                        {
+                            project.TotalLandArea = Math.Round(curArea / 100.0, 2);
+                            changed = true;
+                        }
                     }
-                    return true;
+                }
+                catch
+                {
+                    // Geometri parse edilemezse sessiz geç
                 }
             }
-            catch
+
+            // Eski 100x hatalı alandan kalan bozuk cephe/derinlik ölçülerini temizle
+            if (project.TotalLandArea.HasValue && project.TotalLandArea.Value > 0)
             {
-                // Geometri parse edilemezse sessiz geç
+                var policy = project.RentAndRontgenPolicy;
+                if (policy.ParcelFrontWidth > 0 && policy.ParcelDepth > 0 && (double)(policy.ParcelFrontWidth * policy.ParcelDepth) > project.TotalLandArea.Value * 3.0)
+                {
+                    policy.ParcelFrontWidth = 0m;
+                    policy.ParcelDepth = 0m;
+                    project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
+                    changed = true;
+                }
             }
-            return false;
+
+            return changed;
         }
 
         private static System.Collections.Generic.List<(double Lng, double Lat)>? ExtractFirstCoordinateRing(System.Text.Json.JsonElement el)

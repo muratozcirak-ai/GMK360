@@ -382,8 +382,10 @@
 
             <!-- SABİT ARSA, ÇEKME MESAFELERİ (5/5/3/3) & YAPI OTURUM ÖZETİ -->
             @{
-                decimal initFrontW = policy.ParcelFrontWidth > 0 ? policy.ParcelFrontWidth : (landArea > 0 ? Math.Round((decimal)Math.Sqrt(landArea / 1.25), 1) : 0m);
-                decimal initDepth = policy.ParcelDepth > 0 ? policy.ParcelDepth : (landArea > 0 && initFrontW > 0 ? Math.Round((decimal)landArea / initFrontW, 1) : 0m);
+                bool hasCorruptedDims = landArea > 0 && policy.ParcelFrontWidth > 0 && policy.ParcelDepth > 0
+                    && ((double)(policy.ParcelFrontWidth * policy.ParcelDepth) > landArea * 3.0 || (double)(policy.ParcelFrontWidth * policy.ParcelDepth) < landArea / 3.0);
+                decimal initFrontW = (!hasCorruptedDims && policy.ParcelFrontWidth > 0) ? policy.ParcelFrontWidth : (landArea > 0 ? Math.Round((decimal)Math.Sqrt(landArea / 1.25), 1) : 0m);
+                decimal initDepth = (!hasCorruptedDims && policy.ParcelDepth > 0) ? policy.ParcelDepth : (landArea > 0 && initFrontW > 0 ? Math.Round((decimal)landArea / initFrontW, 1) : 0m);
                 decimal initFrontSb = policy.HasOfficialImarRules && policy.ImarFrontSetback.HasValue ? policy.ImarFrontSetback.Value : (policy.PreFrontSetback > 0 ? policy.PreFrontSetback : 5m);
                 decimal initRearSb = policy.HasOfficialImarRules && policy.ImarRearSetback.HasValue ? policy.ImarRearSetback.Value : (policy.PreRearSetback > 0 ? policy.PreRearSetback : 5m);
                 decimal initLeftSb = policy.HasOfficialImarRules && policy.ImarSideSetback.HasValue ? policy.ImarSideSetback.Value : (policy.PreLeftSetback > 0 ? policy.PreLeftSetback : 3m);
@@ -525,10 +527,20 @@
                                     <button type="button" class="btn btn-sm @(policy.UnitsPerFloor == 3 ? "btn-primary" : "btn-outline-primary") rounded-pill px-2 py-0 fw-bold" style="font-size: 0.70rem;" onclick="setUnitsPerFloor(3, this)" id="btnUnitPreset3">3 Daire</button>
                                 </div>
                             </div>
-                            <input type="hidden" id="calcCoreLossSqm" name="coreLossSqm" value="@((policy.CoreLossSqm > 0 ? policy.CoreLossSqm : 30m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))" />
-                            <div class="input-group input-group-sm mt-1">
-                                <input type="number" id="calcUnitsPerFloor" name="unitsPerFloor" class="form-control rounded-start-3 fw-bold fs-6 text-primary" value="@(policy.UnitsPerFloor)" min="0" max="10" oninput="onUnitsPerFloorChange(this.value)" />
-                                <span class="input-group-text rounded-end-3 text-muted">Daire / Normal Kat</span>
+                            <div class="row g-1.5 mt-0.5">
+                                <div class="col-7">
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" id="calcUnitsPerFloor" name="unitsPerFloor" class="form-control rounded-start-3 fw-bold fs-6 text-primary" value="@(policy.UnitsPerFloor)" min="0" max="10" oninput="onUnitsPerFloorChange(this.value)" />
+                                        <span class="input-group-text rounded-end-3 text-muted">Daire/Kat</span>
+                                    </div>
+                                </div>
+                                <div class="col-5">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text rounded-start-3 text-muted px-1.5" style="font-size: 0.70rem;" title="Merdiven, asansör ve kat holü toplamı">Ortak Hol</span>
+                                        <input type="number" id="calcCoreLossSqm" name="coreLossSqm" class="form-control fw-bold text-dark px-1.5" value="@((policy.CoreLossSqm > 0 ? policy.CoreLossSqm : 30m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))" min="0" max="300" oninput="runContractorEstimate(true)" />
+                                        <span class="input-group-text rounded-end-3 text-muted px-1.5" style="font-size: 0.70rem;">m²</span>
+                                    </div>
+                                </div>
                             </div>
                             <small class="text-muted d-block mt-1" style="font-size: 0.67rem;" id="resFloorUnitsBreakdownText">
                                 Ortalama kat büyüklüğüdür (projede daireler farklı m² olabilir).
@@ -1714,9 +1726,10 @@
         var hasGroundShop = document.getElementById('calcHasGroundShop')?.checked || false;
         var residentialFloors = (floors > 0 && hasGroundShop) ? Math.max(0, floors - 1) : floors;
         var unitsPerFloor = parseInt(document.getElementById('calcUnitsPerFloor')?.value) || 0;
-        var coreLoss = parseFloat(document.getElementById('calcCoreLossSqm')?.value) || 30;
+        var rawCoreLoss = parseFloat(document.getElementById('calcCoreLossSqm')?.value);
+        var coreLoss = isNaN(rawCoreLoss) ? 30 : Math.max(0, rawCoreLoss);
         var flatSalePrice = parseTrNum(document.getElementById('calcFlatSalePrice')?.value);
-        var govUnitCost = parseTrNum(document.getElementById('calcGovUnitCost')?.value) || @((double)effectiveGovCost).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        var govUnitCost = parseTrNum(document.getElementById('calcGovUnitCost')?.value) || @(((double)effectiveGovCost).ToString("0", System.Globalization.CultureInfo.InvariantCulture));
         var firmUnitCostInput = parseTrNum(document.getElementById('calcFirmUnitCost')?.value);
         var activeUnitCost = firmUnitCostInput > 0 ? firmUnitCostInput : govUnitCost;
         var isUsingFirmCost = firmUnitCostInput > 0;
