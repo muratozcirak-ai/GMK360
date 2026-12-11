@@ -217,15 +217,51 @@ namespace GMK360.Web.Services
                         else if (long.TryParse(mahId.GetString(), out var mid)) result.MahalleId = mid;
                     }
 
-                    // Alan parsing: e.g. "192,00" or "1.500,50"
-                    var alanRaw = GetStringProp(props, "alan");
-                    if (!string.IsNullOrWhiteSpace(alanRaw))
+                    // Alan parsing: JSON number (746.00), TR string ("1.500,50" / "746,00") veya noktalı string ("746.00")
+                    if (props.TryGetProperty("alan", out var alanProp) && alanProp.ValueKind == JsonValueKind.Number)
                     {
-                        result.AreaFormatted = alanRaw + " m²";
-                        var cleanStr = alanRaw.Trim().Replace(".", "").Replace(",", ".");
-                        if (double.TryParse(cleanStr, NumberStyles.Any, CultureInfo.InvariantCulture, out var areaVal))
+                        var numVal = alanProp.GetDouble();
+                        result.AreaSquareMeters = numVal;
+                        result.AreaFormatted = numVal.ToString("N2", CultureInfo.GetCultureInfo("tr-TR")) + " m²";
+                    }
+                    else
+                    {
+                        var alanRaw = GetStringProp(props, "alan");
+                        if (!string.IsNullOrWhiteSpace(alanRaw))
                         {
-                            result.AreaSquareMeters = areaVal;
+                            var s = alanRaw.Trim().Replace(" ", "");
+                            int lastDot = s.LastIndexOf('.');
+                            int lastComma = s.LastIndexOf(',');
+                            string cleanStr = s;
+
+                            if (lastDot >= 0 && lastComma >= 0)
+                            {
+                                cleanStr = lastComma > lastDot
+                                    ? s.Replace(".", "").Replace(",", ".")
+                                    : s.Replace(",", "");
+                            }
+                            else if (lastComma >= 0)
+                            {
+                                cleanStr = s.Replace(",", ".");
+                            }
+                            else if (lastDot >= 0)
+                            {
+                                var parts = s.Split('.');
+                                if (parts.Length > 2 || (parts.Length == 2 && parts[1].Length == 3))
+                                {
+                                    cleanStr = s.Replace(".", "");
+                                }
+                            }
+
+                            if (double.TryParse(cleanStr, NumberStyles.Any, CultureInfo.InvariantCulture, out var areaVal))
+                            {
+                                result.AreaSquareMeters = areaVal;
+                                result.AreaFormatted = areaVal.ToString("N2", CultureInfo.GetCultureInfo("tr-TR")) + " m²";
+                            }
+                            else
+                            {
+                                result.AreaFormatted = alanRaw + " m²";
+                            }
                         }
                     }
                 }
