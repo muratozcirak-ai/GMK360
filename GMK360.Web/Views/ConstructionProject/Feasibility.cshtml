@@ -1748,7 +1748,7 @@
         var ownerSharePercent = totalUnits > 0 ? Math.round((ownerGivenUnits / totalUnits) * 1000) / 10 : 0;
         var contractorKeptUnits = Math.max(0, totalUnits - ownerGivenUnits);
         var contractorKeptShops = Math.max(0, plannedNewShops - ownerGivenShops);
-        var totalRevenue = (contractorKeptUnits * flatSalePrice);
+        var totalRevenue = (contractorKeptUnits + contractorKeptShops) * flatSalePrice;
 
         var usableFloorArea = grossFloorArea > 0 ? Math.max(0, grossFloorArea - coreLoss) : 0;
         var unitSqm = (unitsPerFloor > 0 && usableFloorArea > 0) ? Math.round(usableFloorArea / unitsPerFloor) : 0;
@@ -2012,7 +2012,9 @@
 
         var elRevCalc = document.getElementById('resRevenueCalcDetail');
         if (elRevCalc) {
-            elRevCalc.innerText = m.contractorKeptUnits + ' Daire × ' + m.flatSalePrice.toLocaleString('tr-TR') + ' ₺';
+            elRevCalc.innerText = m.contractorKeptShops > 0
+                ? ('(' + m.contractorKeptUnits + ' Daire + ' + m.contractorKeptShops + ' Dükkan) × ' + m.flatSalePrice.toLocaleString('tr-TR') + ' ₺')
+                : (m.contractorKeptUnits + ' Daire × ' + m.flatSalePrice.toLocaleString('tr-TR') + ' ₺');
         }
 
         var elTotalCostCard = document.getElementById('resTotalConstructionCost');
