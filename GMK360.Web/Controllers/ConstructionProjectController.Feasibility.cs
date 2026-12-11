@@ -29,7 +29,9 @@ namespace GMK360.Web.Controllers
                 .Include(p => p.Agency)
                 .FirstOrDefaultAsync(p => p.Id == id && p.AgencyId == agencyId.Value && !p.IsDeleted);
             if (project == null) return NotFound();
-            if (RepairCorruptedLatLng(project))
+            bool repaired = RepairCorruptedLatLng(project);
+            if (RepairCorruptedLandAreaFromPolygon(project)) repaired = true;
+            if (repaired)
             {
                 await _context.SaveChangesAsync();
             }
@@ -160,7 +162,9 @@ namespace GMK360.Web.Controllers
                 .Include(p => p.BinaYoneticisi)
                 .FirstOrDefaultAsync(p => p.Id == id && p.AgencyId == agencyId.Value && !p.IsDeleted);
             if (project == null) return NotFound();
-            if (RepairCorruptedLatLng(project))
+            bool repaired = RepairCorruptedLatLng(project);
+            if (RepairCorruptedLandAreaFromPolygon(project)) repaired = true;
+            if (repaired)
             {
                 await _context.SaveChangesAsync();
             }
@@ -5494,6 +5498,108 @@ await SaveProjectExpectedTransactionsAsync(projectId, expectedList);
                 changed = true;
             }
             return changed;
+        }
+
+        private static bool RepairCorruptedLandAreaFromPolygon(ConstructionProject project)
+        {
+            if (!project.TotalLandArea.HasValue || project.TotalLandArea.Value <= 5000 || string.IsNullOrWhiteSpace(project.ParcelPolygonGeoJson))
+                return false;
+
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(project.ParcelPolygonGeoJson);
+                var ring = ExtractFirstCoordinateRing(doc.RootElement);
+                if (ring == null || ring.Count < 3) return false;
+
+                double avgLat = ring.Average(pt => pt.Lat);
+                double avgLatRad = avgLat * Math.PI / 180.0;
+                double mPerDegLat = 111132.92;
+                double mPerDegLng = 111412.84 * Math.Cos(avgLatRad);
+
+                double areaSum = 0;
+                for (int i = 0; i < ring.Count; i++)
+                {
+                    var p1 = ring[i];
+                    var p2 = ring[(i + 1) % ring.Count];
+                    double x1 = p1.Lng * mPerDegLng;
+                    double y1 = p1.Lat * mPerDegLat;
+                    double x2 = p2.Lng * mPerDegLng;
+                    double y2 = p2.Lat * mPerDegLat;
+                    areaSum += (x1 * y2) - (x2 * y1);
+                }
+
+                double polyArea = Math.Abs(areaSum) / 2.0;
+                if (polyArea < 30) return false;
+
+                double curArea = project.TotalLandArea.Value;
+                if (Math.Abs((curArea / 100.0) - polyArea) / polyArea < 0.35)
+                {
+                    project.TotalLandArea = Math.Round(curArea / 100.0, 2);
+                    var policy = project.RentAndRontgenPolicy;
+                    if ((double)(policy.ParcelFrontWidth * policy.ParcelDepth) > polyArea * 10)
+                    {
+                        policy.ParcelFrontWidth = 0m;
+                        policy.ParcelDepth = 0m;
+                        project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
+                    }
+                    return true;
+                }
+            }
+            catch
+            {
+                // Geometri parse edilemezse sessiz geç
+            }
+            return false;
+        }
+
+        private static System.Collections.Generic.List<(double Lng, double Lat)>? ExtractFirstCoordinateRing(System.Text.Json.JsonElement el)
+        {
+            if (el.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                if (el.TryGetProperty("geometry", out var geom))
+                {
+                    var fromGeom = ExtractFirstCoordinateRing(geom);
+                    if (fromGeom != null) return fromGeom;
+                }
+                if (el.TryGetProperty("features", out var feats) && feats.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var f in feats.EnumerateArray())
+                    {
+                        var fromFeat = ExtractFirstCoordinateRing(f);
+                        if (fromFeat != null) return fromFeat;
+                    }
+                }
+                if (el.TryGetProperty("coordinates", out var coords))
+                {
+                    return ExtractFirstCoordinateRing(coords);
+                }
+            }
+            else if (el.ValueKind == System.Text.Json.JsonValueKind.Array && el.GetArrayLength() > 0)
+            {
+                var first = el[0];
+                if (first.ValueKind == System.Text.Json.JsonValueKind.Array && first.GetArrayLength() >= 2
+                    && first[0].ValueKind == System.Text.Json.JsonValueKind.Number
+                    && first[1].ValueKind == System.Text.Json.JsonValueKind.Number)
+                {
+                    var ring = new System.Collections.Generic.List<(double Lng, double Lat)>();
+                    foreach (var pt in el.EnumerateArray())
+                    {
+                        if (pt.ValueKind == System.Text.Json.JsonValueKind.Array && pt.GetArrayLength() >= 2
+                            && pt[0].ValueKind == System.Text.Json.JsonValueKind.Number
+                            && pt[1].ValueKind == System.Text.Json.JsonValueKind.Number)
+                        {
+                            ring.Add((pt[0].GetDouble(), pt[1].GetDouble()));
+                        }
+                    }
+                    return ring.Count >= 3 ? ring : null;
+                }
+                foreach (var child in el.EnumerateArray())
+                {
+                    var sub = ExtractFirstCoordinateRing(child);
+                    if (sub != null) return sub;
+                }
+            }
+            return null;
         }
 
         public sealed class SendMissingDocsEmailDto
