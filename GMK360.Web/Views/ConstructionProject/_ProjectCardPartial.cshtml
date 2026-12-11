@@ -25,7 +25,7 @@
     
     var statusColor = Model.Status switch {
         ProjectStatus.On_Gorusme_Talep => "bg-warning text-dark",
-        ProjectStatus.Projelendirme_Teklif => "bg-warning text-dark",
+        ProjectStatus.Projelendirme_Teklif => "bg-success text-white fw-bold",
         ProjectStatus.Anlasma_Yapildi => "bg-info text-dark fw-bold",
         ProjectStatus.Aktif_Santiye => "bg-primary",
         ProjectStatus.Satista_Topraktan => "bg-success",
@@ -156,12 +156,22 @@
 
                 @if (isAday)
                 {
-                    <a href="/ConstructionProject/Workspace/@Model.Id" onclick="event.stopPropagation(); if(window.openGmkProjectWindow){window.openGmkProjectWindow(this.href, @Model.Id); return false;}" class="btn btn-primary btn-sm rounded-pill flex-fill fw-bold shadow-xs" title="1. Adım: Proje Künyesi & Saha Keşfi">
+                    bool isTeklifStage = Model.Status == ProjectStatus.Projelendirme_Teklif;
+                    <a href="/ConstructionProject/Workspace/@Model.Id" onclick="event.stopPropagation(); if(window.openGmkProjectWindow){window.openGmkProjectWindow(this.href, @Model.Id); return false;}" class="btn @(isTeklifStage ? "btn-outline-primary" : "btn-primary") btn-sm rounded-pill flex-fill fw-bold shadow-xs" title="1. Adım: Proje Künyesi & Saha Keşfi">
                         <i class="bi bi-card-heading me-1"></i> Proje Künyesi
                     </a>
-                    <a href="/ConstructionProject/Feasibility/@Model.Id" onclick="event.stopPropagation(); if(window.openGmkProjectWindow){window.openGmkProjectWindow(this.href, @Model.Id); return false;}" class="btn btn-outline-warning btn-sm rounded-pill fw-bold text-dark px-2 shadow-xs" title="2. Adım: Hızlı Arsa Ön Etüdü">
-                        <i class="bi bi-rulers me-1"></i> Ön Etüt
-                    </a>
+                    @if (isTeklifStage)
+                    {
+                        <a href="/ConstructionProject/Proposal/@Model.Id" onclick="event.stopPropagation(); if(window.openGmkProjectWindow){window.openGmkProjectWindow(this.href, @Model.Id); return false;}" class="btn btn-success btn-sm rounded-pill fw-bold px-2.5 shadow-xs" title="Teklif Aşaması: Resmi Teklif Hazırlama">
+                            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Teklif
+                        </a>
+                    }
+                    else
+                    {
+                        <a href="/ConstructionProject/Feasibility/@Model.Id" onclick="event.stopPropagation(); if(window.openGmkProjectWindow){window.openGmkProjectWindow(this.href, @Model.Id); return false;}" class="btn btn-outline-warning btn-sm rounded-pill fw-bold text-dark px-2 shadow-xs" title="2. Adım: Hızlı Arsa Ön Etüdü">
+                            <i class="bi bi-rulers me-1"></i> Ön Etüt
+                        </a>
+                    }
                 }
                 else if (isAnlasma)
                 {

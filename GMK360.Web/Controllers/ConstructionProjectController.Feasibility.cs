@@ -656,6 +656,10 @@ namespace GMK360.Web.Controllers
             {
                 await MarkMatchingLegalDocAsync(project.Id, new[] { "imar durum", "imar çap", "imar" }, null, "Kurumda / Talep Edildi", "Ön Etüt Onayı — İmar İstendi", onlyIfPending: true);
             }
+            else if (policy.FeasibilityDecisionStage == "TeklifeUygun" && project.Status == ProjectStatus.On_Gorusme_Talep)
+            {
+                project.Status = ProjectStatus.Projelendirme_Teklif;
+            }
 
             project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
             await _context.SaveChangesAsync();
@@ -664,6 +668,7 @@ namespace GMK360.Web.Controllers
             {
                 success = true,
                 decisionStage = policy.FeasibilityDecisionStage,
+                projectStatus = project.Status.ToString(),
                 updatedAt = policy.FeasibilityDecisionAt.Value.ToString("dd.MM.yyyy HH:mm")
             });
         }
