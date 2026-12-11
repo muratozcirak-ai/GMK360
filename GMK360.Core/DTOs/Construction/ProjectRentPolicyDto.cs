@@ -83,6 +83,8 @@ namespace GMK360.Core.DTOs.Construction
         public int UnitsPerFloor { get; set; } = 0;
         public int BasementFloors { get; set; } = 0;
         public decimal CoreLossSqm { get; set; } = 0m;
+        public bool HasGroundCommercialFloor { get; set; } = false;
+        public int OwnerGivenApartments { get; set; } = 0;
         public decimal OwnerSharePercent { get; set; } = 0m;
         public decimal FirmUnitCostPerSqm { get; set; } = 0m;
         public int PlannedNewShops { get; set; } = 0;

@@ -2015,16 +2015,19 @@ namespace GMK360.Web.Controllers
             string? totalLandArea,
             int? totalFloors,
             int? targetTotalApartments,
-            decimal? averageFlatSalePrice,
+            string? averageFlatSalePrice,
             string? publicDescription,
             string? imarNotlari,
             int? unitsPerFloor,
             int? basementFloors,
             double? coreLossSqm,
             decimal? ownerSharePercent,
-            decimal? firmUnitCostPerSqm,
+            string? firmUnitCostPerSqm,
+            string? officialCostPerSqm,
             int? plannedNewShops,
             int? ownerGivenShops,
+            int? ownerGivenApartments,
+            bool? hasGroundCommercialFloor,
             decimal? estimatedShopSalePrice,
             bool? includeRentInFeasibility,
             int? rentDurationMonths,
@@ -2049,7 +2052,10 @@ namespace GMK360.Web.Controllers
             if (parsedLandArea.HasValue && parsedLandArea.Value > 0) project.TotalLandArea = parsedLandArea.Value;
             if (totalFloors.HasValue) project.TotalFloors = totalFloors;
             if (targetTotalApartments.HasValue) project.TargetTotalApartments = targetTotalApartments;
-            if (averageFlatSalePrice.HasValue) project.AverageFlatSalePrice = averageFlatSalePrice.Value;
+            var parsedFlatPrice = ParseFlexibleDouble(averageFlatSalePrice);
+            if (parsedFlatPrice.HasValue && parsedFlatPrice.Value >= 0) project.AverageFlatSalePrice = (decimal)parsedFlatPrice.Value;
+            var parsedOfficialCost = ParseFlexibleDouble(officialCostPerSqm);
+            if (parsedOfficialCost.HasValue && parsedOfficialCost.Value > 0) project.OfficialCostPerSqm = (decimal)parsedOfficialCost.Value;
             if (!string.IsNullOrWhiteSpace(publicDescription)) project.PublicDescription = publicDescription.Trim();
             else if (imarNotlari != null) project.PublicDescription = imarNotlari.Trim();
 
@@ -2057,8 +2063,11 @@ namespace GMK360.Web.Controllers
             if (unitsPerFloor.HasValue && unitsPerFloor.Value >= 0) rentPolicy.UnitsPerFloor = unitsPerFloor.Value;
             if (basementFloors.HasValue && basementFloors.Value >= 0) rentPolicy.BasementFloors = basementFloors.Value;
             if (coreLossSqm.HasValue && coreLossSqm.Value >= 0) rentPolicy.CoreLossSqm = (decimal)coreLossSqm.Value;
+            if (hasGroundCommercialFloor.HasValue) rentPolicy.HasGroundCommercialFloor = hasGroundCommercialFloor.Value;
+            if (ownerGivenApartments.HasValue && ownerGivenApartments.Value >= 0) rentPolicy.OwnerGivenApartments = ownerGivenApartments.Value;
             if (ownerSharePercent.HasValue && ownerSharePercent.Value >= 0) rentPolicy.OwnerSharePercent = ownerSharePercent.Value;
-            if (firmUnitCostPerSqm.HasValue && firmUnitCostPerSqm.Value >= 0) rentPolicy.FirmUnitCostPerSqm = firmUnitCostPerSqm.Value;
+            var parsedFirmCost = ParseFlexibleDouble(firmUnitCostPerSqm);
+            if (parsedFirmCost.HasValue && parsedFirmCost.Value >= 0) rentPolicy.FirmUnitCostPerSqm = (decimal)parsedFirmCost.Value;
             if (plannedNewShops.HasValue && plannedNewShops.Value >= 0)
             {
                 rentPolicy.PlannedNewShops = plannedNewShops.Value;
