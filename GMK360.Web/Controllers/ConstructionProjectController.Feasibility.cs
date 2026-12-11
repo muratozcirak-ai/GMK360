@@ -2008,7 +2008,7 @@ namespace GMK360.Web.Controllers
         [IgnoreAntiforgeryToken]
         public async Task<IActionResult> UpdateAnalysisImar(
             int id,
-            double? totalLandArea,
+            string? totalLandArea,
             int? totalFloors,
             int? targetTotalApartments,
             decimal? averageFlatSalePrice,
@@ -2026,14 +2026,23 @@ namespace GMK360.Web.Controllers
             int? rentDurationMonths,
             double? onayliEmsal,
             double? tabanOturumuTaks,
-            double? targetFlatGrossSqm)
+            double? targetFlatGrossSqm,
+            decimal? parcelFrontWidth,
+            decimal? parcelDepth,
+            decimal? preFrontSetback,
+            decimal? preRearSetback,
+            decimal? preLeftSetback,
+            decimal? preRightSetback,
+            string? entryPartnershipMode,
+            decimal? companyPartnershipSharePercent)
         {
             var agencyId = await GetUserAgencyIdAsync();
             if (agencyId == null) return Unauthorized();
             var project = await _context.ConstructionProjects
                 .FirstOrDefaultAsync(p => p.Id == id && p.AgencyId == agencyId.Value && !p.IsDeleted);
             if (project == null) return NotFound();
-            if (totalLandArea.HasValue && totalLandArea > 0) project.TotalLandArea = totalLandArea;
+            var parsedLandArea = ParseFlexibleDouble(totalLandArea);
+            if (parsedLandArea.HasValue && parsedLandArea.Value > 0) project.TotalLandArea = parsedLandArea.Value;
             if (totalFloors.HasValue) project.TotalFloors = totalFloors;
             if (targetTotalApartments.HasValue) project.TargetTotalApartments = targetTotalApartments;
             if (averageFlatSalePrice.HasValue) project.AverageFlatSalePrice = averageFlatSalePrice.Value;
@@ -2058,6 +2067,24 @@ namespace GMK360.Web.Controllers
             if (onayliEmsal.HasValue && onayliEmsal.Value > 0) rentPolicy.OnayliEmsal = (decimal)onayliEmsal.Value;
             if (tabanOturumuTaks.HasValue && tabanOturumuTaks.Value > 0) rentPolicy.TabanOturumuTaks = (decimal)tabanOturumuTaks.Value;
             if (targetFlatGrossSqm.HasValue && targetFlatGrossSqm.Value > 0) rentPolicy.TargetFlatGrossSqm = (int)Math.Round(targetFlatGrossSqm.Value);
+            if (parcelFrontWidth.HasValue && parcelFrontWidth.Value >= 0) rentPolicy.ParcelFrontWidth = parcelFrontWidth.Value;
+            if (parcelDepth.HasValue && parcelDepth.Value >= 0) rentPolicy.ParcelDepth = parcelDepth.Value;
+            if (preFrontSetback.HasValue && preFrontSetback.Value >= 0) rentPolicy.PreFrontSetback = preFrontSetback.Value;
+            if (preRearSetback.HasValue && preRearSetback.Value >= 0) rentPolicy.PreRearSetback = preRearSetback.Value;
+            if (preLeftSetback.HasValue && preLeftSetback.Value >= 0) rentPolicy.PreLeftSetback = preLeftSetback.Value;
+            if (preRightSetback.HasValue && preRightSetback.Value >= 0) rentPolicy.PreRightSetback = preRightSetback.Value;
+            if (!string.IsNullOrWhiteSpace(entryPartnershipMode))
+            {
+                rentPolicy.EntryPartnershipMode = entryPartnershipMode.Trim() == "Ortakli" ? "Ortakli" : "Tek";
+            }
+            if (companyPartnershipSharePercent.HasValue && companyPartnershipSharePercent.Value > 0 && companyPartnershipSharePercent.Value <= 100)
+            {
+                rentPolicy.CompanyPartnershipSharePercent = rentPolicy.EntryPartnershipMode == "Tek" ? 100m : companyPartnershipSharePercent.Value;
+            }
+            else if (rentPolicy.EntryPartnershipMode == "Tek")
+            {
+                rentPolicy.CompanyPartnershipSharePercent = 100m;
+            }
 
             project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(rentPolicy);
             await _context.SaveChangesAsync();

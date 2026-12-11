@@ -71,6 +71,15 @@ namespace GMK360.Core.DTOs.Construction
         // ====================================================================
         // 2. SAYFA (HIZLI ÖN ETÜD): TERAZİ & DÜKKAN / KİRA SİMÜLASYONU
         // ====================================================================
+        public decimal ParcelFrontWidth { get; set; } = 0m;
+        public decimal ParcelDepth { get; set; } = 0m;
+        public decimal PreFrontSetback { get; set; } = 5m;
+        public decimal PreRearSetback { get; set; } = 5m;
+        public decimal PreLeftSetback { get; set; } = 3m;
+        public decimal PreRightSetback { get; set; } = 3m;
+        public string EntryPartnershipMode { get; set; } = "Tek"; // "Tek" veya "Ortakli"
+        public decimal CompanyPartnershipSharePercent { get; set; } = 100m;
+
         public int UnitsPerFloor { get; set; } = 0;
         public int BasementFloors { get; set; } = 0;
         public decimal CoreLossSqm { get; set; } = 0m;

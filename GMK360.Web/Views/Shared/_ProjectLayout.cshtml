@@ -20,17 +20,27 @@
     if (rawPid != null) int.TryParse(rawPid.ToString(), out parsedPid);
 
     var pStatus = ViewData["ProjectStatus"] as ProjectStatus?;
-    if (parsedPid > 0 && (!pStatus.HasValue || ViewData["ProjectName"] == null))
+    string feasibilityDecisionStage = "";
+    if (parsedPid > 0)
     {
         var dbProj = DbContext.ConstructionProjects.AsNoTracking()
             .Where(x => x.Id == parsedPid)
-            .Select(x => new { x.Status, x.Name })
+            .Select(x => new { x.Status, x.Name, x.RentPolicyJson })
             .FirstOrDefault();
         if (dbProj != null)
         {
             if (!pStatus.HasValue) pStatus = dbProj.Status;
             if (ViewData["ProjectName"] == null) ViewData["ProjectName"] = dbProj.Name;
             if (ViewData["ProjectId"] == null) ViewData["ProjectId"] = parsedPid;
+            if (!string.IsNullOrWhiteSpace(dbProj.RentPolicyJson))
+            {
+                try
+                {
+                    var parsedPolicy = System.Text.Json.JsonSerializer.Deserialize<GMK360.Core.DTOs.Construction.ProjectRentPolicyDto>(dbProj.RentPolicyJson);
+                    feasibilityDecisionStage = parsedPolicy?.FeasibilityDecisionStage ?? "";
+                }
+                catch { }
+            }
         }
     }
 
@@ -575,27 +585,35 @@
                                         <i class="bi bi-chevron-right small text-muted opacity-50"></i>
                                     </a>
 
-                                    <!-- 4. Detaylı İnceleme -->
-                                    <a href="/ConstructionProject/Analysis/@pId" 
-                                       class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "Analysis" ? "btn-primary text-white" : "btn-light border text-dark")"
-                                       style="font-size: 0.80rem; @(currentAction == "Analysis" ? "background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 100%);" : "")">
-                                        <span class="d-flex align-items-center text-truncate">
-                                            <i class="bi bi-clipboard2-data me-2 fs-6 @(currentAction == "Analysis" ? "text-white" : "text-success")"></i>
-                                            <span class="text-truncate">Detaylı İnceleme</span>
-                                        </span>
-                                        <i class="bi bi-chevron-right small @(currentAction == "Analysis" ? "text-white opacity-75" : "text-muted opacity-50")"></i>
-                                    </a>
+                                    @{
+                                        bool isProposalUnlocked = string.Equals(feasibilityDecisionStage, "TeklifeUygun", StringComparison.OrdinalIgnoreCase)
+                                            || currentAction == "Analysis"
+                                            || currentAction == "Proposal";
+                                    }
+                                    @if (isProposalUnlocked)
+                                    {
+                                        <!-- 4. Detaylı İnceleme -->
+                                        <a href="/ConstructionProject/Analysis/@pId" 
+                                           class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "Analysis" ? "btn-primary text-white" : "btn-light border text-dark")"
+                                           style="font-size: 0.80rem; @(currentAction == "Analysis" ? "background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 100%);" : "")">
+                                            <span class="d-flex align-items-center text-truncate">
+                                                <i class="bi bi-clipboard2-data me-2 fs-6 @(currentAction == "Analysis" ? "text-white" : "text-success")"></i>
+                                                <span class="text-truncate">Detaylı İnceleme</span>
+                                            </span>
+                                            <i class="bi bi-chevron-right small @(currentAction == "Analysis" ? "text-white opacity-75" : "text-muted opacity-50")"></i>
+                                        </a>
 
-                                    <!-- 5. Teklif Hazırlama -->
-                                    <a href="/ConstructionProject/Proposal/@pId" 
-                                       class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "Proposal" ? "btn-primary text-white" : "btn-light border text-dark")"
-                                       style="font-size: 0.80rem; @(currentAction == "Proposal" ? "background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 100%);" : "")">
-                                        <span class="d-flex align-items-center text-truncate">
-                                            <i class="bi bi-file-earmark-spreadsheet me-2 fs-6 @(currentAction == "Proposal" ? "text-white" : "text-info")"></i>
-                                            <span class="text-truncate">Teklif Hazırlama</span>
-                                        </span>
-                                        <i class="bi bi-chevron-right small @(currentAction == "Proposal" ? "text-white opacity-75" : "text-muted opacity-50")"></i>
-                                    </a>
+                                        <!-- 5. Teklif Hazırlama -->
+                                        <a href="/ConstructionProject/Proposal/@pId" 
+                                           class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "Proposal" ? "btn-primary text-white" : "btn-light border text-dark")"
+                                           style="font-size: 0.80rem; @(currentAction == "Proposal" ? "background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 100%);" : "")">
+                                            <span class="d-flex align-items-center text-truncate">
+                                                <i class="bi bi-file-earmark-spreadsheet me-2 fs-6 @(currentAction == "Proposal" ? "text-white" : "text-info")"></i>
+                                                <span class="text-truncate">Teklif Hazırlama</span>
+                                            </span>
+                                            <i class="bi bi-chevron-right small @(currentAction == "Proposal" ? "text-white opacity-75" : "text-muted opacity-50")"></i>
+                                        </a>
+                                    }
 
                                     <!-- 6. Dosya Arşivi -->
                                     <a href="/ConstructionProject/Archive/@pId" 
@@ -618,10 +636,10 @@
                                 <!-- ADAY PROJE BİLGİLENDİRMESİ -->
                                 <div class="p-2 text-center">
                                     <span class="badge bg-warning bg-opacity-10 text-dark border border-warning px-2 py-1 rounded-pill fw-bold small w-100 text-wrap mb-1" style="font-size: 0.70rem;">
-                                        <i class="bi bi-search me-1 text-warning"></i> 1. Evre: Aday Proje Masası
+                                        <i class="bi bi-search me-1 text-warning"></i> @(isProposalUnlocked ? "1. Evre: Resmi Teklif Hazırlığı" : "1. Evre: Aday Adayı (Ön Etüd)")
                                     </span>
                                     <p class="text-muted mb-0" style="font-size: 0.72rem; line-height: 1.25;">
-                                        Ön Görüşme, Etüd & Teklif Aşaması
+                                        @(isProposalUnlocked ? "Röntgen & Resmi Teklif Masası Aktif" : "İlk keşif olumlu çıkınca Resmi Teklif açılır")
                                     </p>
                                 </div>
                             }
