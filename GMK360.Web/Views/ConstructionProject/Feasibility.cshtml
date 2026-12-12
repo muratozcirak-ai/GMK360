@@ -377,6 +377,7 @@
 
         <!-- FORM / PARAMETRE GİRİŞLERİ (3 NET ADIM) -->
         <form id="simForm" onsubmit="return false;">
+            @Html.AntiForgeryToken()
             <input type="hidden" name="id" value="@Model.Id" />
             <input type="hidden" name="projectId" value="@Model.Id" />
             <input type="hidden" name="ada" id="calcAda" value="@Model.Ada" />
@@ -1256,10 +1257,10 @@
 
         fetch('/ConstructionProject/UploadMissingStageOneDoc', {
             method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            headers: getCsrfHeaders(),
             body: fd
         })
-        .then(function (r) { return r.json(); })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (res) {
             if (res && res.success) {
                 if (res.status === 'Var' || hasFile) {
@@ -1286,55 +1287,67 @@
         });
     }
 
+    function getCsrfHeaders() {
+        var headers = { 'X-Requested-With': 'XMLHttpRequest' };
+        var token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+        if (token) headers['RequestVerificationToken'] = token;
+        return headers;
+    }
+
     function saveFeasibilityDecision(stage, redirectTarget) {
-        if (stage === 'TeklifeUygun' && redirectTarget) {
-            saveQuickContractorPlan(true);
-        }
+        var preSavePromise = (stage === 'TeklifeUygun' && redirectTarget)
+            ? saveQuickContractorPlan(true)
+            : Promise.resolve();
 
         var fd = new FormData();
         fd.append('projectId', '@Model.Id');
         fd.append('decisionStage', stage);
+        var token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+        if (token) fd.append('__RequestVerificationToken', token);
 
-        fetch('/ConstructionProject/SaveFeasibilityDecision', {
-            method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            body: fd
-        })
-        .then(function (r) { return r.json(); })
-        .then(function (res) {
-            if (res && res.success) {
-                var badge = document.getElementById('badgeFeasibilityDecision');
-                if (badge) {
-                    if (stage === 'ImarTalepEdildi') {
-                        badge.className = 'badge bg-primary text-white px-3 py-1.5 rounded-pill fw-bold';
-                        badge.innerText = 'Karar: İmar Çapı İstendi (Devam)';
-                    } else if (stage === 'BeklemeyeAlindi') {
-                        badge.className = 'badge bg-danger text-white px-3 py-1.5 rounded-pill fw-bold';
-                        badge.innerText = 'Karar: Kurtarmıyor / Beklemede';
-                    } else if (stage === 'TeklifeUygun') {
-                        badge.className = 'badge bg-success text-white px-3 py-1.5 rounded-pill fw-bold';
-                        badge.innerText = 'Karar: Teklif Aşamasına Geçer';
-                    } else if (stage === 'TeklifeUygunDegil') {
-                        badge.className = 'badge bg-danger text-white px-3 py-1.5 rounded-pill fw-bold';
-                        badge.innerText = 'Karar: Teklife Uygun Değil';
+        preSavePromise.finally(function () {
+            fetch('/ConstructionProject/SaveFeasibilityDecision', {
+                method: 'POST',
+                headers: getCsrfHeaders(),
+                body: fd
+            })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (res) {
+                if (res && res.success) {
+                    var badge = document.getElementById('badgeFeasibilityDecision');
+                    if (badge) {
+                        if (stage === 'ImarTalepEdildi') {
+                            badge.className = 'badge bg-primary text-white px-3 py-1.5 rounded-pill fw-bold';
+                            badge.innerText = 'Karar: İmar Çapı İstendi (Devam)';
+                        } else if (stage === 'BeklemeyeAlindi') {
+                            badge.className = 'badge bg-danger text-white px-3 py-1.5 rounded-pill fw-bold';
+                            badge.innerText = 'Karar: Kurtarmıyor / Beklemede';
+                        } else if (stage === 'TeklifeUygun') {
+                            badge.className = 'badge bg-success text-white px-3 py-1.5 rounded-pill fw-bold';
+                            badge.innerText = 'Karar: Teklif Aşamasına Geçer';
+                        } else if (stage === 'TeklifeUygunDegil') {
+                            badge.className = 'badge bg-danger text-white px-3 py-1.5 rounded-pill fw-bold';
+                            badge.innerText = 'Karar: Teklife Uygun Değil';
+                        }
                     }
+                    if (stage === 'TeklifeUygun' && redirectTarget) {
+                        var targetUrl = redirectTarget === 'Proposal'
+                            ? '/ConstructionProject/Proposal/@Model.Id'
+                            : '/ConstructionProject/Analysis/@Model.Id';
+                        window.location.href = targetUrl;
+                        return;
+                    }
+                    if (stage === 'ImarTalepEdildi') {
+                        alert('Ön etüt olumlu olarak işaretlendi ve Resmi İmar Durumu (İmar Çapı) Evraklar / Evrak Radarı takibinde "Kurumda / Talep Edildi" durumuna alındı.');
+                    }
+                } else {
+                    alert((res && res.message) || 'Karar kaydedilemedi.');
                 }
-                if (stage === 'TeklifeUygun' && redirectTarget) {
-                    var targetUrl = redirectTarget === 'Proposal'
-                        ? '/ConstructionProject/Proposal/@Model.Id'
-                        : '/ConstructionProject/Analysis/@Model.Id';
-                    window.location.href = targetUrl;
-                    return;
-                }
-                if (stage === 'ImarTalepEdildi') {
-                    alert('Ön etüt olumlu olarak işaretlendi ve Resmi İmar Durumu (İmar Çapı) Evraklar / Evrak Radarı takibinde "Kurumda / Talep Edildi" durumuna alındı.');
-                }
-            } else {
-                alert('Karar kaydedilemedi.');
-            }
-        })
-        .catch(function () {
-            alert('Karar kaydedilirken bağlantı hatası oluştu.');
+            })
+            .catch(function (err) {
+                console.error('SaveFeasibilityDecision error:', err);
+                alert('Karar kaydedilirken bağlantı hatası oluştu.');
+            });
         });
     }
 
@@ -2142,12 +2155,12 @@
         var statusEl = document.getElementById('simAutosaveStatus');
         if (statusEl) statusEl.innerHTML = '<span class="badge bg-warning text-dark px-2 py-1 small"><i class="bi bi-arrow-repeat spin me-1"></i>Kaydediliyor...</span>';
 
-        fetch('/ConstructionProject/UpdateAnalysisImar', {
+        return fetch('/ConstructionProject/UpdateAnalysisImar', {
             method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            headers: getCsrfHeaders(),
             body: formData
         })
-        .then(function (res) { return res.json(); })
+        .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
         .then(function (data) {
             if (statusEl) {
                 statusEl.innerHTML = '<span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1 small"><i class="bi bi-check2-circle me-1"></i>Ön Plan Projeye Kaydedildi</span>';
@@ -2785,9 +2798,13 @@
             longitude: lastFoundTkgmDto.centerLongitude
         };
 
+        var tkgmHeaders = { 'Content-Type': 'application/json' };
+        var tkgmToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+        if (tkgmToken) tkgmHeaders['RequestVerificationToken'] = tkgmToken;
+
         fetch('/ConstructionProject/ApplyTkgmParcelData', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: tkgmHeaders,
             body: JSON.stringify(payload)
         })
         .then(function (res) { return res.json(); })
