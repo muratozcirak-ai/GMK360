@@ -19,8 +19,14 @@
     int oldShops = Model.EskiDukkanSayisi ?? 0;
     double landArea = Model.TotalLandArea ?? 0;
     var rentPolicy = ViewBag.RentPolicy as GMK360.Core.DTOs.Construction.ProjectRentPolicyDto ?? Model.RentAndRontgenPolicy;
-    decimal ownerShare = rentPolicy.OwnerSharePercent > 0 ? rentPolicy.OwnerSharePercent : 50m;
-    decimal contractorShare = 100m - ownerShare;
+    decimal rawOwnerShare = rentPolicy.OwnerSharePercent;
+    if (rawOwnerShare > 100m && rawOwnerShare <= 1000m) rawOwnerShare = Math.Round(rawOwnerShare / 10m, 1);
+    if ((rawOwnerShare > 100m || rawOwnerShare <= 0m) && rentPolicy.OwnerGivenApartments > 0 && (Model.TargetTotalApartments ?? 0) > 0)
+    {
+        rawOwnerShare = Math.Round((decimal)rentPolicy.OwnerGivenApartments / Model.TargetTotalApartments!.Value * 100m, 1);
+    }
+    decimal ownerShare = rawOwnerShare > 0m && rawOwnerShare <= 100m ? rawOwnerShare : 50m;
+    decimal contractorShare = Math.Max(0m, 100m - ownerShare);
     decimal extraSiteTotal = rentPolicy.EstimatedShoringCost + rentPolicy.EstimatedRetainingWallCost + rentPolicy.EstimatedPilingCost + rentPolicy.EstimatedGroundwaterCost + rentPolicy.DemolitionExtraPolicyCost;
     string goDecision = rentPolicy.GoNoGoDecision ?? "CONDITIONAL_GO";
     string defaultShieldText = !string.IsNullOrWhiteSpace(rentPolicy.ContractShieldClauses)
@@ -271,9 +277,10 @@
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.74rem;">5. Isıtma & Döşeme Şap Yükü</label>
+                        <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.74rem;">5. Isıtma &amp; Doğalgaz Sistemi</label>
                         <select name="plumbingType" id="inputPlumbing" class="form-select form-select-sm fw-semibold border-info border-opacity-50">
                             <option value="Yerden_Isitma" selected="@(curPlumbing == "Yerden_Isitma" ? "selected" : null)">Yerden Isıtma + Gömme Rezervuar</option>
+                            <option value="Merkezi_Isitma_SicakSu_Ocak" selected="@(curPlumbing == "Merkezi_Isitma_SicakSu_Ocak" ? "selected" : null)">Merkezi Sistem (Kombisiz — Sadece Sıcak Su &amp; Ocak)</option>
                             <option value="Gomme" selected="@(curPlumbing == "Gomme" ? "selected" : null)">Kombi / Petek + Gömme Rezervuar</option>
                             <option value="Standart" selected="@(curPlumbing == "Standart" ? "selected" : null)">Standart Radyatör + Klasik Tesisat</option>
                         </select>
@@ -286,6 +293,28 @@
                             <option value="Sürme_Zift" selected="@(curFoundIns == "Sürme_Zift" ? "selected" : null)">Kristalize Sürme İzolasyon + drenaj</option>
                         </select>
                     </div>
+                </div>
+                <div class="mt-2 pt-2 border-top border-info border-opacity-25 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex flex-wrap gap-3 align-items-center">
+                        <span class="fw-bold small text-dark" style="font-size: 0.72rem;">Ortak Alan Donatıları:</span>
+                        <div class="form-check form-check-inline mb-0">
+                            <input class="form-check-input" type="checkbox" name="hasClosedParking" id="propHasClosedParking" value="true" @(rentPolicy.HasClosedParking ? "checked" : "") />
+                            <label class="form-check-label small fw-semibold" for="propHasClosedParking" style="font-size: 0.74rem;">Kapalı Otopark</label>
+                        </div>
+                        <div class="form-check form-check-inline mb-0">
+                            <input class="form-check-input" type="checkbox" name="hasShelter" id="propHasShelter" value="true" @(rentPolicy.HasShelter ? "checked" : "") />
+                            <label class="form-check-label small fw-semibold" for="propHasShelter" style="font-size: 0.74rem;">Sığınak</label>
+                        </div>
+                        <div class="form-check form-check-inline mb-0">
+                            <input class="form-check-input" type="checkbox" name="hasUnitStorage" id="propHasUnitStorage" value="true" @(rentPolicy.HasUnitStorage ? "checked" : "") />
+                            <label class="form-check-label small fw-semibold" for="propHasUnitStorage" style="font-size: 0.74rem;">Dairelere Ardiye/Kiler</label>
+                        </div>
+                        <div class="form-check form-check-inline mb-0">
+                            <input class="form-check-input" type="checkbox" name="hasChildPlayground" id="propHasChildPlayground" value="true" @(rentPolicy.HasChildPlayground ? "checked" : "") />
+                            <label class="form-check-label small fw-semibold" for="propHasChildPlayground" style="font-size: 0.74rem;">Çocuk Parkı &amp; Peyzaj</label>
+                        </div>
+                    </div>
+                    <input type="text" name="projectCharacterNotes" id="propCharacterNotes" class="form-control form-control-sm" style="max-width: 340px; font-size: 0.74rem;" value="@rentPolicy.ProjectCharacterNotes" placeholder="AutoCAD çizim notu (Örn: Ardiyeli / Merkezi sıcak su)..." />
                 </div>
             </div>
 

@@ -138,5 +138,12 @@ namespace GMK360.Core.DTOs.Construction
         public string GoNoGoDecision { get; set; } = "ConditionalGo"; // Go, ConditionalGo, NoGo
         public string? ContractShieldClauses { get; set; }
         public decimal BankGuaranteeRate { get; set; } = 10m;
+
+        // 7. Bölüm: Proje Genel Karakteri & AutoCAD Çizim Ön Bilgisi
+        public bool HasClosedParking { get; set; } = true;
+        public bool HasShelter { get; set; } = true;
+        public bool HasUnitStorage { get; set; } = false;
+        public bool HasChildPlayground { get; set; } = false;
+        public string? ProjectCharacterNotes { get; set; }
     }
 }

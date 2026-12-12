@@ -2034,28 +2034,28 @@ namespace GMK360.Web.Controllers
             string? imarNotlari,
             int? unitsPerFloor,
             int? basementFloors,
-            double? coreLossSqm,
-            decimal? ownerSharePercent,
+            string? coreLossSqm,
+            string? ownerSharePercent,
             string? firmUnitCostPerSqm,
             string? officialCostPerSqm,
             int? plannedNewShops,
             int? ownerGivenShops,
             int? ownerGivenApartments,
             bool? hasGroundCommercialFloor,
-            decimal? estimatedShopSalePrice,
+            string? estimatedShopSalePrice,
             bool? includeRentInFeasibility,
             int? rentDurationMonths,
-            double? onayliEmsal,
-            double? tabanOturumuTaks,
-            double? targetFlatGrossSqm,
-            decimal? parcelFrontWidth,
-            decimal? parcelDepth,
-            decimal? preFrontSetback,
-            decimal? preRearSetback,
-            decimal? preLeftSetback,
-            decimal? preRightSetback,
+            string? onayliEmsal,
+            string? tabanOturumuTaks,
+            string? targetFlatGrossSqm,
+            string? parcelFrontWidth,
+            string? parcelDepth,
+            string? preFrontSetback,
+            string? preRearSetback,
+            string? preLeftSetback,
+            string? preRightSetback,
             string? entryPartnershipMode,
-            decimal? companyPartnershipSharePercent)
+            string? companyPartnershipSharePercent)
         {
             var agencyId = await GetUserAgencyIdAsync();
             if (agencyId == null) return Unauthorized();
@@ -2076,10 +2076,16 @@ namespace GMK360.Web.Controllers
             var rentPolicy = project.RentAndRontgenPolicy;
             if (unitsPerFloor.HasValue && unitsPerFloor.Value >= 0) rentPolicy.UnitsPerFloor = unitsPerFloor.Value;
             if (basementFloors.HasValue && basementFloors.Value >= 0) rentPolicy.BasementFloors = basementFloors.Value;
-            if (coreLossSqm.HasValue && coreLossSqm.Value >= 0) rentPolicy.CoreLossSqm = (decimal)coreLossSqm.Value;
+            var parsedCoreLoss = ParseFlexibleDouble(coreLossSqm);
+            if (parsedCoreLoss.HasValue && parsedCoreLoss.Value >= 0) rentPolicy.CoreLossSqm = (decimal)parsedCoreLoss.Value;
             if (hasGroundCommercialFloor.HasValue) rentPolicy.HasGroundCommercialFloor = hasGroundCommercialFloor.Value;
             if (ownerGivenApartments.HasValue && ownerGivenApartments.Value >= 0) rentPolicy.OwnerGivenApartments = ownerGivenApartments.Value;
-            if (ownerSharePercent.HasValue && ownerSharePercent.Value >= 0) rentPolicy.OwnerSharePercent = ownerSharePercent.Value;
+            var parsedOwnerShare = ParseFlexibleDouble(ownerSharePercent);
+            if (parsedOwnerShare.HasValue && parsedOwnerShare.Value >= 0)
+            {
+                double normShare = parsedOwnerShare.Value > 100 && parsedOwnerShare.Value <= 1000 ? parsedOwnerShare.Value / 10.0 : parsedOwnerShare.Value;
+                rentPolicy.OwnerSharePercent = Math.Clamp((decimal)Math.Round(normShare, 1), 0m, 100m);
+            }
             var parsedFirmCost = ParseFlexibleDouble(firmUnitCostPerSqm);
             if (parsedFirmCost.HasValue && parsedFirmCost.Value >= 0) rentPolicy.FirmUnitCostPerSqm = (decimal)parsedFirmCost.Value;
             if (plannedNewShops.HasValue && plannedNewShops.Value >= 0)
@@ -2088,25 +2094,36 @@ namespace GMK360.Web.Controllers
                 project.TargetTotalShops = plannedNewShops.Value;
             }
             if (ownerGivenShops.HasValue && ownerGivenShops.Value >= 0) rentPolicy.OwnerGivenShops = ownerGivenShops.Value;
-            if (estimatedShopSalePrice.HasValue && estimatedShopSalePrice.Value >= 0) rentPolicy.EstimatedShopSalePrice = estimatedShopSalePrice.Value;
+            var parsedShopPrice = ParseFlexibleDouble(estimatedShopSalePrice);
+            if (parsedShopPrice.HasValue && parsedShopPrice.Value >= 0) rentPolicy.EstimatedShopSalePrice = (decimal)parsedShopPrice.Value;
             if (includeRentInFeasibility.HasValue) rentPolicy.IncludeRentInFeasibility = includeRentInFeasibility.Value;
             if (rentDurationMonths.HasValue && rentDurationMonths.Value >= 0) rentPolicy.RentDurationMonths = rentDurationMonths.Value;
-            if (onayliEmsal.HasValue && onayliEmsal.Value > 0) rentPolicy.OnayliEmsal = (decimal)onayliEmsal.Value;
-            if (tabanOturumuTaks.HasValue && tabanOturumuTaks.Value > 0) rentPolicy.TabanOturumuTaks = (decimal)tabanOturumuTaks.Value;
-            if (targetFlatGrossSqm.HasValue && targetFlatGrossSqm.Value > 0) rentPolicy.TargetFlatGrossSqm = (int)Math.Round(targetFlatGrossSqm.Value);
-            if (parcelFrontWidth.HasValue && parcelFrontWidth.Value >= 0) rentPolicy.ParcelFrontWidth = parcelFrontWidth.Value;
-            if (parcelDepth.HasValue && parcelDepth.Value >= 0) rentPolicy.ParcelDepth = parcelDepth.Value;
-            if (preFrontSetback.HasValue && preFrontSetback.Value >= 0) rentPolicy.PreFrontSetback = preFrontSetback.Value;
-            if (preRearSetback.HasValue && preRearSetback.Value >= 0) rentPolicy.PreRearSetback = preRearSetback.Value;
-            if (preLeftSetback.HasValue && preLeftSetback.Value >= 0) rentPolicy.PreLeftSetback = preLeftSetback.Value;
-            if (preRightSetback.HasValue && preRightSetback.Value >= 0) rentPolicy.PreRightSetback = preRightSetback.Value;
+            var parsedEmsal = ParseFlexibleDouble(onayliEmsal);
+            if (parsedEmsal.HasValue && parsedEmsal.Value > 0) rentPolicy.OnayliEmsal = (decimal)parsedEmsal.Value;
+            var parsedTaks = ParseFlexibleDouble(tabanOturumuTaks);
+            if (parsedTaks.HasValue && parsedTaks.Value > 0) rentPolicy.TabanOturumuTaks = (decimal)parsedTaks.Value;
+            var parsedTargetFlatSqm = ParseFlexibleDouble(targetFlatGrossSqm);
+            if (parsedTargetFlatSqm.HasValue && parsedTargetFlatSqm.Value > 0) rentPolicy.TargetFlatGrossSqm = (int)Math.Round(parsedTargetFlatSqm.Value);
+            var parsedFrontW = ParseFlexibleDouble(parcelFrontWidth);
+            if (parsedFrontW.HasValue && parsedFrontW.Value >= 0) rentPolicy.ParcelFrontWidth = (decimal)parsedFrontW.Value;
+            var parsedDepth = ParseFlexibleDouble(parcelDepth);
+            if (parsedDepth.HasValue && parsedDepth.Value >= 0) rentPolicy.ParcelDepth = (decimal)parsedDepth.Value;
+            var parsedSbFront = ParseFlexibleDouble(preFrontSetback);
+            if (parsedSbFront.HasValue && parsedSbFront.Value >= 0) rentPolicy.PreFrontSetback = (decimal)parsedSbFront.Value;
+            var parsedSbRear = ParseFlexibleDouble(preRearSetback);
+            if (parsedSbRear.HasValue && parsedSbRear.Value >= 0) rentPolicy.PreRearSetback = (decimal)parsedSbRear.Value;
+            var parsedSbLeft = ParseFlexibleDouble(preLeftSetback);
+            if (parsedSbLeft.HasValue && parsedSbLeft.Value >= 0) rentPolicy.PreLeftSetback = (decimal)parsedSbLeft.Value;
+            var parsedSbRight = ParseFlexibleDouble(preRightSetback);
+            if (parsedSbRight.HasValue && parsedSbRight.Value >= 0) rentPolicy.PreRightSetback = (decimal)parsedSbRight.Value;
             if (!string.IsNullOrWhiteSpace(entryPartnershipMode))
             {
                 rentPolicy.EntryPartnershipMode = entryPartnershipMode.Trim() == "Ortakli" ? "Ortakli" : "Tek";
             }
-            if (companyPartnershipSharePercent.HasValue && companyPartnershipSharePercent.Value > 0 && companyPartnershipSharePercent.Value <= 100)
+            var parsedCompShare = ParseFlexibleDouble(companyPartnershipSharePercent);
+            if (parsedCompShare.HasValue && parsedCompShare.Value > 0 && parsedCompShare.Value <= 100)
             {
-                rentPolicy.CompanyPartnershipSharePercent = rentPolicy.EntryPartnershipMode == "Tek" ? 100m : companyPartnershipSharePercent.Value;
+                rentPolicy.CompanyPartnershipSharePercent = rentPolicy.EntryPartnershipMode == "Tek" ? 100m : (decimal)parsedCompShare.Value;
             }
             else if (rentPolicy.EntryPartnershipMode == "Tek")
             {
@@ -2597,19 +2614,68 @@ namespace GMK360.Web.Controllers
             ViewBag.RentPolicy = project.RentAndRontgenPolicy;
             return View(project);
         }
+
+        // POST: /ConstructionProject/SaveProjectCharacter
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveProjectCharacter(
+            int projectId,
+            string? outerWallType,
+            string? facadeInsulation,
+            string? roofMaterial,
+            string? innerWallType,
+            string? plumbingType,
+            string? foundationInsulation,
+            bool hasClosedParking = false,
+            bool hasShelter = false,
+            bool hasUnitStorage = false,
+            bool hasChildPlayground = false,
+            string? projectCharacterNotes = null)
+        {
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+            var project = await _context.ConstructionProjects
+                .FirstOrDefaultAsync(p => p.Id == projectId && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            if (!string.IsNullOrWhiteSpace(outerWallType)) project.OuterWallType = outerWallType.Trim();
+            if (!string.IsNullOrWhiteSpace(facadeInsulation)) project.FacadeInsulation = facadeInsulation.Trim();
+            if (!string.IsNullOrWhiteSpace(roofMaterial))
+            {
+                project.RoofMaterial = roofMaterial.Trim();
+                project.RoofType = roofMaterial.Contains("Düz") || roofMaterial.Contains("Teras") ? "Düz_Teras" : "Kiremit";
+            }
+            if (!string.IsNullOrWhiteSpace(innerWallType)) project.InnerWallType = innerWallType.Trim();
+            if (!string.IsNullOrWhiteSpace(plumbingType)) project.PlumbingType = plumbingType.Trim();
+            if (!string.IsNullOrWhiteSpace(foundationInsulation)) project.FoundationInsulation = foundationInsulation.Trim();
+
+            var rentPolicy = project.RentAndRontgenPolicy;
+            rentPolicy.HasClosedParking = hasClosedParking;
+            rentPolicy.HasShelter = hasShelter;
+            rentPolicy.HasUnitStorage = hasUnitStorage;
+            rentPolicy.HasChildPlayground = hasChildPlayground;
+            rentPolicy.ProjectCharacterNotes = projectCharacterNotes?.Trim();
+
+            project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(rentPolicy);
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = "Bina genel karakteri (malzeme, ısıtma ve ortak alanlar) kaydedildi ve Teklif Hazırlama / Ön DNA ekranına aktarıldı.";
+            return RedirectToAction(nameof(Analysis), new { id = projectId });
+        }
+
         // POST: /ConstructionProject/SaveProjectProposal
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveProjectProposal(
             int projectId,
-            decimal? ownerSharePercent,
-            decimal? flatMonthlyRent,
-            decimal? flatRelocationFee,
-            decimal? shopMonthlyRent,
-            decimal? shopRelocationFee,
+            string? ownerSharePercent,
+            string? flatMonthlyRent,
+            string? flatRelocationFee,
+            string? shopMonthlyRent,
+            string? shopRelocationFee,
             int? rentDurationMonths,
-            decimal? firmUnitCostPerSqm,
-            decimal? bankGuaranteeRate,
+            string? firmUnitCostPerSqm,
+            string? bankGuaranteeRate,
             int? targetTotalApartments,
             int? plannedNewShops,
             int? ownerGivenShops,
@@ -2620,7 +2686,12 @@ namespace GMK360.Web.Controllers
             string? roofMaterial,
             string? innerWallType,
             string? plumbingType,
-            string? foundationInsulation)
+            string? foundationInsulation,
+            bool hasClosedParking = false,
+            bool hasShelter = false,
+            bool hasUnitStorage = false,
+            bool hasChildPlayground = false,
+            string? projectCharacterNotes = null)
         {
             var agencyId = await GetUserAgencyIdAsync();
             if (agencyId == null) return Unauthorized();
@@ -2629,14 +2700,25 @@ namespace GMK360.Web.Controllers
             if (project == null) return NotFound();
 
             var rentPolicy = project.RentAndRontgenPolicy;
-            if (ownerSharePercent.HasValue) rentPolicy.OwnerSharePercent = ownerSharePercent.Value;
-            if (flatMonthlyRent.HasValue) rentPolicy.FlatMonthlyRent = flatMonthlyRent.Value;
-            if (flatRelocationFee.HasValue) rentPolicy.FlatRelocationFee = flatRelocationFee.Value;
-            if (shopMonthlyRent.HasValue) rentPolicy.ShopMonthlyRent = shopMonthlyRent.Value;
-            if (shopRelocationFee.HasValue) rentPolicy.ShopRelocationFee = shopRelocationFee.Value;
+            var parsedShare = ParseFlexibleDouble(ownerSharePercent);
+            if (parsedShare.HasValue && parsedShare.Value >= 0)
+            {
+                double norm = parsedShare.Value > 100 && parsedShare.Value <= 1000 ? parsedShare.Value / 10.0 : parsedShare.Value;
+                rentPolicy.OwnerSharePercent = Math.Clamp((decimal)Math.Round(norm, 1), 0m, 100m);
+            }
+            var parsedFlatRent = ParseFlexibleDouble(flatMonthlyRent);
+            if (parsedFlatRent.HasValue) rentPolicy.FlatMonthlyRent = (decimal)Math.Max(0, parsedFlatRent.Value);
+            var parsedFlatReloc = ParseFlexibleDouble(flatRelocationFee);
+            if (parsedFlatReloc.HasValue) rentPolicy.FlatRelocationFee = (decimal)Math.Max(0, parsedFlatReloc.Value);
+            var parsedShopRent = ParseFlexibleDouble(shopMonthlyRent);
+            if (parsedShopRent.HasValue) rentPolicy.ShopMonthlyRent = (decimal)Math.Max(0, parsedShopRent.Value);
+            var parsedShopReloc = ParseFlexibleDouble(shopRelocationFee);
+            if (parsedShopReloc.HasValue) rentPolicy.ShopRelocationFee = (decimal)Math.Max(0, parsedShopReloc.Value);
             if (rentDurationMonths.HasValue && rentDurationMonths.Value > 0) rentPolicy.RentDurationMonths = rentDurationMonths.Value;
-            if (firmUnitCostPerSqm.HasValue && firmUnitCostPerSqm.Value > 0) rentPolicy.FirmUnitCostPerSqm = firmUnitCostPerSqm.Value;
-            if (bankGuaranteeRate.HasValue && bankGuaranteeRate.Value >= 0) rentPolicy.BankGuaranteeRate = bankGuaranteeRate.Value;
+            var parsedFirmCost = ParseFlexibleDouble(firmUnitCostPerSqm);
+            if (parsedFirmCost.HasValue && parsedFirmCost.Value > 0) rentPolicy.FirmUnitCostPerSqm = (decimal)parsedFirmCost.Value;
+            var parsedBankGuarantee = ParseFlexibleDouble(bankGuaranteeRate);
+            if (parsedBankGuarantee.HasValue && parsedBankGuarantee.Value >= 0) rentPolicy.BankGuaranteeRate = (decimal)parsedBankGuarantee.Value;
             if (targetTotalApartments.HasValue && targetTotalApartments.Value > 0) project.TargetTotalApartments = targetTotalApartments.Value;
             if (plannedNewShops.HasValue && plannedNewShops.Value >= 0)
             {
@@ -2658,6 +2740,11 @@ namespace GMK360.Web.Controllers
             if (!string.IsNullOrWhiteSpace(innerWallType)) project.InnerWallType = innerWallType.Trim();
             if (!string.IsNullOrWhiteSpace(plumbingType)) project.PlumbingType = plumbingType.Trim();
             if (!string.IsNullOrWhiteSpace(foundationInsulation)) project.FoundationInsulation = foundationInsulation.Trim();
+            rentPolicy.HasClosedParking = hasClosedParking;
+            rentPolicy.HasShelter = hasShelter;
+            rentPolicy.HasUnitStorage = hasUnitStorage;
+            rentPolicy.HasChildPlayground = hasChildPlayground;
+            if (projectCharacterNotes != null) rentPolicy.ProjectCharacterNotes = projectCharacterNotes.Trim();
 
             project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(rentPolicy);
             await _context.SaveChangesAsync();
