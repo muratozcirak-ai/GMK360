@@ -1791,7 +1791,15 @@ namespace GMK360.Web.Controllers
                 .Where(q => q.SourceModule == "PhaseZeroDocument" && docIds.Contains(q.SourceReferenceId))
                 .ToListAsync();
 
+            var analysisTenderModules = new[] { "DemolitionSalvage", "AnalysisShoring", "AnalysisRetaining", "AnalysisPiling" };
+            var analysisTenders = await _context.B2BQuoteRequests
+                .Include(q => q.Invites).ThenInclude(i => i.NetworkContact)
+                .Where(q => analysisTenderModules.Contains(q.SourceModule) && q.SourceReferenceId == project.Id)
+                .OrderByDescending(q => q.CreatedAt)
+                .ToListAsync();
+
             ViewBag.Quotes = quoteRequests;
+            ViewBag.AnalysisTenders = analysisTenders;
             ViewBag.RealizedDocIds = realizedDocIds;
             ViewBag.InitialDocs = allDocs;
             ViewBag.TotalOfficialFee = allDocs.Sum(d => d.DocumentFee ?? 0);
@@ -1819,6 +1827,7 @@ namespace GMK360.Web.Controllers
             ViewBag.OnayliEmsal = rentPolicy.OnayliEmsal;
             ViewBag.TabanOturumuTaks = rentPolicy.TabanOturumuTaks;
             ViewBag.ImarNotlari = project.PublicDescription;
+            ViewBag.OfficialCostFallback = 18500m;
             return View(project);
         }
                         // POST: /ConstructionProject/SaveProjectRentPolicy
@@ -2113,6 +2122,114 @@ namespace GMK360.Web.Controllers
             TempData["SuccessMessage"] = "İmar ve kapasite analizi başarıyla kaydedildi.";
             return RedirectToAction(nameof(Analysis), new { id = id });
         }
+        // POST: /ConstructionProject/CreateAnalysisB2BTender
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateAnalysisB2BTender(int projectId, string tenderCategory)
+        {
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+
+            var project = await _context.ConstructionProjects
+                .FirstOrDefaultAsync(p => p.Id == projectId && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            var categoryMap = new Dictionary<string, (string Module, string TitleSuffix, string Desc, string FlashMsg)>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["demolition"] = (
+                    "DemolitionSalvage",
+                    "Eski Bina Yıkım & Enkaz/Hurda İhalesi",
+                    $"{project.Name} ({project.Ada} Ada / {project.Parsel} Parsel, {(project.EskiKatSayisi ?? 0)} Kat / {(project.EskiDaireSayisi ?? 0) + (project.EskiDukkanSayisi ?? 0)} Bölüm) binasının yıkım ve hafriyat işi için hurda karşılığı üste alınacak veya talep edilecek net bedel teklifi.",
+                    "Yıkım & Enkaz ihalesi açıldı! Şimdi B2B Satın Alma üzerinden birden fazla yıkım firmasından teklif isteyebilirsiniz."
+                ),
+                ["shoring"] = (
+                    "AnalysisShoring",
+                    "Komşu Bina İksa & Şev Destekleme İhalesi",
+                    $"{project.Name} ({project.TotalLandArea ?? 0:N0} m² arsa) temel kazısı öncesi komşu yapıları koruyacak iksa / kuyu temel imalatı için firmalardan gerçek maliyet teklifi toplanmaktadır.",
+                    "Komşu Bina & İksa ihalesi açıldı! İlgili zemin/iksa firmalarını davet edebilirsiniz."
+                ),
+                ["retaining"] = (
+                    "AnalysisRetaining",
+                    "Perde Beton & İstinat Duvarı İhalesi",
+                    $"{project.Name} ({project.TotalLandArea ?? 0:N0} m² arsa) zemin etüdü ve arsa kotuna göre yapılacak perde beton / istinat duvarı imalatı için uygulama teklifleri toplanmaktadır.",
+                    "Perde Beton / İstinat ihalesi açıldı! Birden fazla firmadan teklif isteyebilirsiniz."
+                ),
+                ["piling"] = (
+                    "AnalysisPiling",
+                    "Fore Kazık & Zemin İyileştirme İhalesi",
+                    $"{project.Name} ({project.TotalLandArea ?? 0:N0} m² arsa) resmi zemin etüdüne göre gereken fore kazık / jet-grout / temel altı iyileştirme işleri için uzman firmalardan teklif talep edilmektedir.",
+                    "Fore Kazık & Zemin İyileştirme ihalesi açıldı! İlgili firmalardan gerçek fiyat toplayabilirsiniz."
+                )
+            };
+
+            if (!categoryMap.TryGetValue((tenderCategory ?? "").Trim(), out var spec))
+            {
+                TempData["ErrorMessage"] = "Geçersiz ihale kategorisi.";
+                return RedirectToAction(nameof(Analysis), new { id = projectId });
+            }
+
+            // Varsa açık (Draft / Published) mevcut ihaleyi doğrudan aç; yoksa yeni B2B ihalesi oluştur
+            var existingTender = await _context.B2BQuoteRequests
+                .Where(q => q.SourceModule == spec.Module && q.SourceReferenceId == projectId && q.Status != "Cancelled")
+                .OrderByDescending(q => q.CreatedAt)
+                .FirstOrDefaultAsync();
+
+            if (existingTender != null)
+            {
+                return RedirectToAction("Details", "B2BPurchasing", new { id = existingTender.Id });
+            }
+
+            var user = await _userManager.GetUserAsync(User);
+            var quoteRequest = new GMK360.Core.Entities.B2B.B2BQuoteRequest
+            {
+                RequesterAgencyId = agencyId.Value,
+                RequesterUserId = user?.Id ?? "ProjeYöneticisi",
+                SourceModule = spec.Module,
+                SourceReferenceId = projectId,
+                Title = $"{project.Name} - {spec.TitleSuffix}",
+                Description = spec.Desc,
+                Deadline = DateTime.UtcNow.AddDays(7),
+                Status = "Draft",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _context.B2BQuoteRequests.Add(quoteRequest);
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = spec.FlashMsg;
+            return RedirectToAction("Details", "B2BPurchasing", new { id = quoteRequest.Id });
+        }
+
+        // POST: /ConstructionProject/SaveDemolitionDeal
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveDemolitionDeal(int projectId, string? demolitionDealType, string? demolitionNetAmount)
+        {
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+            var project = await _context.ConstructionProjects
+                .FirstOrDefaultAsync(p => p.Id == projectId && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            var policy = project.RentAndRontgenPolicy;
+            if (!string.IsNullOrWhiteSpace(demolitionDealType))
+            {
+                policy.DemolitionDealType = demolitionDealType.Trim();
+            }
+            var parsedAmt = ParseFlexibleDouble(demolitionNetAmount);
+            policy.DemolitionNetAmount = policy.DemolitionDealType == "KafaKafaya" ? 0m : (decimal)Math.Max(0, parsedAmt ?? 0);
+
+            project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
+            await _context.SaveChangesAsync();
+
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+            {
+                return Json(new { success = true, dealType = policy.DemolitionDealType, netAmount = policy.DemolitionNetAmount });
+            }
+            TempData["SuccessMessage"] = "Yıkım & enkaz anlaşma bilgisi kaydedildi.";
+            return RedirectToAction(nameof(Analysis), new { id = projectId });
+        }
+
         // POST: /ConstructionProject/SaveAnalysisRontgen
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -2130,6 +2247,8 @@ namespace GMK360.Web.Controllers
             string? demolitionExecutionMode,
             bool requireDemolitionShield = false,
             decimal? demolitionExtraPolicyCost = null,
+            string? demolitionDealType = null,
+            decimal? demolitionNetAmount = null,
             string? landSlopeStatus = null,
             double? retainingWallHeightMeters = null,
             decimal? estimatedRetainingWallCost = null,
@@ -2174,6 +2293,8 @@ namespace GMK360.Web.Controllers
             if (!string.IsNullOrWhiteSpace(demolitionExecutionMode)) rentPolicy.DemolitionExecutionMode = demolitionExecutionMode.Trim();
             rentPolicy.RequireDemolitionShield = requireDemolitionShield;
             if (demolitionExtraPolicyCost.HasValue) rentPolicy.DemolitionExtraPolicyCost = demolitionExtraPolicyCost.Value;
+            if (!string.IsNullOrWhiteSpace(demolitionDealType)) rentPolicy.DemolitionDealType = demolitionDealType.Trim();
+            if (demolitionNetAmount.HasValue) rentPolicy.DemolitionNetAmount = Math.Max(0m, demolitionNetAmount.Value);
 
             if (!string.IsNullOrWhiteSpace(landSlopeStatus)) rentPolicy.LandSlopeStatus = landSlopeStatus.Trim();
             if (retainingWallHeightMeters.HasValue) rentPolicy.RetainingWallHeightMeters = (decimal)retainingWallHeightMeters.Value;

@@ -116,6 +116,8 @@ namespace GMK360.Core.DTOs.Construction
         public string DemolitionExecutionMode { get; set; } = "DisaridanYikimFirmasi"; // DisaridanYikimFirmasi, KendiBunyemizde
         public bool RequireDemolitionShield { get; set; } = false;
         public decimal DemolitionExtraPolicyCost { get; set; } = 0m;
+        public string DemolitionDealType { get; set; } = "Belirlenmedi"; // Belirlenmedi, KafaKafaya, UsteGelir, UsteMaliyet, KendiBunyemizde
+        public decimal DemolitionNetAmount { get; set; } = 0m;
 
         // 4) Zemin, İstinat ve Kazık Risk Masası
         public string LandSlopeStatus { get; set; } = "DuzArsa"; // DuzArsa, MeyilliSevliArsa
