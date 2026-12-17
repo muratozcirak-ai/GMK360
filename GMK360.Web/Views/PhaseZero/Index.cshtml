@@ -9,7 +9,7 @@
 <div class="d-none">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FAZ 0 Yönetim Masası - @ViewData["ProjectName"]</title>
+    <title>Resmi Evrak &amp; Ruhsat Masası - @ViewData["ProjectName"]</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -33,12 +33,20 @@
 
     <div class="header-bar d-flex justify-content-between align-items-center">
         <div>
-            <h4 class="mb-0 fw-bold"><i class="bi bi-rocket-takeoff me-2"></i> FAZ 0: Operasyon, Bürokrasi ve İhale Masası</h4>
+            <h4 class="mb-0 fw-bold"><i class="bi bi-file-earmark-lock-fill me-2"></i> Resmi Evrak, Ruhsat &amp; Bürokrasi Masası</h4>
             <p class="mb-0 text-white-50 small mt-1">@ViewData["ProjectName"] - Yasal Evrak, İzin ve Sözleşme Takibi</p>
         </div>
         <div>
-            <a href="/ModuleDocumentRule/Index" class="btn btn-light btn-sm fw-bold me-2 text-primary shadow-sm"><i class="bi bi-database-gear me-1"></i> Merkez Havuz Kuralları</a>
-            <button type="button" class="btn btn-outline-light btn-sm fw-bold me-2" onclick="checkTemplateUpdates(@ViewData["ProjectId"])"><i class="bi bi-layers-half me-1"></i> Şablon Farkları</button>
+            <div class="btn-group me-2">
+                <button type="button" class="btn btn-outline-light btn-sm fw-bold dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-gear me-1"></i> Havuz Ayarları
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li><a class="dropdown-item small fw-semibold" href="/ModuleDocumentRule/Index"><i class="bi bi-database-gear text-primary me-2"></i>Merkez Havuz Kuralları</a></li>
+                    <li><button type="button" class="dropdown-item small fw-semibold" onclick="checkTemplateUpdates(@ViewData["ProjectId"])"><i class="bi bi-layers-half text-info me-2"></i>Şablon Farkları</button></li>
+                </ul>
+            </div>
+
             <button type="button" class="btn btn-danger btn-sm fw-bold me-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#addCustomDocModal"><i class="bi bi-plus-lg me-1"></i> Özel Evrak Ekle</button>
             <form method="post" action="/PhaseZero/SyncDocs/@ViewData["ProjectId"]" class="d-inline">
                     @Html.AntiForgeryToken()
@@ -46,7 +54,13 @@
                     <i class="bi bi-arrow-repeat me-1"></i> Havuzdan Senkronize Et
                 </button>
             </form>
-            <a href="/ConstructionProject/Details/@ViewData["ProjectId"]" class="btn btn-light btn-sm fw-bold shadow-sm"><i class="bi bi-arrow-left me-1"></i> Proje Panosuna Dön</a>
+            @{
+                var pStatusObj = ViewData["ProjectStatus"] as GMK360.Core.Entities.Construction.ProjectStatus?;
+                bool isPlanlamaStage = pStatusObj == GMK360.Core.Entities.Construction.ProjectStatus.Anlasma_Yapildi;
+                string backUrl = isPlanlamaStage ? $"/ConstructionProject/DesignBrief/{ViewData["ProjectId"]}" : $"/ConstructionProject/Details/{ViewData["ProjectId"]}";
+                string backLabel = isPlanlamaStage ? "Çizim Şartnamesine Dön" : "Proje Panosuna Dön";
+            }
+            <a href="@backUrl" class="btn btn-light btn-sm fw-bold shadow-sm"><i class="bi bi-arrow-left me-1"></i> @backLabel</a>
         </div>
     </div>
 
@@ -59,7 +73,7 @@
             var totalFee = Model.Sum(x => x.DocumentFee ?? 0);
             var totalAdditional = Model.Sum(x => x.AdditionalCost ?? 0);
             var grandTotal = totalFee + totalAdditional;
-            var completedCount = Model.Count(x => x.Status == "Tamamlandı");
+            var completedCount = Model.Count(x => x.Status == "Alındı" || x.Status == "Tamamlandı");
             var totalCount = Model.Count();
             var percentage = totalCount > 0 ? (completedCount * 100) / totalCount : 0;
 
@@ -68,7 +82,7 @@
                     <div class="card border-0 shadow-sm rounded-4 bg-primary text-white h-100">
                         <div class="card-body p-4 d-flex justify-content-between align-items-center">
                             <div>
-                                <h6 class="fw-bold mb-1 opacity-75">TOPLAM FAZ-0 MALİYETİ</h6>
+                                <h6 class="fw-bold mb-1 opacity-75">TOPLAM EVRAK &amp; RUHSAT MALİYETİ</h6>
                                 <h3 class="fw-bold mb-0">@grandTotal.ToString("N2") ₺</h3>
                             </div>
                             <div class="bg-white bg-opacity-25 rounded-circle p-3">
@@ -176,7 +190,7 @@
         {
             <div class="alert alert-info shadow-sm p-4 text-center rounded-4 border-0">
                 <i class="bi bi-info-circle text-primary" style="font-size: 3rem;"></i>
-                <h4 class="fw-bold mt-3">Bu projede henüz hiç Faz 0 evrağı bulunmuyor.</h4>
+                <h4 class="fw-bold mt-3">Bu projede henüz hiç resmi evrak bulunmuyor.</h4>
                 <p class="text-muted">Projeniz için Merkez Kütüphane kurallarını işleterek evrak ağacını oluşturabilirsiniz.</p>
                 <form method="post" action="/PhaseZero/SyncDocs/@ViewData["ProjectId"]">
                     @Html.AntiForgeryToken()
@@ -632,7 +646,7 @@
                 <div class="col-md-12">
                     <label class="form-label fw-bold text-dark"><i class="bi bi-link-45deg"></i> İlgili İmalat Fazı (Ön Koşul Bağlantısı)</label>
                     <select class="form-select border-primary" name="linkedPhaseCategory" id="modalLinkedPhase">
-                        <option value="">-- Bağlantı Yok (Sadece Faz 0) --</option>
+                        <option value="">-- Bağlantı Yok (Sadece Resmi Evrak Takibi) --</option>
                         <option value="0">Faz 1: Yıkım ve Zemin Hazırlığı</option>
                         <option value="1">Faz 2: Temel ve Alt Yapı</option>
                         <option value="2">Faz 3: Kaba İnşaat (Karkas)</option>
@@ -958,7 +972,7 @@
                 <form method="post" action="/PhaseZero/AddCustomDoc">
                     <input type="hidden" name="projectId" value="@ViewData["ProjectId"]" />
                     <div class="modal-header bg-danger text-white border-0 rounded-top-4">
-                        <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle-fill me-2"></i> Projeye Özel Faz 0 Evrağı / Süreci Ekle</h5>
+                        <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle-fill me-2"></i> Projeye Özel Resmi Evrak / Süreç Ekle</h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body p-4">
