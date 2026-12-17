@@ -29,9 +29,64 @@
     decimal contractorShare = Math.Max(0m, 100m - ownerShare);
     decimal extraSiteTotal = rentPolicy.EstimatedShoringCost + rentPolicy.EstimatedRetainingWallCost + rentPolicy.EstimatedPilingCost + rentPolicy.EstimatedGroundwaterCost + rentPolicy.DemolitionExtraPolicyCost;
     string goDecision = rentPolicy.GoNoGoDecision ?? "CONDITIONAL_GO";
+
+    string rawNizam = rentPolicy.AdjacentBuildingRisk ?? "";
+    string nizamLabel = rawNizam.StartsWith("Ayrik", StringComparison.OrdinalIgnoreCase) || rawNizam.StartsWith("Ayrık", StringComparison.OrdinalIgnoreCase)
+        ? "Ayrık Nizam (Risk Yok)"
+        : (rawNizam.StartsWith("TekYandan", StringComparison.OrdinalIgnoreCase) || rawNizam.StartsWith("Tek Yandan", StringComparison.OrdinalIgnoreCase)
+            ? "Tek Yandan Bitişik"
+            : (rawNizam.StartsWith("IkiYandan", StringComparison.OrdinalIgnoreCase) || rawNizam.StartsWith("İki Yandan", StringComparison.OrdinalIgnoreCase)
+                ? "İki Yandan Bitişik"
+                : (string.IsNullOrWhiteSpace(rawNizam) ? "Belirtilmedi" : rawNizam)));
+
+    string rawYikim = rentPolicy.DemolitionExecutionMode ?? "";
+    string yikimLabel = rawYikim.StartsWith("Disaridan", StringComparison.OrdinalIgnoreCase) || rawYikim.StartsWith("Dışarıdan", StringComparison.OrdinalIgnoreCase)
+        ? "Dışarıdan Yıkım İhalesi"
+        : "Kendi Bünyemizde";
+
+    string rawGroundPayer = rentPolicy.ExtraGroundCostPayer ?? "";
+    string groundPayerLabel;
+    string groundPayerShortLabel;
+    if (rawGroundPayer.StartsWith("TamamiMaliklereAit", StringComparison.OrdinalIgnoreCase) || rawGroundPayer.StartsWith("Sözleşmeye", StringComparison.OrdinalIgnoreCase))
+    {
+        groundPayerLabel = "maliklere / sözleşme şartnamesine göre";
+        groundPayerShortLabel = "Malik / Şartname";
+    }
+    else if (rawGroundPayer.StartsWith("ArsaSahipleriIlePaylasilir", StringComparison.OrdinalIgnoreCase) || rawGroundPayer.StartsWith("Yarı", StringComparison.OrdinalIgnoreCase))
+    {
+        groundPayerLabel = "arsa sahipleriyle paylaşım";
+        groundPayerShortLabel = "Ortak Paylaşım";
+    }
+    else
+    {
+        groundPayerLabel = "müteahhit firma tarafından karşılanacak";
+        groundPayerShortLabel = "Müteahhit";
+    }
+
     string defaultShieldText = !string.IsNullOrWhiteSpace(rentPolicy.ContractShieldClauses)
         ? rentPolicy.ContractShieldClauses
-        : "• [YIKIM & KOMŞU BİNA GÜVENCE ŞARTI]: Yıkım işlemi başlamadan önce bitişik/komşu binalar için Noter Delil Tespiti yaptırılacak ve Komşu Mali Mesuliyet Klozlu All-Risk Sigorta Poliçesi düzenlenecektir.\n• [ZEMİN, İSTİNAT VE İKSA MALİYET KALKANI]: Resmi zemin etüdü sonucunda çıkabilecek ekstra fore kazık, istinat duvarı ve ağır iksa maliyetleri (" + rentPolicy.ExtraGroundCostPayer + ") esasına göre yürütülecektir.\n• [KİRA & TAHLİYE BAŞLANGIÇ KALKANI]: Kira yardımları, tüm maliklerin (%100) noter sözleşmesini imzalayıp binayı boş ve ilişiği kesilmiş olarak teslim ettiği tarihte başlar.";
+            .Replace("(ArsaSahipleriIlePaylasilir)", "(" + groundPayerLabel + ")")
+            .Replace("ArsaSahipleriIlePaylasilir", groundPayerLabel)
+            .Replace("TamamiMaliklereAit", "maliklere / sözleşme şartnamesine göre")
+            .Replace("MuteahhitUstlenir", "müteahhit firma tarafından karşılanacak")
+        : "• [YIKIM & KOMŞU BİNA GÜVENCE ŞARTI]: Yıkım işlemi başlamadan önce bitişik/komşu binalar için Noter Delil Tespiti yaptırılacak ve Komşu Mali Mesuliyet Klozlu All-Risk Sigorta Poliçesi düzenlenecektir.\n• [ZEMİN, İSTİNAT VE İKSA MALİYET KALKANI]: Resmi zemin etüdü sonucunda çıkabilecek ekstra fore kazık, istinat duvarı ve ağır iksa maliyetleri (" + groundPayerLabel + ") esasına göre yürütülecektir.\n• [KİRA & TAHLİYE BAŞLANGIÇ KALKANI]: Kira yardımları, tüm maliklerin (%100) noter sözleşmesini imzalayıp binayı boş ve ilişiği kesilmiş olarak teslim ettiği tarihte başlar.";
+
+    var commonAreaList = new List<string>();
+    if (rentPolicy.HasClosedParking) commonAreaList.Add("kapalı otopark");
+    if (rentPolicy.HasShelter) commonAreaList.Add("sığınak");
+    if (rentPolicy.HasUnitStorage) commonAreaList.Add("her daireye özel ardiye/kiler");
+    if (rentPolicy.HasChildPlayground) commonAreaList.Add("çocuk oyun alanı ve peyzaj");
+    string commonAreasPhrase = commonAreaList.Count > 0 ? string.Join(", ", commonAreaList) : "ortak yaşam alanları";
+    string heatingPhrase = string.Equals(Model.PlumbingType, "Merkezi_Isitma_SicakSu_Ocak", StringComparison.OrdinalIgnoreCase)
+        ? "merkezi ısıtma ve merkezi sıcak su sistemi"
+        : "yerden ısıtma ve modern mekanik tesisat";
+    int deliveryMonths = rentPolicy.RentDurationMonths > 0 ? rentPolicy.RentDurationMonths : 18;
+    string noteSuffix = !string.IsNullOrWhiteSpace(rentPolicy.ProjectCharacterNotes)
+        ? $" Özel imalat tercihi olarak \"{rentPolicy.ProjectCharacterNotes}\" esas alınacaktır."
+        : "";
+    string defaultSummaryText = !string.IsNullOrWhiteSpace(Model.PublicDescription)
+        ? Model.PublicDescription
+        : $"Sayın Malikler Kurulu,\n{cityName} ili, {distName} ilçesi, {neighName} Mahallesi sınırları içerisinde yer alan {Model.Ada} Ada / {Model.Parsel} Parsel üzerindeki yapınız için hazırlanan sade ve şeffaf teklif özetimizdir.\nYeni yapımız C35/45 sınıfı hazır beton, B420C nervürlü demir, {heatingPhrase}, birinci sınıf ısı-su yalıtımı, {commonAreasPhrase} standartlarıyla {deliveryMonths} ay teslim süresi taahhüdü altında anahtar teslimi inşa edilecektir.{noteSuffix}";
 }
 
 <!-- KOMPAKT PROJE BAŞLIK ŞERİDİ (TEK SATIR & SIFIR DİKEY İSRAF) -->
@@ -91,13 +146,13 @@
             </span>
         }
         <span class="badge bg-light text-dark border px-2 py-1 rounded-pill" style="font-size: 0.72rem;">
-            <i class="bi bi-bricks text-primary me-1"></i>Nizam: <b>@rentPolicy.AdjacentBuildingRisk</b>
+            <i class="bi bi-bricks text-primary me-1"></i>Nizam: <b>@nizamLabel</b>
         </span>
         <span class="badge bg-light text-dark border px-2 py-1 rounded-pill" style="font-size: 0.72rem;">
-            <i class="bi bi-cone-striped text-warning me-1"></i>Yıkım: <b>@(rentPolicy.DemolitionExecutionMode.StartsWith("Dışarıdan") ? "Dışarıdan İhale" : "Kendi Bünyemizde")</b>
+            <i class="bi bi-cone-striped text-warning me-1"></i>Yıkım: <b>@yikimLabel</b>
         </span>
         <span class="badge bg-light text-dark border px-2 py-1 rounded-pill" style="font-size: 0.72rem;">
-            <i class="bi bi-layers-half text-danger me-1"></i>Ekstra Saha/Zemin/İksa: <b>@extraSiteTotal.ToString("N0") ₺</b> (@(rentPolicy.ExtraGroundCostPayer.StartsWith("Sözleşmeye") ? "Malik/Şartname" : (rentPolicy.ExtraGroundCostPayer.StartsWith("Yarı") ? "%50-%50" : "Müteahhit")))
+            <i class="bi bi-layers-half text-danger me-1"></i>Ekstra Saha/Zemin/İksa: <b>@extraSiteTotal.ToString("N0") ₺</b> (@groundPayerShortLabel)
         </span>
     </div>
     <a href="/ConstructionProject/Analysis/@Model.Id" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.72rem;">
@@ -321,10 +376,15 @@
             <!-- 1.3 ALT BÖLÜM: RESMİ TEKLİF METNİ VE SÖZLEŞME KALKANI MADDELERİ -->
             <div class="row g-2 mb-3">
                 <div class="col-lg-6">
-                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.80rem;">
-                        <i class="bi bi-card-text text-primary me-1"></i>Teklif Ön Yazısı & Maliklere Sunulacak Teknik Şartname Özeti
-                    </label>
-                    <textarea name="proposalSummaryText" id="inputProposalSummary" class="form-control rounded-3" rows="4" style="font-size: 0.80rem;">@(!string.IsNullOrWhiteSpace(Model.PublicDescription) ? Model.PublicDescription : $"Sayın Malikler Kurulu,\n{cityName} ili, {distName} ilçesi, {neighName} Mahallesi sınırları içerisinde yer alan {Model.Ada} Ada / {Model.Parsel} Parsel üzerindeki yapınız için hazırlanan resmi teklifimizdir. Projemiz C35/45 sınıfı hazır beton, B420C nervürlü donatı çeliği, birinci sınıf ısı ve su yalıtımı, kapalı otopark ve modern mimari ile anahtar teslimi olarak inşa edilecektir.")</textarea>
+                    <div class="d-flex justify-content-between align-items-center mb-1 gap-2 flex-wrap">
+                        <label class="form-label fw-bold small text-dark mb-0" style="font-size: 0.80rem;">
+                            <i class="bi bi-card-text text-primary me-1"></i>Teklif Ön Yazısı & Maliklere Sunulacak Teknik Şartname Özeti
+                        </label>
+                        <button type="button" class="btn btn-outline-primary rounded-pill px-2 py-0 fw-bold" style="font-size: 0.69rem;" onclick="regeneratePlainProposalSummary()" title="Üstteki oran, kira, Ön DNA ve ortak alan seçimlerinden anlaşılır sade metin oluşturur">
+                            <i class="bi bi-magic me-1"></i>Seçimlerden Sade Metin Üret
+                        </button>
+                    </div>
+                    <textarea name="proposalSummaryText" id="inputProposalSummary" class="form-control rounded-3" rows="4" style="font-size: 0.80rem;">@defaultSummaryText</textarea>
                 </div>
                 <div class="col-lg-6">
                     <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.80rem;">
@@ -368,6 +428,57 @@
         if (badgeEl) badgeEl.innerHTML = '<i class="bi bi-pie-chart me-1"></i>Paylaşım: %' + malik + ' Malik / %' + mut.toFixed(1).replace('.0', '') + ' Müteahhit';
     }
 
+    function escapeHtmlSafe(val) {
+        return String(val || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function getSelectedCommonAreasText() {
+        var items = [];
+        if (document.getElementById('propHasClosedParking')?.checked) items.push('Kapalı Otopark');
+        if (document.getElementById('propHasShelter')?.checked) items.push('Sığınak');
+        if (document.getElementById('propHasUnitStorage')?.checked) items.push('Dairelere Ardiye/Kiler');
+        if (document.getElementById('propHasChildPlayground')?.checked) items.push('Çocuk Parkı & Peyzaj');
+        return items.length > 0 ? items.join(', ') : 'Standart ortak alanlar';
+    }
+
+    function regeneratePlainProposalSummary() {
+        var malikOran = document.getElementById('inputMalikOran')?.value || '50';
+        var mutOran = document.getElementById('inputMuteahhitOran')?.value || '50';
+        var yeniDaire = document.getElementById('inputYeniDaire')?.value || '0';
+        var yeniDukkan = document.getElementById('inputYeniDukkan')?.value || '0';
+        var malikDukkan = document.getElementById('inputMalikDukkan')?.value || '0';
+        var teslimAy = document.getElementById('inputTeslimAy')?.value || '18';
+        var teminat = document.getElementById('inputTeminatOran')?.value || '10';
+        var kiraVal = parseFloat(document.getElementById('inputKiraYardimi')?.value || '0');
+        var tasinmaVal = parseFloat(document.getElementById('inputTasinmaYardimi')?.value || '0');
+        var plumbingTxt = document.getElementById('inputPlumbing')?.selectedOptions[0]?.text || 'Yerden Isıtma';
+        var facadeTxt = document.getElementById('inputFacadeIns')?.selectedOptions[0]?.text || 'Isı Yalıtımlı Cephe';
+        var commonAreas = getSelectedCommonAreasText();
+        var charNotes = (document.getElementById('propCharacterNotes')?.value || '').trim();
+
+        var kiraLine = kiraVal > 0
+            ? ('Aylık daire başı ' + kiraVal.toLocaleString('tr-TR') + ' TL kira desteği ve ' + tasinmaVal.toLocaleString('tr-TR') + ' TL taşınma yardımı sağlanacaktır.')
+            : 'Kira ve taşınma yardımı tutarları malik bazlı anlaşma listesine göre ödenecektir.';
+
+        var dukkanPart = parseInt(yeniDukkan, 10) > 0
+            ? (' + ' + yeniDukkan + ' adet dükkan (' + malikDukkan + ' adedi maliklere)')
+            : '';
+
+        var text = 'Sayın Malikler Kurulu,\n' +
+            @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{cityName} ili, {distName} ilçesi, {neighName} Mahallesi {Model.Ada} Ada / {Model.Parsel} Parsel")) +
+            ' üzerindeki yapınız için sadeleştirilmiş kat karşılığı resmi teklif özetimizdir.\n' +
+            '• Paylaşım & Üretim: Yeni projede planlanan ' + yeniDaire + ' daire' + dukkanPart + ' üzerinden %' + malikOran + ' Arsa Sahibi / %' + mutOran + ' Müteahhit paylaşımı önerilmektedir.\n' +
+            '• Kira, Süre & Güvence: ' + kiraLine + ' İnşaat teslim süresi ruhsat sonrası ' + teslimAy + ' ay olup %' + teminat + ' banka teminatı sunulacaktır.\n' +
+            '• Yapı & Donatı Standartları: C35/45 hazır beton, ' + facadeTxt + ', ' + plumbingTxt + ' ile ' + commonAreas + ' donatıları eksiksiz uygulanacaktır.' +
+            (charNotes ? ('\n• Mimari & Özel Not: ' + charNotes) : '');
+
+        var box = document.getElementById('inputProposalSummary');
+        if (box) box.value = text;
+    }
+
     function printOfficialProposalLetter() {
         var malikOran = document.getElementById('inputMalikOran').value;
         var mutOran = document.getElementById('inputMuteahhitOran').value;
@@ -378,14 +489,16 @@
         var yeniDaire = document.getElementById('inputYeniDaire').value;
         var yeniDukkan = document.getElementById('inputYeniDukkan').value;
         var malikDukkan = document.getElementById('inputMalikDukkan').value;
-        var summary = document.getElementById('inputProposalSummary').value.replace(/\n/g, '<br/>');
-        var shields = document.getElementById('inputShieldClauses').value.replace(/\n/g, '<br/>');
+        var summary = escapeHtmlSafe(document.getElementById('inputProposalSummary').value).replace(/\n/g, '<br/>');
+        var shields = escapeHtmlSafe(document.getElementById('inputShieldClauses').value).replace(/\n/g, '<br/>');
         var outerWallTxt = document.getElementById('inputOuterWall').selectedOptions[0].text;
         var facadeInsTxt = document.getElementById('inputFacadeIns').selectedOptions[0].text;
         var roofMatTxt = document.getElementById('inputRoofMat').selectedOptions[0].text;
         var innerWallTxt = document.getElementById('inputInnerWall').selectedOptions[0].text;
         var plumbingTxt = document.getElementById('inputPlumbing').selectedOptions[0].text;
         var foundInsTxt = document.getElementById('inputFoundIns').selectedOptions[0].text;
+        var commonAreasTxt = escapeHtmlSafe(getSelectedCommonAreasText());
+        var charNotesTxt = escapeHtmlSafe((document.getElementById('propCharacterNotes')?.value || '').trim());
 
         var w = window.open('', '_blank', 'width=900,height=800');
         var html = '<!DOCTYPE html><' + 'html lang="tr"><' + 'head><meta charset="utf-8"><title>Resmi Teklif Mektubu - ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Name ?? "")) + '</title>' +
@@ -402,7 +515,8 @@
             '<table><tr><th>Yapı Elemanı</th><th>Seçilen Teknik Sistem</th><th>Yapı Elemanı</th><th>Seçilen Teknik Sistem</th></tr>' +
             '<tr><td><b>Dış Duvar Sistemi</b></td><td>' + outerWallTxt + '</td><td><b>Cephe & Isı Yalıtımı</b></td><td>' + facadeInsTxt + '</td></tr>' +
             '<tr><td><b>Çatı Sistemi</b></td><td>' + roofMatTxt + '</td><td><b>İç Bölme Duvarlar</b></td><td>' + innerWallTxt + '</td></tr>' +
-            '<tr><td><b>Isıtma & Sıhhi Tesisat</b></td><td>' + plumbingTxt + '</td><td><b>Temel & Bodrum Yalıtımı</b></td><td>' + foundInsTxt + '</td></tr></table>' +
+            '<tr><td><b>Isıtma & Sıhhi Tesisat</b></td><td>' + plumbingTxt + '</td><td><b>Temel & Bodrum Yalıtımı</b></td><td>' + foundInsTxt + '</td></tr>' +
+            '<tr><td><b>Ortak & Sosyal Alanlar</b></td><td colspan="3">' + commonAreasTxt + (charNotesTxt ? (' — <i>Not: ' + charNotesTxt + '</i>') : '') + '</td></tr></table>' +
             '<div class="shield"><h3>4. Teknik Şartname & Sözleşme Güvence (Kalkan) Maddeleri</h3><div>' + shields + '</div></div>' +
             '<div style="margin-top:36px;display:flex;justify-content:space-between;font-size:13px;"><div><b>Yüklenici Firma Yetkilisi</b><br/><br/>İmza / Kaşe</div><div><b>Apartman / Site Yönetimi (Malikler Temsilcisi)</b><br/><br/>İmza</div></div>' +
             '<' + '/body><' + '/html>';
@@ -421,6 +535,8 @@
         var foundInsTxt = document.getElementById('inputFoundIns').selectedOptions[0].text;
         var yeniDaire = document.getElementById('inputYeniDaire').value;
         var yeniDukkan = document.getElementById('inputYeniDukkan').value;
+        var commonAreasTxt = escapeHtmlSafe(getSelectedCommonAreasText());
+        var charNotesTxt = escapeHtmlSafe((document.getElementById('propCharacterNotes')?.value || '').trim());
 
         var w = window.open('', '_blank', 'width=900,height=780');
         var html = '<!DOCTYPE html><' + 'html lang="tr"><' + 'head><meta charset="utf-8"><title>Mühendislik Ön DNA Föyü - ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Name ?? "")) + '</title>' +
@@ -433,7 +549,8 @@
             '<tr><td><b>4. İç Bölme Duvarlar</b></td><td><b>' + innerWallTxt + '</b></td><td>Döşeme yayılı hareketli/zati duvar yükleri bu malzemeye göre statik modele girilecektir.</td></tr>' +
             '<tr><td><b>5. Isıtma & Döşeme Şapı</b></td><td><b>' + plumbingTxt + '</b></td><td>Kat yüksekliği net kotu ve döşeme kaplama/şap kalınlığı yükü bu seçime göre hesaplanacaktır.</td></tr>' +
             '<tr><td><b>6. Temel & Perde Yalıtımı</b></td><td><b>' + foundInsTxt + '</b></td><td>Radye temel grobeton/koruma betonu ve bodrum perde kesit detayında uygulanacaktır.</td></tr>' +
-            '<tr><td><b>7. Hedef Bağımsız Bölüm</b></td><td><b>' + yeniDaire + ' Daire + ' + yeniDukkan + ' Dükkan</b></td><td>Mimari avan yerleşim ve otopark/sığınak hesabı baz adedi.</td></tr></table>' +
+            '<tr><td><b>7. Hedef Bağımsız Bölüm</b></td><td><b>' + yeniDaire + ' Daire + ' + yeniDukkan + ' Dükkan</b></td><td>Mimari avan yerleşim ve otopark/sığınak hesabı baz adedi.</td></tr>' +
+            '<tr><td><b>8. Ortak & Sosyal Alanlar</b></td><td><b>' + commonAreasTxt + '</b></td><td>' + (charNotesTxt ? ('<b>Mimari / AutoCAD Çizim Notu:</b> ' + charNotesTxt) : 'Bodrum otopark/sığınak/ardiye ve bahçe peyzaj yerleşim kurgusu bu donatılara göre çizilecektir.') + '</td></tr></table>' +
             '<div class="note"><b>Önemli Not:</b> Bu föy, mimari avan/uygulama projesi ve statik betonarme hesaplarına başlanmadan önce yüklenici firma tarafından belirlenen <b>Ön DNA</b> kararlarını içerir. Statik zati yüklerin (duvar, şap, çatı) gereksiz emniyet katsayılarıyla demir/beton metrajını şişirmemesi için yukarıdaki malzeme birim ağırlıkları esas alınmalıdır.</div>' +
             '<div style="margin-top:40px;display:flex;justify-content:space-between;font-size:13px;"><div><b>Yüklenici / Proje Müdürü</b><br/><br/>İmza</div><div><b>Mimar / Statik Proje Mühendisi</b><br/><br/>İmza</div></div>' +
             '<' + '/body><' + '/html>';
