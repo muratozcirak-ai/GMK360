@@ -2507,6 +2507,191 @@
 
     }
 
+    var imarAutosaveTimer = null;
+    var projectLat = @(Model.Latitude.HasValue ? Model.Latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "40.927732");
+    var projectLng = @(Model.Longitude.HasValue ? Model.Longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "29.164158");
+    var lastFoundTkgmModalDto = null;
+    var tkgmModalMapInstance = null;
+    var tkgmModalPolyLayer = null;
+
+    function recalculateCapacity() {
+        var area = parseFloat((document.getElementById('calcLandArea')?.value || '0').replace(',', '.')) || 0;
+        var emsal = parseFloat((document.getElementById('calcEmsal')?.value || '0').replace(',', '.')) || 0;
+        var taks = parseFloat((document.getElementById('calcTaks')?.value || '0').replace(',', '.')) || 0;
+        var flatSqm = parseFloat((document.getElementById('calcFlatSqm')?.value || '100').replace(',', '.')) || 100;
+        var oldUnitsCount = @oldUnits;
+
+        var totalBuildingArea = (area > 0 && emsal > 0) ? Math.round(area * emsal) : 0;
+        var groundBaseArea = (area > 0 && taks > 0) ? Math.round(area * taks) : 0;
+        var estUnits = (totalBuildingArea > 0 && flatSqm > 0) ? Math.floor(totalBuildingArea / flatSqm) : 0;
+        var surplus = estUnits - oldUnitsCount;
+
+        var elTot = document.getElementById('resTotalBuildingArea');
+        if (elTot) elTot.innerText = totalBuildingArea.toLocaleString('tr-TR') + ' m²';
+        var elGnd = document.getElementById('resGroundBaseArea');
+        if (elGnd) elGnd.innerText = groundBaseArea.toLocaleString('tr-TR') + ' m²';
+        var elEst = document.getElementById('resEstimatedUnits');
+        if (elEst) elEst.innerText = '~' + estUnits + ' Daire';
+        var elSur = document.getElementById('resSurplusUnits');
+        if (elSur) {
+            elSur.innerText = (surplus >= 0 ? '+' : '') + surplus + ' Daire';
+            elSur.className = surplus >= 0 ? 'fw-bold text-success mb-0' : 'fw-bold text-danger mb-0';
+        }
+        var elSumUnits = document.getElementById('resSummaryUnits');
+        if (elSumUnits) elSumUnits.innerText = estUnits + ' Daire';
+        var elSumBadge = document.getElementById('resSummaryBadge');
+        if (elSumBadge) {
+            elSumBadge.innerText = estUnits > 0 ? (estUnits + ' Daire (~' + totalBuildingArea.toLocaleString('tr-TR') + ' m²)') : 'Veri Bekleniyor';
+        }
+        var elHiddenUnits = document.getElementById('hiddenTargetUnits');
+        if (elHiddenUnits && estUnits > 0) elHiddenUnits.value = estUnits;
+    }
+
+    function triggerImarAutosave() {
+        if (imarAutosaveTimer) clearTimeout(imarAutosaveTimer);
+        imarAutosaveTimer = setTimeout(function () {
+            var form = document.getElementById('imarForm');
+            if (!form) return;
+            var fd = new FormData(form);
+            fetch('/ConstructionProject/UpdateAnalysisImar', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res && res.success) {
+                    var ind = document.getElementById('imarSaveIndicator');
+                    if (ind) {
+                        ind.style.display = 'inline-block';
+                        setTimeout(function () { ind.style.display = 'none'; }, 1800);
+                    }
+                }
+            }).catch(function () {});
+        }, 900);
+    }
+
+    function downloadImarPdf() {
+        var area = parseFloat((document.getElementById('calcLandArea')?.value || '0').replace(',', '.')) || 0;
+        var emsal = parseFloat((document.getElementById('calcEmsal')?.value || '0').replace(',', '.')) || 0;
+        var floors = parseInt(document.getElementById('calcTotalFloors')?.value) || 0;
+        var flatSqm = parseInt(document.getElementById('calcFlatSqm')?.value) || 100;
+        var form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/ConstructionProject/ExportFeasibilityPdfWithMap';
+        form.target = '_blank';
+        function addH(n, v) { var i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; form.appendChild(i); }
+        addH('projectId', '@Model.Id');
+        addH('totalFloors', floors);
+        addH('flatSqm', flatSqm);
+        addH('imarNotlari', 'Resmi İmar Analizi: Arsa ' + area + ' m², Emsal ' + emsal + ', Kat ' + floors);
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+    }
+
+    function openTkgmModal() {
+        var el = document.getElementById('tkgmModal');
+        if (el) bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+
+    function renderTkgmModalResult(parcel) {
+        lastFoundTkgmModalDto = parcel;
+        var elAlan = document.getElementById('modalResAlan');
+        var elNitelik = document.getElementById('modalResNitelik');
+        var elIl = document.getElementById('modalResIlIlce');
+        var elMah = document.getElementById('modalResMahalle');
+        var elAP = document.getElementById('modalResAdaParsel');
+        var elPaf = document.getElementById('modalResPafta');
+        var btnApply = document.getElementById('btnApplyTkgmModal');
+        if (elAlan) elAlan.innerText = (parcel.alan || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 }) + ' m²';
+        if (elNitelik) elNitelik.innerText = parcel.nitelik || 'Arsa';
+        if (elIl) elIl.innerText = (parcel.ilAd || '-') + ' / ' + (parcel.ilceAd || '-');
+        if (elMah) elMah.innerText = parcel.mahalleAd || '-';
+        if (elAP) elAP.innerText = (parcel.ada || '-') + ' / ' + (parcel.parsel || '-');
+        if (elPaf) elPaf.innerText = parcel.pafta || '-';
+        if (btnApply) btnApply.disabled = false;
+
+        try {
+            var mapDiv = document.getElementById('tkgmModalMap');
+            if (mapDiv && typeof L !== 'undefined') {
+                if (!tkgmModalMapInstance) {
+                    tkgmModalMapInstance = L.map('tkgmModalMap').setView([parcel.centerLatitude || projectLat, parcel.centerLongitude || projectLng], 18);
+                    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(tkgmModalMapInstance);
+                }
+                setTimeout(function () { tkgmModalMapInstance.invalidateSize(); }, 200);
+                if (tkgmModalPolyLayer) tkgmModalMapInstance.removeLayer(tkgmModalPolyLayer);
+                var rawGeo = parcel.geoJson || parcel.geoJsonCoordinates;
+                if (rawGeo) {
+                    var parsed = typeof rawGeo === 'string' ? JSON.parse(rawGeo) : rawGeo;
+                    tkgmModalPolyLayer = L.geoJSON(parsed, { style: { color: '#dc3545', weight: 3, fillColor: '#ffc107', fillOpacity: 0.3 } }).addTo(tkgmModalMapInstance);
+                    tkgmModalMapInstance.fitBounds(tkgmModalPolyLayer.getBounds(), { padding: [20, 20] });
+                }
+            }
+        } catch (e) {}
+    }
+
+    function queryTkgmByCoordinates(lat, lng) {
+        var sp = document.getElementById('tkgmLoadingSpinner');
+        var errEl = document.getElementById('tkgmErrorAlert');
+        if (sp) sp.style.display = 'block';
+        if (errEl) errEl.style.display = 'none';
+        fetch('/ConstructionProject/QueryTkgmParcel?projectId=@Model.Id&lat=' + encodeURIComponent(lat) + '&lng=' + encodeURIComponent(lng))
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (sp) sp.style.display = 'none';
+                if (d && d.success && d.parcel) renderTkgmModalResult(d.parcel);
+                else {
+                    if (errEl) { errEl.style.display = 'block'; document.getElementById('tkgmErrorText').innerText = (d && d.message) || 'Parsel bulunamadı.'; }
+                }
+            })
+            .catch(function () { if (sp) sp.style.display = 'none'; });
+    }
+
+    function queryTkgmByAdaParselForm() {
+        var mId = document.getElementById('modalQueryMahalleId')?.value || '';
+        var ada = document.getElementById('modalQueryAda')?.value || '';
+        var parsel = document.getElementById('modalQueryParsel')?.value || '';
+        var sp = document.getElementById('tkgmLoadingSpinner');
+        var errEl = document.getElementById('tkgmErrorAlert');
+        if (sp) sp.style.display = 'block';
+        if (errEl) errEl.style.display = 'none';
+        fetch('/ConstructionProject/QueryTkgmParcel?projectId=@Model.Id&mahalleId=' + encodeURIComponent(mId) + '&ada=' + encodeURIComponent(ada) + '&parsel=' + encodeURIComponent(parsel))
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (sp) sp.style.display = 'none';
+                if (d && d.success && d.parcel) renderTkgmModalResult(d.parcel);
+                else {
+                    if (errEl) { errEl.style.display = 'block'; document.getElementById('tkgmErrorText').innerText = (d && d.message) || 'Parsel bulunamadı.'; }
+                }
+            })
+            .catch(function () { if (sp) sp.style.display = 'none'; });
+    }
+
+    function applyTkgmToProject() {
+        if (!lastFoundTkgmModalDto) return;
+        var rawGeo = lastFoundTkgmModalDto.geoJson || lastFoundTkgmModalDto.geoJsonCoordinates || null;
+        var geoStr = rawGeo ? (typeof rawGeo === 'string' ? rawGeo : JSON.stringify(rawGeo)) : null;
+        var csrf = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+        fetch('/ConstructionProject/ApplyTkgmParcelData', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrf },
+            body: JSON.stringify({
+                projectId: @Model.Id,
+                ada: lastFoundTkgmModalDto.ada,
+                parsel: lastFoundTkgmModalDto.parsel,
+                area: lastFoundTkgmModalDto.alan,
+                geoJson: geoStr,
+                latitude: lastFoundTkgmModalDto.centerLatitude,
+                longitude: lastFoundTkgmModalDto.centerLongitude
+            })
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            if (res && res.success) window.location.reload();
+        });
+    }
+
     function setupCollapseToggle(collapseId, btnTextId, iconId) {
 
         var el = document.getElementById(collapseId);
