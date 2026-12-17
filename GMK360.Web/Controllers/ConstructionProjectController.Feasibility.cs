@@ -2752,6 +2752,107 @@ namespace GMK360.Web.Controllers
             TempData["SuccessMessage"] = "Resmi teklif parametreleri, Ön DNA (statik/mimari mühendislik kararları) ve sözleşme şartname maddeleri başarıyla kaydedildi.";
             return RedirectToAction(nameof(Proposal), new { id = projectId });
         }
+
+        private async Task PopulateLocationNamesAsync(ConstructionProject project)
+        {
+            if (project.CityId.HasValue)
+            {
+                var city = await _context.Cities.FirstOrDefaultAsync(c => c.Id == project.CityId.Value);
+                ViewBag.CityName = city?.Name;
+            }
+            if (project.DistrictId.HasValue)
+            {
+                var dist = await _context.Districts.FirstOrDefaultAsync(d => d.Id == project.DistrictId.Value);
+                ViewBag.DistrictName = dist?.Name;
+            }
+            if (project.NeighborhoodId.HasValue)
+            {
+                var neigh = await _context.Neighborhoods.FirstOrDefaultAsync(n => n.Id == project.NeighborhoodId.Value);
+                ViewBag.NeighborhoodName = neigh?.Name;
+            }
+        }
+
+        // GET: /ConstructionProject/DesignBrief/5
+        public async Task<IActionResult> DesignBrief(int? id)
+        {
+            if (id == null) return NotFound();
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+
+            var project = await _context.ConstructionProjects
+                .Include(p => p.BinaYoneticisi)
+                .Include(p => p.Agency)
+                .FirstOrDefaultAsync(p => p.Id == id && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            ViewData["ProjectId"] = project.Id;
+            ViewData["ProjectName"] = project.Name;
+            ViewData["ProjectStatus"] = project.Status;
+            await PopulateLocationNamesAsync(project);
+
+            ViewBag.StakeholderCount = await _context.ProjectStakeholders
+                .CountAsync(s => s.ProjectId == id && !s.IsDeleted);
+            ViewBag.RentPolicy = project.RentAndRontgenPolicy;
+            return View(project);
+        }
+
+        // POST: /ConstructionProject/SaveDesignBrief
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveDesignBrief(
+            int projectId,
+            string? outerWallType,
+            string? facadeInsulation,
+            string? roofMaterial,
+            string? innerWallType,
+            string? plumbingType,
+            string? foundationInsulation,
+            bool hasClosedParking = false,
+            bool hasShelter = false,
+            bool hasUnitStorage = false,
+            bool hasChildPlayground = false,
+            string? projectCharacterNotes = null,
+            string? designUnitMixBrief = null,
+            string? architectContactBrief = null,
+            bool isDesignBriefApproved = false)
+        {
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+
+            var project = await _context.ConstructionProjects
+                .FirstOrDefaultAsync(p => p.Id == projectId && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            if (!string.IsNullOrWhiteSpace(outerWallType)) project.OuterWallType = outerWallType.Trim();
+            if (!string.IsNullOrWhiteSpace(facadeInsulation)) project.FacadeInsulation = facadeInsulation.Trim();
+            if (!string.IsNullOrWhiteSpace(roofMaterial))
+            {
+                project.RoofMaterial = roofMaterial.Trim();
+                project.RoofType = roofMaterial.Contains("Düz") || roofMaterial.Contains("Teras") ? "Düz_Teras" : "Kiremit";
+            }
+            if (!string.IsNullOrWhiteSpace(innerWallType)) project.InnerWallType = innerWallType.Trim();
+            if (!string.IsNullOrWhiteSpace(plumbingType)) project.PlumbingType = plumbingType.Trim();
+            if (!string.IsNullOrWhiteSpace(foundationInsulation)) project.FoundationInsulation = foundationInsulation.Trim();
+
+            var rentPolicy = project.RentAndRontgenPolicy;
+            rentPolicy.HasClosedParking = hasClosedParking;
+            rentPolicy.HasShelter = hasShelter;
+            rentPolicy.HasUnitStorage = hasUnitStorage;
+            rentPolicy.HasChildPlayground = hasChildPlayground;
+            rentPolicy.ProjectCharacterNotes = projectCharacterNotes?.Trim();
+            rentPolicy.DesignUnitMixBrief = designUnitMixBrief?.Trim();
+            rentPolicy.ArchitectContactBrief = architectContactBrief?.Trim();
+            rentPolicy.IsDesignBriefApproved = isDesignBriefApproved;
+
+            project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(rentPolicy);
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = isDesignBriefApproved
+                ? "Çizim şartnamesi ve mühendis talimatı onaylanıp kaydedildi."
+                : "Çizim şartnamesi ve Ön DNA kararları kaydedildi.";
+            return RedirectToAction(nameof(DesignBrief), new { id = projectId });
+        }
+
         // GET: /ConstructionProject/Finance/5
         public async Task<IActionResult> Finance(int? id)
         {

@@ -145,5 +145,10 @@ namespace GMK360.Core.DTOs.Construction
         public bool HasUnitStorage { get; set; } = false;
         public bool HasChildPlayground { get; set; } = false;
         public string? ProjectCharacterNotes { get; set; }
+
+        // 2. Evre (Anlaşma Yapıldı): Çizim Şartnamesi & Mimar Talimatı
+        public string? DesignUnitMixBrief { get; set; }
+        public string? ArchitectContactBrief { get; set; }
+        public bool IsDesignBriefApproved { get; set; } = false;
     }
 }

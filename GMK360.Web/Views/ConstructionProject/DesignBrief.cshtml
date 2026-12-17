@@ -1,0 +1,413 @@
+@model GMK360.Core.Entities.Construction.ConstructionProject
+@using GMK360.Core.Entities.Construction
+@using GMK360.Core.DTOs.Construction
+
+@{
+    ViewData["Title"] = "Çizim Şartnamesi & Anlaşma Özeti: " + Model.Name;
+    ViewData["ProjectId"] = Model.Id;
+    ViewData["ProjectName"] = Model.Name;
+    ViewData["ProjectStatus"] = Model.Status;
+    Layout = "_ProjectLayout";
+
+    string cityName = ViewBag.CityName as string ?? "İl Seçilmedi";
+    string distName = ViewBag.DistrictName as string ?? "İlçe Seçilmedi";
+    string neighName = ViewBag.NeighborhoodName as string ?? "";
+    int stakeholderCount = ViewBag.StakeholderCount != null ? (int)ViewBag.StakeholderCount : 0;
+    var rentPolicy = ViewBag.RentPolicy as ProjectRentPolicyDto ?? Model.RentAndRontgenPolicy;
+    var pList = Model.PartnerList;
+
+    // Paylaşım oranını normalize et
+    decimal rawOwnerShare = rentPolicy.OwnerSharePercent;
+    if (rawOwnerShare > 100m && rawOwnerShare <= 1000m) rawOwnerShare = Math.Round(rawOwnerShare / 10m, 1);
+    if ((rawOwnerShare > 100m || rawOwnerShare <= 0m) && rentPolicy.OwnerGivenApartments > 0 && (Model.TargetTotalApartments ?? 0) > 0)
+    {
+        rawOwnerShare = Math.Round((decimal)rentPolicy.OwnerGivenApartments / Model.TargetTotalApartments!.Value * 100m, 1);
+    }
+    decimal ownerShare = rawOwnerShare > 0m && rawOwnerShare <= 100m ? rawOwnerShare : 50m;
+    decimal contractorShare = Math.Max(0m, 100m - ownerShare);
+
+    int targetApts = Model.TargetTotalApartments ?? ((Model.EskiDaireSayisi ?? 0) * 2);
+    int targetShops = rentPolicy.PlannedNewShops > 0 ? rentPolicy.PlannedNewShops : (Model.TargetTotalShops ?? 0);
+    int deliveryMonths = rentPolicy.RentDurationMonths > 0 ? rentPolicy.RentDurationMonths : 18;
+    double landArea = Model.TotalLandArea ?? 0;
+
+    // Ham kod anahtarlarını sade Türkçeye çevir
+    string rawNizam = rentPolicy.AdjacentBuildingRisk ?? "";
+    string nizamLabel = rawNizam.StartsWith("Ayrik", StringComparison.OrdinalIgnoreCase) || rawNizam.StartsWith("Ayrık", StringComparison.OrdinalIgnoreCase)
+        ? "Ayrık Nizam (Risk Yok)"
+        : (rawNizam.StartsWith("TekYandan", StringComparison.OrdinalIgnoreCase) || rawNizam.StartsWith("Tek Yandan", StringComparison.OrdinalIgnoreCase)
+            ? "Tek Yandan Bitişik"
+            : (rawNizam.StartsWith("IkiYandan", StringComparison.OrdinalIgnoreCase) || rawNizam.StartsWith("İki Yandan", StringComparison.OrdinalIgnoreCase)
+                ? "İki Yandan Bitişik"
+                : (string.IsNullOrWhiteSpace(rawNizam) ? "Belirtilmedi" : rawNizam)));
+
+    string rawShoring = rentPolicy.ShoringRequirement ?? "";
+    string shoringLabel = rawShoring == "Gerekmez" ? "İksa Gerekmiyor"
+        : (rawShoring == "KuyuTemel" ? "Kuyu Temel İksası"
+        : (rawShoring == "MiniKazikAnkrajliIksa" ? "Mini Kazık / Ankrajlı İksa" : (string.IsNullOrWhiteSpace(rawShoring) ? "Belirtilmedi" : rawShoring)));
+
+    string rawSoil = rentPolicy.SoilBearingStatus ?? "";
+    string soilLabel = rawSoil == "SaglamKaya" ? "Sağlam Zemin (Radye Temel)"
+        : (rawSoil == "YumusakBalcikSivilasma" ? "Zayıf Zemin / Fore Kazık Riski" : (string.IsNullOrWhiteSpace(rawSoil) ? "Etüt Bekleniyor" : rawSoil));
+
+    string rawSlope = rentPolicy.LandSlopeStatus ?? "";
+    string slopeLabel = rawSlope == "DuzArsa" ? "Düz Arsa"
+        : (rawSlope == "MeyilliSevliArsa" ? $"Eğimli Arsa ({rentPolicy.RetainingWallHeightMeters:0.#}m İstinat)" : "Standart");
+
+    string rawWater = rentPolicy.GroundwaterStatus ?? "";
+    string waterLabel = rawWater == "YuksekSuSeviyesi" ? "Yüksek Yeraltı Suyu (Drenaj & Bohçalama)" : "Kuru Zemin";
+
+    string managerName = Model.BinaYoneticisi != null ? $"{Model.BinaYoneticisi.FirstName} {Model.BinaYoneticisi.LastName}".Trim() : "";
+    string managerPhone = Model.BinaYoneticisi?.PhoneNumber ?? "";
+
+    var curOuterWall = !string.IsNullOrWhiteSpace(Model.OuterWallType) ? Model.OuterWallType : "Ytong";
+    var curFacadeIns = !string.IsNullOrWhiteSpace(Model.FacadeInsulation) ? Model.FacadeInsulation : "Dış_Mantolama";
+    var curRoofMat = !string.IsNullOrWhiteSpace(Model.RoofMaterial) ? Model.RoofMaterial : "Düz_Teras";
+    var curInnerWall = !string.IsNullOrWhiteSpace(Model.InnerWallType) ? Model.InnerWallType : "Ytong";
+    var curPlumbing = !string.IsNullOrWhiteSpace(Model.PlumbingType) ? Model.PlumbingType : "Yerden_Isitma";
+    var curFoundIns = !string.IsNullOrWhiteSpace(Model.FoundationInsulation) ? Model.FoundationInsulation : "Membran";
+}
+
+<!-- KOMPAKT BAŞLIK ŞERİDİ -->
+<div class="d-flex justify-content-between align-items-center py-2 px-3 mb-2 bg-white rounded-3 border shadow-xs flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge text-white rounded-pill px-2.5 py-1 fw-bold" style="background-color: #6f42c1; font-size: 0.72rem;">
+            <i class="bi bi-compass-fill me-1"></i>2. EVRE — 1. ADIM
+        </span>
+        <span class="fw-bold text-dark fs-6">@Model.Name</span>
+        <span class="text-muted small border-start ps-2" style="font-size: 0.78rem;">
+            <i class="bi bi-geo-alt-fill text-danger me-1"></i>@cityName / @distName @(!string.IsNullOrWhiteSpace(neighName) ? $"({neighName})" : "") • <b>Ada/Parsel:</b> @(Model.Ada ?? "-") / @(Model.Parsel ?? "-")
+        </span>
+        @if (rentPolicy.IsDesignBriefApproved)
+        {
+            <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">
+                <i class="bi bi-check-circle-fill me-1"></i>Mimara İletildi
+            </span>
+        }
+        else
+        {
+            <span class="badge bg-warning bg-opacity-10 text-dark border border-warning rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">
+                <i class="bi bi-pencil-square me-1"></i>Taslak Şartname
+            </span>
+        }
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <a href="/ConstructionProject/Workspace/@Model.Id" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.74rem;" title="Adres, Muhatap ve Ortakları Görüntüle / Düzenle">
+            <i class="bi bi-card-heading me-1"></i>Künye &amp; Ortaklar
+        </a>
+        <a href="/PhaseZero/Index/@Model.Id" class="btn btn-sm btn-danger rounded-pill px-2.5 py-1 fw-bold text-white shadow-xs" style="font-size: 0.74rem;">
+            <i class="bi bi-file-earmark-lock-fill me-1"></i>2. Adım: Faz 0 Evrak ➔
+        </a>
+    </div>
+</div>
+
+<!-- 1. ANLAŞMA & DETAYLI İNCELEME ÖZETİ (SALT OKUNUR KARAR KARTI) -->
+<div class="card border border-light-subtle rounded-3 bg-white mb-2 shadow-xs overflow-hidden">
+    <div class="d-flex justify-content-between align-items-center p-2 px-3 bg-light border-bottom flex-wrap gap-2"
+         style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#agreementSummaryCollapse" aria-expanded="true">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-clipboard2-check-fill text-success fs-5"></i>
+            <div>
+                <span class="fw-bold text-dark" style="font-size: 0.88rem;">1. Anlaşma &amp; Saha Kısıtı Özeti</span>
+                <small class="text-muted ms-2" style="font-size: 0.74rem;">1. Evre Detaylı İnceleme ve Tekliften gelen kesin veriler</small>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.72rem;">
+                %@ownerShare.ToString("0.#") Malik / %@contractorShare.ToString("0.#") Müteahhit
+            </span>
+            <span class="badge bg-primary bg-opacity-10 text-primary border rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.72rem;">
+                @targetApts Daire + @targetShops Dükkan
+            </span>
+            <i class="bi bi-chevron-down text-muted small"></i>
+        </div>
+    </div>
+
+    <div class="collapse show p-2 px-3" id="agreementSummaryCollapse">
+        <div class="row g-2">
+            <div class="col-lg-3 col-md-6">
+                <div class="p-2 rounded-3 bg-light border h-100" style="font-size: 0.75rem;">
+                    <div class="fw-bold text-primary mb-1"><i class="bi bi-pie-chart-fill me-1"></i>Mutabakat &amp; Teslim</div>
+                    <div><b>Paylaşım:</b> %@ownerShare.ToString("0.#") Malik / %@contractorShare.ToString("0.#") Müteahhit</div>
+                    <div><b>Yeni Üretim:</b> @targetApts Daire + @targetShops Dükkan <span class="text-muted">(Malik: @rentPolicy.OwnerGivenShops)</span></div>
+                    <div><b>Süre / Kira:</b> @deliveryMonths Ay • @(rentPolicy.FlatMonthlyRent > 0 ? rentPolicy.FlatMonthlyRent.ToString("N0") + " ₺/Ay" : "Malik bazlı")</div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <div class="p-2 rounded-3 bg-light border h-100" style="font-size: 0.75rem;">
+                    <div class="fw-bold text-dark mb-1"><i class="bi bi-bounding-box me-1"></i>Arsa &amp; İmar Kapasitesi</div>
+                    <div><b>Tapu Alanı:</b> @(landArea > 0 ? landArea.ToString("N0") + " m²" : "Belirtilmedi")</div>
+                    <div><b>Emsal / TAKS:</b> @rentPolicy.OnayliEmsal.ToString("0.##") / @rentPolicy.TabanOturumuTaks.ToString("0.##")</div>
+                    <div><b>Kat Kurulumu:</b> @(rentPolicy.UnitsPerFloor > 0 ? $"{rentPolicy.UnitsPerFloor} Daire/Kat" : "Avan projede") • @rentPolicy.BasementFloors Bodrum</div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <div class="p-2 rounded-3 bg-warning bg-opacity-10 border border-warning border-opacity-50 h-100" style="font-size: 0.75rem;">
+                    <div class="fw-bold text-dark mb-1"><i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>Saha, Nizam &amp; Zemin Uyarısı</div>
+                    <div><b>Nizam &amp; İksa:</b> @nizamLabel • @shoringLabel</div>
+                    <div><b>Zemin Sınıfı:</b> @soilLabel</div>
+                    <div><b>Eğim &amp; Su:</b> @slopeLabel • @waterLabel</div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <div class="p-2 rounded-3 bg-light border h-100" style="font-size: 0.75rem;">
+                    <div class="fw-bold text-secondary mb-1 d-flex justify-content-between">
+                        <span><i class="bi bi-people-fill me-1"></i>Muhatap &amp; Ortaklar</span>
+                        <a href="/ConstructionProject/Workspace/@Model.Id" class="text-primary text-decoration-none">Düzenle ➔</a>
+                    </div>
+                    <div><b>Yönetici/Muhatap:</b> @(string.IsNullOrWhiteSpace(managerName) ? "Atanmadı" : managerName) @(!string.IsNullOrWhiteSpace(managerPhone) ? $"({managerPhone})" : "")</div>
+                    <div><b>Hak Sahibi Kaydı:</b> @stakeholderCount Kişi</div>
+                    <div><b>Proje Ortağı:</b> @(Model.IsJointVenture && pList.Count > 0 ? $"{pList.Count} Ortak (%{Model.PartnerSharePercentage:0.#})" : "Tek Firma (%100)")</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. MİMAR & STATİK MÜHENDİSİ İÇİN ÇİZİM ŞARTNAMESİ -->
+<div class="card border border-info border-opacity-50 rounded-3 bg-white mb-2 shadow-xs">
+    <div class="p-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2"
+         style="background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 100%);">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-info text-dark rounded-pill px-2 py-1 fw-bold" style="font-size: 0.72rem;">
+                <i class="bi bi-rulers me-1"></i>ÇİZİM ŞARTNAMESİ (ÖN DNA)
+            </span>
+            <span class="fw-bold text-dark" style="font-size: 0.86rem;">
+                2. Mimar &amp; Statik Mühendisine Verilecek Proje Tasarım ve İmalat Talimatı
+            </span>
+        </div>
+        <span class="text-muted small" style="font-size: 0.73rem;">
+            Buradaki kararlar DWG okuma ve Proje DNA ekranlarına doğrudan temel oluşturur.
+        </span>
+    </div>
+
+    <div class="card-body p-2 p-md-3">
+        <form asp-action="SaveDesignBrief" asp-controller="ConstructionProject" method="post" id="designBriefForm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="projectId" value="@Model.Id" />
+
+            <!-- 6 YAPIŞAL ÖN DNA SEÇİMİ -->
+            <div class="row g-2 mb-3">
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.74rem;">1. Dış Duvar (Zati Yük)</label>
+                    <select name="outerWallType" id="briefOuterWall" class="form-select form-select-sm fw-semibold border-info border-opacity-50">
+                        <option value="Ytong" selected="@(curOuterWall == "Ytong" ? "selected" : null)">Ytong / Gazbeton (Hafif Statik Yük)</option>
+                        <option value="Bims" selected="@(curOuterWall == "Bims" ? "selected" : null)">Bims Blok (Orta Statik Yük)</option>
+                        <option value="Tugla" selected="@(curOuterWall == "Tugla" ? "selected" : null)">İzotuğla / Kırmızı Tuğla (Ağır Yük)</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.74rem;">2. Cephe &amp; Yalıtım</label>
+                    <select name="facadeInsulation" id="briefFacadeIns" class="form-select form-select-sm fw-semibold border-info border-opacity-50">
+                        <option value="Dış_Mantolama" selected="@(curFacadeIns == "Dış_Mantolama" ? "selected" : null)">Dıştan Mantolama (Taşyünü / EPS)</option>
+                        <option value="ÇiftTuğla_Arası_Köpük" selected="@(curFacadeIns == "ÇiftTuğla_Arası_Köpük" ? "selected" : null)">İki Duvar Arası Yalıtım (Sandviç)</option>
+                        <option value="Kompozit_Giydirme" selected="@(curFacadeIns == "Kompozit_Giydirme" ? "selected" : null)">Kompozit / Giydirme Cephe + Taşyünü</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.74rem;">3. Çatı Sistemi</label>
+                    <select name="roofMaterial" id="briefRoofMat" class="form-select form-select-sm fw-semibold border-info border-opacity-50">
+                        <option value="Düz_Teras" selected="@(curRoofMat == "Düz_Teras" ? "selected" : null)">Düz Teras Çatı (Betonarme + Yalıtım)</option>
+                        <option value="Ahşap_Kiremit" selected="@(curRoofMat == "Ahşap_Kiremit" ? "selected" : null)">Ahşap Oturtma Kırma Çatı (Kiremit)</option>
+                        <option value="Çelik_Kenet" selected="@(curRoofMat == "Çelik_Kenet" ? "selected" : null)">Çelik Çatı / Kenet Metal Çatı</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.74rem;">4. İç Bölme Duvarlar</label>
+                    <select name="innerWallType" id="briefInnerWall" class="form-select form-select-sm fw-semibold border-info border-opacity-50">
+                        <option value="Ytong" selected="@(curInnerWall == "Ytong" ? "selected" : null)">10-15 cm Ytong / Gazbeton</option>
+                        <option value="Tugla" selected="@(curInnerWall == "Tugla" ? "selected" : null)">8.5-13.5 cm Yatay Delikli Tuğla</option>
+                        <option value="Alcipan" selected="@(curInnerWall == "Alcipan" ? "selected" : null)">Çift Alçıpan + Taşyünü Bölme</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.74rem;">5. Isıtma &amp; Doğalgaz</label>
+                    <select name="plumbingType" id="briefPlumbing" class="form-select form-select-sm fw-semibold border-info border-opacity-50">
+                        <option value="Yerden_Isitma" selected="@(curPlumbing == "Yerden_Isitma" ? "selected" : null)">Yerden Isıtma + Gömme Rezervuar</option>
+                        <option value="Merkezi_Isitma_SicakSu_Ocak" selected="@(curPlumbing == "Merkezi_Isitma_SicakSu_Ocak" ? "selected" : null)">Merkezi Sistem (Kombisiz — Sadece Sıcak Su &amp; Ocak)</option>
+                        <option value="Klasik_Petek" selected="@(curPlumbing == "Klasik_Petek" ? "selected" : null)">Radyatör Petek + Kombi Tesisatı</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.74rem;">6. Temel &amp; Perde Yalıtımı</label>
+                    <select name="foundationInsulation" id="briefFoundIns" class="form-select form-select-sm fw-semibold border-info border-opacity-50">
+                        <option value="Membran" selected="@(curFoundIns == "Membran" ? "selected" : null)">Çift Kat Membran + XPS Bohçalama</option>
+                        <option value="Surme_Izolasyon" selected="@(curFoundIns == "Surme_Izolasyon" ? "selected" : null)">Çimento Esaslı Sürme + Drenaj Levhası</option>
+                        <option value="Kristalize" selected="@(curFoundIns == "Kristalize" ? "selected" : null)">Kristalize Beton Katkısı + Membran</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- ORTAK ALAN DONATILARI -->
+            <div class="p-2 px-3 rounded-3 bg-light border mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <span class="fw-bold text-primary small" style="font-size: 0.76rem;"><i class="bi bi-building-gear me-1"></i>Ortak &amp; Sosyal Alanlar:</span>
+                    <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input" type="checkbox" name="hasClosedParking" id="briefParking" value="true" @(rentPolicy.HasClosedParking ? "checked" : "")>
+                        <label class="form-check-label small fw-semibold" for="briefParking">Kapalı Otopark</label>
+                    </div>
+                    <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input" type="checkbox" name="hasShelter" id="briefShelter" value="true" @(rentPolicy.HasShelter ? "checked" : "")>
+                        <label class="form-check-label small fw-semibold" for="briefShelter">Sığınak</label>
+                    </div>
+                    <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input" type="checkbox" name="hasUnitStorage" id="briefStorage" value="true" @(rentPolicy.HasUnitStorage ? "checked" : "")>
+                        <label class="form-check-label small fw-semibold" for="briefStorage">Dairelere Ardiye / Kiler</label>
+                    </div>
+                    <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input" type="checkbox" name="hasChildPlayground" id="briefPlayground" value="true" @(rentPolicy.HasChildPlayground ? "checked" : "")>
+                        <label class="form-check-label small fw-semibold" for="briefPlayground">Çocuk Parkı &amp; Peyzaj</label>
+                    </div>
+                </div>
+                <input type="text" name="projectCharacterNotes" id="briefCharNotes" class="form-control form-control-sm" style="max-width: 340px; font-size: 0.75rem;" value="@rentPolicy.ProjectCharacterNotes" placeholder="AutoCAD çizim özel notu (örn: asansör kuyu derinliği, şaft vb.)..." />
+            </div>
+
+            <!-- DAİRE DAĞILIMI VE MİMAR / MÜHENDİS NOTU -->
+            <div class="row g-2 mb-3">
+                <div class="col-lg-7">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-layout-wtf text-primary me-1"></i>Daire Tipleri, Oda Dağılımı &amp; Mahal Beklentisi (Mimara Avan Plan Talimatı)
+                    </label>
+                    <textarea name="designUnitMixBrief" id="briefUnitMix" class="form-control rounded-3" rows="3" style="font-size: 0.80rem;" placeholder="Örn: Katta 3 daire (2 adet 3+1 ~115m² + 1 adet 2+1 ~85m²), net kat yüksekliği min 2.85m, tüm 3+1'lerde ebeveyn banyosu, zemin katta 4 dükkan bağımsız girişli olacak...">@rentPolicy.DesignUnitMixBrief</textarea>
+                </div>
+                <div class="col-lg-5">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-person-badge text-info me-1"></i>Sorumlu Mimar / Statik Mühendisi &amp; Teslim Takvimi
+                    </label>
+                    <textarea name="architectContactBrief" id="briefArchitectContact" class="form-control rounded-3" rows="3" style="font-size: 0.80rem;" placeholder="Örn: Mimari Ofis: ... / Statik: ... — Avan proje teslimi: ... / Ruhsat projesi hedefi: ...">@rentPolicy.ArchitectContactBrief</textarea>
+                </div>
+            </div>
+
+            <!-- 3. CAD / DXF TESLİM KURALLARI (VARSAYILAN KAPALI AKORDEON) -->
+            <div class="border rounded-3 bg-light bg-opacity-50 mb-3">
+                <button type="button" class="btn btn-sm w-100 text-start px-3 py-2 fw-bold text-secondary d-flex justify-content-between align-items-center"
+                        data-bs-toggle="collapse" data-bs-target="#cadRulesCollapse" aria-expanded="false" style="font-size: 0.78rem;">
+                    <span><i class="bi bi-layers-fill text-warning me-1"></i>3. CAD / DXF Okuma &amp; Teslim Kuralları (Mimarın 10 Saniyede Uygulayacağı Layer Kuralları)</span>
+                    <span class="badge bg-white text-dark border rounded-pill px-2 py-0.5">Göster / Gizle</span>
+                </button>
+                <div class="collapse border-top p-2 px-3 bg-white" id="cadRulesCollapse" style="font-size: 0.76rem;">
+                    <div class="row g-2">
+                        <div class="col-md-4"><b>1. Birim &amp; Ölçek:</b> Çizimler <code>1:1</code> ölçekte, metre (<code>m</code>) veya santimetre (<code>cm</code>) olarak tutarlı kaydedilmeli ve bloklar patlatılmamış düzenli katmanlarda teslim edilmelidir.</div>
+                        <div class="col-md-4"><b>2. Mahal &amp; Kat Ayırımı:</b> Oda adları ve net m² etiketleri (Salon, Mutfak, Banyo, Balkon) kapalı <code>POLYLINE</code> sınırlarıyla aynı kat planında yer almalıdır.</div>
+                        <div class="col-md-4"><b>3. Disiplin Dosyaları:</b> Mimari, Statik ve Mekanik dosyaları ayrı ayrı <b>DXF / DWG</b> ve onaylı <b>PDF</b> olarak 3. Adımda sisteme yüklenmelidir.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONAY & AKSİYON ÇUBUĞU -->
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
+                <div class="form-check m-0">
+                    <input class="form-check-input" type="checkbox" name="isDesignBriefApproved" id="briefApprovedChk" value="true" @(rentPolicy.IsDesignBriefApproved ? "checked" : "")>
+                    <label class="form-check-label fw-bold text-success small" for="briefApprovedChk">
+                        <i class="bi bi-patch-check-fill me-1"></i>Çizim şartnamesi netleşti — Mimara / Statikçiye iletildi
+                    </label>
+                </div>
+
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" class="btn btn-primary rounded-pill px-3 py-1 fw-bold btn-sm shadow-xs" style="font-size: 0.78rem;">
+                        <i class="bi bi-save me-1"></i>Şartnameyi Kaydet
+                    </button>
+                    <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1 fw-bold btn-sm shadow-xs" style="font-size: 0.78rem;" onclick="copyDesignBriefForArchitect()">
+                        <i class="bi bi-whatsapp me-1"></i>WhatsApp / E-Posta Kopyala
+                    </button>
+                    <button type="button" class="btn btn-info rounded-pill px-3 py-1 fw-bold btn-sm shadow-xs text-dark" style="font-size: 0.78rem;" onclick="printDesignBriefPdf()">
+                        <i class="bi bi-printer-fill me-1"></i>Mühendis Şartname Föyü (PDF)
+                    </button>
+                    <a href="/PhaseZero/Index/@Model.Id" class="btn btn-danger rounded-pill px-3 py-1 fw-bold btn-sm shadow-xs text-white" style="font-size: 0.78rem;">
+                        2. Adım: Faz 0 Evrak &amp; Ruhsat ➔
+                    </a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function escapeBriefHtml(val) {
+        return String(val || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function getBriefCommonAreas() {
+        var items = [];
+        if (document.getElementById('briefParking')?.checked) items.push('Kapalı Otopark');
+        if (document.getElementById('briefShelter')?.checked) items.push('Sığınak');
+        if (document.getElementById('briefStorage')?.checked) items.push('Dairelere Ardiye/Kiler');
+        if (document.getElementById('briefPlayground')?.checked) items.push('Çocuk Parkı & Peyzaj');
+        return items.length > 0 ? items.join(', ') : 'Standart ortak alanlar';
+    }
+
+    function copyDesignBriefForArchitect() {
+        var outerWall = document.getElementById('briefOuterWall').selectedOptions[0].text;
+        var facadeIns = document.getElementById('briefFacadeIns').selectedOptions[0].text;
+        var roofMat = document.getElementById('briefRoofMat').selectedOptions[0].text;
+        var innerWall = document.getElementById('briefInnerWall').selectedOptions[0].text;
+        var plumbing = document.getElementById('briefPlumbing').selectedOptions[0].text;
+        var foundIns = document.getElementById('briefFoundIns').selectedOptions[0].text;
+        var commonAreas = getBriefCommonAreas();
+        var charNote = (document.getElementById('briefCharNotes')?.value || '').trim();
+        var unitMix = (document.getElementById('briefUnitMix')?.value || '').trim();
+        var archNote = (document.getElementById('briefArchitectContact')?.value || '').trim();
+
+        var lines = [
+            'GMK360 — MİMARİ & STATİK ÇİZİM ŞARTNAMESİ',
+            'Proje: ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Name ?? "")) + ' (' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{cityName} / {distName} {neighName} - Ada {Model.Ada ?? "-"} / Parsel {Model.Parsel ?? "-"}")) + ')',
+            'Hedef Üretim: @targetApts Daire + @targetShops Dükkan | Tapu Alanı: @(landArea > 0 ? landArea.ToString("N0") + " m²" : "-") | Emsal/TAKS: @rentPolicy.OnayliEmsal.ToString("0.##") / @rentPolicy.TabanOturumuTaks.ToString("0.##")',
+            'Saha & Zemin Uyarısı: @nizamLabel | @shoringLabel | @soilLabel | @slopeLabel | @waterLabel',
+            '',
+            'ÖN DNA & TEKNİK SİSTEMLER:',
+            '- Dış Duvar: ' + outerWall,
+            '- Cephe & Yalıtım: ' + facadeIns,
+            '- Çatı Sistemi: ' + roofMat,
+            '- İç Bölme Duvar: ' + innerWall,
+            '- Isıtma & Doğalgaz: ' + plumbing,
+            '- Temel & Perde Yalıtımı: ' + foundIns,
+            '- Ortak Alanlar: ' + commonAreas
+        ];
+        if (unitMix) lines.push('- Daire & Mahal Dağılımı: ' + unitMix);
+        if (charNote) lines.push('- AutoCAD Çizim Özel Notu: ' + charNote);
+        if (archNote) lines.push('- Sorumlu Ekip / Takvim: ' + archNote);
+        lines.push('', 'Not: DXF/DWG ve PDF setleri oda isimleri ve net m² sınırları kapalı polyline olacak şekilde sisteme yüklenecektir.');
+
+        navigator.clipboard.writeText(lines.join('\n')).then(function () {
+            alert('Çizim şartnamesi panoya kopyalandı! WhatsApp veya e-posta ile mimar ve statik mühendisinize doğrudan gönderebilirsiniz.');
+        });
+    }
+
+    function printDesignBriefPdf() {
+        var outerWall = document.getElementById('briefOuterWall').selectedOptions[0].text;
+        var facadeIns = document.getElementById('briefFacadeIns').selectedOptions[0].text;
+        var roofMat = document.getElementById('briefRoofMat').selectedOptions[0].text;
+        var innerWall = document.getElementById('briefInnerWall').selectedOptions[0].text;
+        var plumbing = document.getElementById('briefPlumbing').selectedOptions[0].text;
+        var foundIns = document.getElementById('briefFoundIns').selectedOptions[0].text;
+        var commonAreas = escapeBriefHtml(getBriefCommonAreas());
+        var charNote = escapeBriefHtml((document.getElementById('briefCharNotes')?.value || '').trim());
+        var unitMix = escapeBriefHtml((document.getElementById('briefUnitMix')?.value || '').trim()).replace(/\n/g, '<br/>');
+        var archNote = escapeBriefHtml((document.getElementById('briefArchitectContact')?.value || '').trim()).replace(/\n/g, '<br/>');
+
+        var w = window.open('', '_blank', 'width=920,height=800');
+        var html = '<!DOCTYPE html><' + 'html lang="tr"><' + 'head><meta charset="utf-8"><title>Çizim Şartnamesi - ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Name ?? "")) + '</title>' +
+            '<style>body{font-family:Arial,sans-serif;color:#0f172a;padding:30px;line-height:1.48;} .hdr{border-bottom:3px solid #6f42c1;padding-bottom:10px;margin-bottom:16px;display:flex;justify-content:space-between;} table{width:100%;border-collapse:collapse;margin-bottom:14px;} th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left;font-size:13px;} th{background:#f3e8ff;color:#581c87;} .warn{background:#fefce8;border-left:4px solid #eab308;padding:10px 12px;margin-bottom:14px;font-size:13px;} .box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;margin-bottom:14px;font-size:13px;}</style><' + '/head><' + 'body>' +
+            '<div class="hdr"><div><h2 style="margin:0;color:#581c87;">MİMARİ &amp; STATİK ÇİZİM ŞARTNAMESİ</h2><div>2. Evre: Anlaşma Yapılmış Proje Tasarım ve İmalat Talimatı</div></div><div style="text-align:right;font-size:12.5px;"><b>Tarih:</b> ' + new Date().toLocaleDateString('tr-TR') + '<br/><b>Proje:</b> ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Name ?? "")) + '<br/><b>Konum:</b> ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{cityName} / {distName} ({neighName}) - {Model.Ada} Ada / {Model.Parsel} Parsel")) + '</div></div>' +
+            '<div class="warn"><b>Saha, Nizam &amp; Zemin Kısıtları:</b> @nizamLabel • @shoringLabel • @soilLabel • @slopeLabel • @waterLabel<br/><b>Anlaşma Hedefi:</b> @targetApts Daire + @targetShops Dükkan (Malik: %@ownerShare.ToString("0.#")) • Tapu: @(landArea > 0 ? landArea.ToString("N0") + " m²" : "-") • Emsal/TAKS: @rentPolicy.OnayliEmsal.ToString("0.##") / @rentPolicy.TabanOturumuTaks.ToString("0.##")</div>' +
+            '<table><tr><th>Teknik Kriter (Ön DNA)</th><th>Yüklenici Tercihi</th><th>Mühendislik / Çizim Notu</th></tr>' +
+            '<tr><td><b>1. Dış Duvar</b></td><td><b>' + outerWall + '</b></td><td>Statik kiriş duvar yükü ve cephe kesit kalınlığı</td></tr>' +
+            '<tr><td><b>2. Cephe &amp; Yalıtım</b></td><td><b>' + facadeIns + '</b></td><td>Dış aks kaçıklığı, mantolama ve TS 825 ısı hesabı</td></tr>' +
+            '<tr><td><b>3. Çatı Sistemi</b></td><td><b>' + roofMat + '</b></td><td>Son kat döşeme yükü, parapet ve çatı eğim/yalıtım detayı</td></tr>' +
+            '<tr><td><b>4. İç Bölme Duvar</b></td><td><b>' + innerWall + '</b></td><td>Döşeme yayılı bölme duvar yükleri</td></tr>' +
+            '<tr><td><b>5. Isıtma &amp; Doğalgaz</b></td><td><b>' + plumbing + '</b></td><td>Şap kalınlığı, net kat kotu ve tesisat şaft yerleşimi</td></tr>' +
+            '<tr><td><b>6. Temel &amp; Perde Yalıtımı</b></td><td><b>' + foundIns + '</b></td><td>Radye temel grobeton/koruma betonu ve drenaj detayı</td></tr>' +
+            '<tr><td><b>7. Ortak Alanlar</b></td><td colspan="2"><b>' + commonAreas + '</b>' + (charNote ? (' — <i>Özel Not: ' + charNote + '</i>') : '') + '</td></tr></table>' +
+            (unitMix ? ('<div class="box"><b>Daire Tipleri &amp; Mahal Beklentisi:</b><br/>' + unitMix + '</div>') : '') +
+            (archNote ? ('<div class="box"><b>Sorumlu Mimar / Statik Mühendisi &amp; Teslim Takvimi:</b><br/>' + archNote + '</div>') : '') +
+            '<div style="margin-top:34px;display:flex;justify-content:space-between;font-size:13px;"><div><b>Yüklenici / Proje Müdürü</b><br/><br/>İmza</div><div><b>Mimar / Statik Mühendisi</b><br/><br/>İmza</div></div>' +
+            '<' + '/body><' + '/html>';
+        w.document.write(html);
+        w.document.close();
+        w.focus();
+        setTimeout(function () { w.print(); }, 300);
+    }
+</script>

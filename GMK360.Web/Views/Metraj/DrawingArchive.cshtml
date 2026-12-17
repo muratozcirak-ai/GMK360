@@ -140,8 +140,12 @@
                     <b>Temel Yalıtımı:</b> @(string.IsNullOrWhiteSpace(Model.Project.FoundationInsulation) ? "Membran + XPS" : Model.Project.FoundationInsulation.Replace("_", " "))
                 </span>
             </div>
-            <a href="/ConstructionProject/Proposal/@projectId" class="btn btn-sm btn-outline-info text-dark fw-bold rounded-pill px-2.5 py-0.5" style="font-size: 0.73rem;">
-                <i class="bi bi-pencil-square me-1"></i>Ön DNA'yı Güncelle
+            @{
+                bool isAnlasmaArchive = Model.Project.Status == GMK360.Core.Entities.Construction.ProjectStatus.Anlasma_Yapildi;
+                string preDnaBackUrl = isAnlasmaArchive ? $"/ConstructionProject/DesignBrief/{projectId}" : $"/ConstructionProject/Proposal/{projectId}";
+            }
+            <a href="@preDnaBackUrl" class="btn btn-sm btn-outline-info text-dark fw-bold rounded-pill px-2.5 py-0.5" style="font-size: 0.73rem;">
+                <i class="bi bi-pencil-square me-1"></i>@(isAnlasmaArchive ? "Çizim Şartnamesini Güncelle" : "Ön DNA'yı Güncelle")
             </a>
         </div>
     </div>

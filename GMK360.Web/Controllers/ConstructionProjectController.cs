@@ -10391,7 +10391,7 @@ namespace GMK360.Web.Controllers
 
                 if (parsedStatus == GMK360.Core.Entities.Construction.ProjectStatus.Anlasma_Yapildi)
                 {
-                    return RedirectToAction("Workspace", new { id = id });
+                    return RedirectToAction("DesignBrief", new { id = id });
                 }
                 if (parsedStatus == GMK360.Core.Entities.Construction.ProjectStatus.Projelendirme_Teklif ||
                     parsedStatus == GMK360.Core.Entities.Construction.ProjectStatus.On_Gorusme_Talep)
