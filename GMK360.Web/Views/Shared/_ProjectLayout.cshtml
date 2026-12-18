@@ -64,6 +64,7 @@
 
     int projPendingDocsCount = 0;
     int projUrgentDocsCount = 0;
+    int layoutPrimaryBlockId = 0;
     if (parsedPid > 0)
     {
         var todayRefP = DateTime.Today;
@@ -76,6 +77,19 @@
             || (d.ExpiryDate.HasValue && d.ExpiryDate.Value <= limitRefP)
             || d.TrackingTag == "Vergi / Teşvik"
             || d.TrackingTag == "Kritik");
+        layoutPrimaryBlockId = await DbContext.Buildings.AsNoTracking()
+            .Where(b => b.ConstructionProjectId == parsedPid && !b.IsExistingBuilding && b.ParentBuildingId == null)
+            .OrderBy(b => b.Id)
+            .Select(b => b.Id)
+            .FirstOrDefaultAsync();
+        if (layoutPrimaryBlockId == 0)
+        {
+            layoutPrimaryBlockId = await DbContext.Buildings.AsNoTracking()
+                .Where(b => b.ConstructionProjectId == parsedPid && !b.IsExistingBuilding)
+                .OrderBy(b => b.Id)
+                .Select(b => b.Id)
+                .FirstOrDefaultAsync();
+        }
     }
 }
 
@@ -659,10 +673,14 @@
                                 </div>
 
                                 <div class="p-2 d-flex flex-column gap-1">
+                                    <div class="text-uppercase fw-bold text-muted px-2 pt-1" style="font-size: 0.64rem; letter-spacing: 0.6px;">
+                                        Proje &amp; Resmi Hazırlık
+                                    </div>
+
                                     <!-- 1. Çizim Şartnamesi & Anlaşma Özeti -->
                                     <a href="/ConstructionProject/DesignBrief/@pId"
                                        class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "DesignBrief" ? "btn-primary text-white" : "btn-light border text-dark")"
-                                       style="font-size: 0.79rem;">
+                                       style="font-size: 0.78rem;">
                                         <span class="d-flex align-items-center text-truncate">
                                             <i class="bi bi-rulers me-2 fs-6 @(currentAction == "DesignBrief" ? "text-white" : "text-primary")"></i>
                                             <span class="text-truncate">1. Çizim Şartnamesi &amp; Özet</span>
@@ -673,7 +691,7 @@
                                     <!-- 2. Resmi Evrak & Ruhsat -->
                                     <a href="/PhaseZero/Index/@pId"
                                        class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentController == "PhaseZero" ? "btn-danger text-white" : "btn-light border text-dark")"
-                                       style="font-size: 0.79rem;">
+                                       style="font-size: 0.78rem;">
                                         <span class="d-flex align-items-center text-truncate">
                                             <i class="bi bi-file-earmark-lock-fill me-2 fs-6 @(currentController == "PhaseZero" ? "text-white" : "text-danger")"></i>
                                             <span class="text-truncate">2. Resmi Evrak &amp; Ruhsat</span>
@@ -681,74 +699,56 @@
                                         <i class="bi bi-chevron-right small opacity-50"></i>
                                     </a>
 
-                                    <!-- 3. Kanat 1: Çizim Arşivi & Kabul -->
+                                    <!-- 3. DWG Yükle & Metraj Oku -->
                                     <a href="/Metraj/DrawingArchive?projectId=@pId"
                                        class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "DrawingArchive" ? "btn-primary text-white" : "btn-light border text-dark")"
-                                       style="font-size: 0.79rem;">
+                                       style="font-size: 0.78rem;">
                                         <span class="d-flex align-items-center text-truncate">
                                             <i class="bi bi-folder2-open me-2 fs-6 @(currentAction == "DrawingArchive" ? "text-white" : "text-primary")"></i>
-                                            <span class="text-truncate">3. DWG Yükle & Metraj Oku</span>
+                                            <span class="text-truncate">3. DWG Yükle &amp; Metraj Oku</span>
                                         </span>
                                         <i class="bi bi-chevron-right small opacity-50"></i>
                                     </a>
 
-                                    <!-- 4. Kanat 2: Proje DNA (Metraj & Reçete) -->
-                                    <a href="/Metraj/ProjectDNA/@pId"
-                                       class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "ProjectDNA" || currentAction == "DnaWizard" ? "btn-success text-white" : "btn-light border text-dark")"
-                                       style="font-size: 0.79rem;">
-                                        <span class="d-flex align-items-center text-truncate">
-                                            <i class="fas fa-dna me-2 fs-6 @(currentAction == "ProjectDNA" || currentAction == "DnaWizard" ? "text-white" : "text-success")"></i>
-                                            <span class="text-truncate">4. Proje DNA & Paket Seçimi</span>
-                                        </span>
-                                        <i class="bi bi-chevron-right small opacity-50"></i>
-                                    </a>
+                                    <div class="text-uppercase fw-bold text-muted px-2 pt-2 border-top mt-1" style="font-size: 0.64rem; letter-spacing: 0.6px;">
+                                        Şantiye Öncesi Planlama
+                                    </div>
 
-                                    <!-- 5. İş Akışı, Ekip Tasarımı & Malzeme Tedarik -->
+                                    <!-- 4. İş Sırası & Ekip Planı -->
                                     <a href="/Metraj/BuildingWorkflow/@pId"
                                        class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "BuildingWorkflow" ? "btn-warning text-dark border-warning" : "btn-light border text-dark")"
-                                       style="font-size: 0.79rem;">
+                                       style="font-size: 0.78rem;">
                                         <span class="d-flex align-items-center text-truncate">
                                             <i class="fas fa-network-wired me-2 fs-6 text-warning"></i>
-                                            <span class="text-truncate">5. İş Akışı & Tedarik Planı</span>
+                                            <span class="text-truncate">4. İş Sırası &amp; Ekip Planı</span>
                                         </span>
                                         <i class="bi bi-chevron-right small opacity-50"></i>
                                     </a>
 
-                                    <!-- 6. Operasyon & İş Programı (Takvim) -->
-                                    <a href="/PhaseTwo/OperationBoard/@pId"
-                                       class="d-none btn w-100 rounded-pill fw-bold shadow-xs justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "OperationBoard" ? "btn-primary text-white" : "btn-light border text-dark")"
-                                       style="font-size: 0.79rem;">
+                                    <!-- 5. Katlar, Ölçüler & Seçenekler -->
+                                    <a href="@(layoutPrimaryBlockId > 0 ? $"/ConstructionProject/ManageBlock/{layoutPrimaryBlockId}" : $"/ConstructionProject/Details/{pId}")"
+                                       class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "ManageBlock" ? "btn-info text-dark" : "btn-light border text-dark")"
+                                       style="font-size: 0.78rem;" title="Kat ve daire ölçüleri, renderlar ve fiyat farksız malzeme seçenekleri">
                                         <span class="d-flex align-items-center text-truncate">
-                                            <i class="fas fa-calendar-alt me-2 fs-6 @(currentAction == "OperationBoard" ? "text-white" : "text-info")"></i>
-                                            <span class="text-truncate">6. İş Programı & Takvim</span>
+                                            <i class="bi bi-building-gear me-2 fs-6 @(currentAction == "ManageBlock" ? "text-dark" : "text-info")"></i>
+                                            <span class="text-truncate">5. Katlar, Ölçüler &amp; Seçenekler</span>
                                         </span>
                                         <i class="bi bi-chevron-right small opacity-50"></i>
                                     </a>
 
-                                    <!-- 7. Hazırlık Bütçesi & Ortak Finans (Sadece Finans Yetkisi Olanlar Görebilir) -->
+                                    <!-- 6. Hazırlık Bütçesi & Finans (Sadece Finans Yetkisi Olanlar Görebilir) -->
                                     @if (effectivePerms.Contains(StaffPermissionHelper.PermFinance))
                                     {
                                         <a href="/ProjectFinance/Index/@pId"
                                            class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-between align-items-center py-1.5 px-3 text-start @(currentController == "ProjectFinance" ? "btn-success text-white" : "btn-light border text-dark")"
-                                           style="font-size: 0.79rem;">
+                                           style="font-size: 0.78rem;">
                                             <span class="d-flex align-items-center text-truncate">
                                                 <i class="bi bi-wallet2 me-2 fs-6 @(currentController == "ProjectFinance" ? "text-white" : "text-success")"></i>
-                                                <span class="text-truncate">6. Hazırlık Bütçesi & Finans</span>
+                                                <span class="text-truncate">6. Hazırlık Bütçesi &amp; Finans</span>
                                             </span>
                                             <i class="bi bi-chevron-right small opacity-50"></i>
                                         </a>
                                     }
-
-                                    <!-- 8. Bloklar, Malikler & Topraktan Satış Hazırlığı -->
-                                    <a href="/ConstructionProject/Details/@pId"
-                                       class="d-none btn w-100 rounded-pill fw-bold shadow-xs justify-content-between align-items-center py-1.5 px-3 text-start @(currentAction == "Details" ? "btn-primary text-white" : "btn-light border text-dark")"
-                                       style="font-size: 0.79rem;">
-                                        <span class="d-flex align-items-center text-truncate">
-                                            <i class="bi bi-building-add me-2 fs-6 @(currentAction == "Details" ? "text-white" : "text-warning")"></i>
-                                            <span class="text-truncate">8. Bloklar & Topraktan Satış</span>
-                                        </span>
-                                        <i class="bi bi-chevron-right small opacity-50"></i>
-                                    </a>
 
                                     <hr class="text-muted mx-1 my-1">
 
@@ -756,14 +756,19 @@
                                     <form asp-controller="ConstructionProject" asp-action="ChangeProjectStatus" method="post" class="m-0">
                                         <input type="hidden" name="id" value="@pId" />
                                         <input type="hidden" name="newStatus" value="Aktif_Santiye" />
-                                        <button type="submit" class="btn btn-success w-100 rounded-pill fw-bold shadow-xs text-white py-1.5 px-2 mb-1" style="font-size: 0.76rem;" title="Ruhsat ve ekip/malzeme planlaması tamamlandıysa Aktif Şantiyeyi ve Şantiye Deposunu başlatın">
+                                        <button type="submit" class="btn btn-success w-100 rounded-pill fw-bold shadow-xs text-white py-1.5 px-2 mb-1" style="font-size: 0.75rem;" title="Ruhsat ve ekip/malzeme planlaması tamamlandıysa Aktif Şantiyeyi ve Şantiye Deposunu başlatın">
                                             🏗️ Çivi Çakma Sırası Geldi (Şantiyeyi Başlat) ➔
                                         </button>
                                     </form>
 
-                                    <a href="/ConstructionProject/Workspace/@pId" class="btn w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-center align-items-center py-1 mb-1 @(currentAction == "Workspace" ? "btn-secondary text-white" : "btn-outline-secondary")" style="font-size: 0.74rem;" title="Gerekirse proje adres, muhatap ve ortak bilgilerine dönün">
-                                        <i class="bi bi-card-heading me-1.5"></i> Künye, Muhatap &amp; Ortaklar
-                                    </a>
+                                    <div class="d-flex gap-1 mb-1">
+                                        <a href="/ConstructionProject/Workspace/@pId" class="btn btn-sm flex-fill rounded-pill fw-bold shadow-xs py-1 @(currentAction == "Workspace" ? "btn-secondary text-white" : "btn-outline-secondary")" style="font-size: 0.70rem;" title="Proje adres, muhatap ve ortak bilgilerine dönün">
+                                            <i class="bi bi-card-heading me-1"></i>Künye &amp; Ortak
+                                        </a>
+                                        <a href="/Metraj/ProjectDNA/@pId" class="btn btn-sm flex-fill rounded-pill fw-bold shadow-xs py-1 @(currentAction == "ProjectDNA" || currentAction == "DnaWizard" ? "btn-success text-white" : "btn-outline-success")" style="font-size: 0.70rem;" title="Uygulama Reçetesi & Sihirbaz (Proje DNA)">
+                                            <i class="fas fa-dna me-1"></i>Reçete (DNA)
+                                        </a>
+                                    </div>
 
                                     <a href="/ConstructionProject/Index" class="btn btn-outline-danger w-100 rounded-pill fw-bold shadow-xs d-flex justify-content-center align-items-center py-1.5" style="font-size: 0.78rem;">
                                         <i class="bi bi-arrow-left-circle-fill me-1.5 fs-6"></i> Tüm Projelere Dön

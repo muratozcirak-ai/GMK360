@@ -9,11 +9,108 @@
     var savedProfiles = ViewBag.SavedProfiles as List<GMK360.Core.Entities.Construction.Workflows.ProjectDnaProfile> ?? new List<GMK360.Core.Entities.Construction.Workflows.ProjectDnaProfile>();
     var activeProfile = ViewBag.ActiveProfile as GMK360.Core.Entities.Construction.Workflows.ProjectDnaProfile ?? savedProfiles.FirstOrDefault();
     var step0 = ViewBag.Step0 as GMK360.Core.Entities.Construction.Workflows.DnaTemplateStep;
-    ViewData["Title"] = $"{project?.Name ?? "Şantiye"} - Yapı Bazlı İş Akışı & Tedarik Masası";
+    bool isPlanlamaMode = project?.Status == GMK360.Core.Entities.Construction.ProjectStatus.Anlasma_Yapildi;
+    var rentPolicyWf = project?.RentAndRontgenPolicy;
+    bool wfHasDemolition = (project?.EskiDaireSayisi > 0 || project?.EskiKatSayisi > 0 || (project?.EskiToplamMetrekare ?? 0) > 0);
+    bool wfHasShoring = rentPolicyWf != null && (
+        (rentPolicyWf.ShoringRequirement != "Gerekmez" && !string.IsNullOrWhiteSpace(rentPolicyWf.ShoringRequirement))
+        || rentPolicyWf.EstimatedShoringCost > 0
+        || rentPolicyWf.EstimatedPilingCost > 0
+        || rentPolicyWf.EstimatedRetainingWallCost > 0
+        || rentPolicyWf.LandSlopeStatus == "MeyilliSevliArsa");
+    int wfPrimaryBlockId = activeStructure?.Id ?? structures.FirstOrDefault()?.Id ?? 0;
+    ViewData["Title"] = $"{project?.Name ?? "Şantiye"} - İş Sırası & Ekip Planlama";
 }
 
 <div class="container-fluid py-4">
     <!-- ÜST NAVİGASYON VE BAŞLIK -->
+    @if (isPlanlamaMode)
+    {
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                    <span class="badge text-white px-2.5 py-1 rounded-pill fw-bold" style="font-size:0.74rem; background-color:#6f42c1;">
+                        <i class="fas fa-network-wired me-1"></i>2. EVRE — 4. ADIM: İŞ SIRASI &amp; EKİP PLANI
+                    </span>
+                    <span class="badge bg-success text-white px-2.5 py-1 rounded-pill fw-bold" style="font-size:0.74rem;">
+                        <i class="fas fa-check-circle me-1"></i> Reçete: @(activeProfile?.Name ?? "Standart Plan")
+                    </span>
+                </div>
+                <h4 class="fw-bold text-dark mb-0">Şantiye Ön Planlama: İş Sırası, Ekip &amp; Süre Takvimi</h4>
+                <p class="text-muted small mb-0" style="font-size:0.80rem;">
+                    Çivi çakılmadan önce işlerin başlama sırasını, her aşamada kaç kişi çalışacağını ve kaç gün süreceğini planlayın. (Satın alma merkezden yönetilir.)
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a href="/Metraj/DrawingArchive?projectId=@projectId" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold">
+                    <i class="fas fa-arrow-left me-1"></i> 3. DWG &amp; Metraj
+                </a>
+                <a href="/Metraj/ProjectDNA/@projectId" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" title="Uygulama Reçetesi & Sihirbaz">
+                    <i class="fas fa-dna me-1"></i> Reçete (DNA)
+                </a>
+                <a href="@(wfPrimaryBlockId > 0 ? $"/ConstructionProject/ManageBlock/{wfPrimaryBlockId}" : $"/ConstructionProject/Details/{projectId}")" class="btn btn-sm btn-info text-dark rounded-pill px-3 fw-bold shadow-xs">
+                    5. Katlar &amp; Ölçüler &rarr;
+                </a>
+            </div>
+        </div>
+
+        <!-- YAZILI ŞANTİYE YOL HARİTASI (ÇİVİ ÇAKMADAN ÖNCEKİ GERÇEK SIRA) -->
+        <div class="card border border-warning border-opacity-50 rounded-4 bg-white mb-3 shadow-xs">
+            <div class="card-body p-2.5 px-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <span class="fw-bold text-dark small" style="font-size:0.84rem;">
+                        <i class="bi bi-signpost-split-fill text-warning me-1"></i>Proje Şartlarına Göre Yazılı Şantiye Yol Haritası (Başlama Sırası)
+                    </span>
+                    <span class="text-muted" style="font-size:0.74rem;">
+                        <i class="bi bi-info-circle text-primary me-1"></i>Tedarikçi seçimleri merkez B2B Satın Alma masasında yürütülür; burada süre ve ekip planı yapılır.
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-1.5" style="font-size:0.76rem;">
+                    @if (wfHasDemolition)
+                    {
+                        <a href="/PhaseZero/Index/@projectId" class="badge bg-danger bg-opacity-10 text-danger border border-danger text-decoration-none rounded-pill px-2.5 py-1 fw-bold">
+                            1. Asbest Raporu &amp; Yıkım İzni (Evrak Kilidi)
+                        </a>
+                        <i class="bi bi-arrow-right text-muted"></i>
+                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning rounded-pill px-2.5 py-1 fw-semibold">
+                            2. Çevre Kapama (İhata) &amp; Şantiye Abonelikleri
+                        </span>
+                        <i class="bi bi-arrow-right text-muted"></i>
+                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning rounded-pill px-2.5 py-1 fw-semibold">
+                            3. Eski Bina Yıkımı &amp; Moloz
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning rounded-pill px-2.5 py-1 fw-semibold">
+                            1. Harita, Çevre Kapama (İhata) &amp; Şantiye Abonelikleri
+                        </span>
+                    }
+                    @if (wfHasShoring)
+                    {
+                        <i class="bi bi-arrow-right text-muted"></i>
+                        <span class="badge bg-info bg-opacity-10 text-dark border border-info rounded-pill px-2.5 py-1 fw-semibold">
+                            <i class="bi bi-shield-exclamation text-info me-1"></i>İksa / Fore Kazık / İstinat Duvarı
+                        </span>
+                    }
+                    <i class="bi bi-arrow-right text-muted"></i>
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill px-2.5 py-1 fw-semibold">
+                        Hafriyat Kazısı
+                    </span>
+                    <i class="bi bi-arrow-right text-muted"></i>
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill px-2.5 py-1 fw-semibold">
+                        Grobeton &amp; Temel İzolasyonu
+                    </span>
+                    <i class="bi bi-arrow-right text-muted"></i>
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2.5 py-1 fw-semibold">
+                        Radye &amp; Katlar (Kaba / İnce)
+                    </span>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
@@ -54,8 +151,11 @@
     </div>
 
     <!-- ========================================================================= -->
+    }
     <!-- 🏛️ KATMAN 1 (EN ÜST): ADIM 0 MECBURİ STATİK VE TAŞIYICILAR (20 KALEM TABLO) -->
     <!-- ========================================================================= -->
+    @if (!isPlanlamaMode)
+    {
     <div class="card border-0 shadow-sm rounded-4 mb-3 bg-white overflow-hidden border-top border-4 border-danger" id="step0StaticMasterCard">
         <div class="card-header bg-white p-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2 cursor-pointer"
              data-bs-toggle="collapse" data-bs-target="#collapseStep0Static" aria-expanded="false" style="cursor: pointer;">
@@ -253,6 +353,7 @@
     </div>
 
     <!-- ========================================================================= -->
+    }
     <!-- 🌐 KATMAN 2: ŞANTİYE ORTAK SAHASI (HAFRİYAT ÖNCESİ 8 KURULUM) -->
     <!-- ========================================================================= -->
     <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white overflow-hidden border-top border-4 border-warning" id="tier1SiteSetupMasterCard">
@@ -391,6 +492,8 @@
     <!-- ========================================================================= -->
     <!-- 📐 4 BOYUTLU İŞ AKIŞ ALGORİTMASI, ÇAPRAZ EKİP AYNASI & SAHA GERÇEĞİ KALKANI -->
     <!-- ========================================================================= -->
+    @if (!isPlanlamaMode)
+    {
     <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white border-top border-4 border-info overflow-hidden">
         <div class="card-header bg-white border-bottom p-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="d-flex align-items-center gap-3">
@@ -530,6 +633,7 @@
             </div>
         </div>
     </div>
+    }
 
     <!-- MODAL: SAHA GERÇEĞİ MÜDAHALESİ / GÜNLÜK ARA İŞ / ERTELEME & "BU NEREDEN ÇIKTI?" -->
     <div class="modal fade" id="fieldInterventionModal" tabindex="-1" aria-hidden="true">
@@ -692,20 +796,20 @@
         <ul class="nav nav-tabs nav-fill bg-light border-bottom px-3 pt-2" id="workflowMasterTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active fw-bold py-3 text-primary border-bottom-0" id="tab-materials-btn" data-bs-toggle="tab" data-bs-target="#tab-materials-pane" type="button" role="tab">
-                    <i class="fas fa-boxes me-2"></i> 1. Malzeme Sıralaması & Alım Planı (B2B Satın Alma)
+                    <i class="fas fa-boxes me-2"></i> 1. İş Sırası &amp; Malzeme İhtiyacı
                     <span class="badge bg-primary text-white ms-1 rounded-pill" id="badgeTotalMaterials">...</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link fw-bold py-3 text-dark border-bottom-0" id="tab-crews-btn" data-bs-toggle="tab" data-bs-target="#tab-crews-pane" type="button" role="tab">
-                    <i class="fas fa-hard-hat text-warning me-2"></i> 2. Branş Kadro Planı & Puantaj (İşbaşı & Ekipler)
+                    <i class="fas fa-hard-hat text-warning me-2"></i> 2. Ekip, Kişi Sayısı &amp; Süre Planı
                     <span class="badge bg-warning text-dark ms-1 rounded-pill" id="badgeTotalCrews">...</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link fw-bold py-3 text-success border-bottom-0" id="tab-timeline-btn" data-bs-toggle="tab" data-bs-target="#tab-timeline-pane" type="button" role="tab">
-                    <i class="fas fa-calendar-check me-2"></i> 3. Otonom İş Akış Takvimi (Kat Kat Kovalama)
-                    <span class="badge bg-success text-white ms-1 rounded-pill">Domino Tetikleme</span>
+                    <i class="fas fa-calendar-check me-2"></i> 3. İş Takvimi &amp; Tahmini Süre
+                    <span class="badge bg-success text-white ms-1 rounded-pill">Takvim</span>
                 </button>
             </li>
         </ul>

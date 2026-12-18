@@ -72,7 +72,7 @@ namespace GMK360.Web.Controllers
 
         // =================================================================================
 
-        // KANAT 1: DÄ°JÄ°TAL Ã‡Ä°ZÄ°M ARÅÄ°VÄ° & Ä°LK KABUL MASASI
+        // KANAT 1: DİJİTAL ÇİZİM ARŞİVİ & İLK KABUL MASASI
 
         // =================================================================================
 
@@ -110,7 +110,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // TÃ¼m binalarÄ±/bloklarÄ± topla (Ana baza/blok ve alt kuleler)
+            // Tüm binaları/blokları topla (Ana baza/blok ve alt kuleler)
 
             var allBuildings = new List<Building>();
 
@@ -156,7 +156,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Kat PlanÄ± Belgelerini Ã§ek (DmsDocument)
+            // Kat Planı Belgelerini çek (DmsDocument)
 
             var floorPlanDocs = await _context.DmsDocuments
 
@@ -166,7 +166,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Ã‡izim ArÅŸivi (DocumentArchive) belgelerini Ã§ek
+            // Çizim Arşivi (DocumentArchive) belgelerini çek
 
             var allDrawings = await _context.DocumentArchives
 
@@ -178,7 +178,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Kat Matrisini OluÅŸtur
+            // Kat Matrisini Oluştur
 
             var matrix = new List<FloorPlanMatrixItem>();
 
@@ -3641,7 +3641,7 @@ namespace GMK360.Web.Controllers
 
             {
 
-                return "Ã‡atÄ± KatÄ±";
+                return "Çatı Katı";
 
             }
 
@@ -3678,8 +3678,8 @@ namespace GMK360.Web.Controllers
 
 
             ViewBag.Project = project;
-
             ViewData["ProjectName"] = project.Name;
+            ViewData["ProjectStatus"] = project.Status;
 
             
 
@@ -3705,7 +3705,7 @@ namespace GMK360.Web.Controllers
 
                     .ThenInclude(q => q.Profession)
 
-                .FirstOrDefault(s => s.StepOrder == 1 || s.StepName.Contains("AdÄ±m 1") || s.Id == 3);
+                .FirstOrDefault(s => s.StepOrder == 1 || s.StepName.Contains("Adım 1") || s.Id == 3);
 
 
 
@@ -3743,7 +3743,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // YAPI / BLOK HÄ°YERARÅÄ°SÄ° (A Blok, BitiÅŸik Bloklar, Ortak Baza)
+            // YAPI / BLOK HİYERARŞİSİ (A Blok, Bitişik Bloklar, Ortak Baza)
 
             var structures = project.Blocks.Where(b => b.ParentBuildingId == null && !b.IsExistingBuilding).ToList();
 
@@ -3755,7 +3755,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // DXF'SÄ°Z PARAMETRÄ°K KEÅÄ°F & Ä°HALE LÄ°STESÄ°
+            // DXF'SİZ PARAMETRİK KEŞİF & İHALE LİSTESİ
 
             var activeProfile = savedProfiles.FirstOrDefault();
 
@@ -3773,7 +3773,7 @@ namespace GMK360.Web.Controllers
 
         // =================================================================================
 
-        // ÅANTÄ°YE Ä°Å AKIÅI, MALZEME & KADRO MASASI (YAPI ODAKLI Ã‡ALIÅMA MASASI)
+        // ŞANTİYE İŞ AKIŞI, MALZEME & KADRO MASASI (YAPI ODAKLI ÇALIŞMA MASASI)
 
         // =================================================================================
 
@@ -3798,14 +3798,13 @@ namespace GMK360.Web.Controllers
 
 
             ViewData["ProjectId"] = id;
-
             ViewData["ProjectName"] = project.Name;
-
+            ViewData["ProjectStatus"] = project.Status;
             ViewBag.Project = project;
 
 
 
-            // YapÄ±lar (A Blok, BitiÅŸik Bloklar, Ortak Baza)
+            // Yapılar (A Blok, Bitişik Bloklar, Ortak Baza)
 
             var structures = project.Blocks.Where(b => b.ParentBuildingId == null && !b.IsExistingBuilding).ToList();
 
@@ -3813,7 +3812,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // KayÄ±tlÄ± Profiller
+            // Kayıtlı Profiller
 
             var savedProfiles = await _context.ProjectDnaProfiles
 
@@ -3833,13 +3832,13 @@ namespace GMK360.Web.Controllers
 
                 ? savedProfiles.FirstOrDefault(p => p.Id == profileId.Value) 
 
-                : savedProfiles.FirstOrDefault(p => p.Status == "TamamlandÄ±") ?? savedProfiles.FirstOrDefault();
+                : savedProfiles.FirstOrDefault(p => p.Status == "Tamamlandı") ?? savedProfiles.FirstOrDefault();
 
             ViewBag.ActiveProfile = activeProfile;
 
 
 
-            // SeÃ§ili YapÄ± (varsayÄ±lan: parametre veya ilk yapÄ±)
+            // Seçili Yapı (varsayılan: parametre veya ilk yapı)
 
             var activeStructure = buildingId.HasValue 
 
@@ -3851,7 +3850,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // ADIM 0 (Mecburi Statik ve TaÅŸÄ±yÄ±cÄ±lar - 20 Soru / Kalem)
+            // ADIM 0 (Mecburi Statik ve Taşıyıcılar - 20 Soru / Kalem)
 
             var step0 = await _context.DnaTemplateSteps
 
@@ -3883,7 +3882,7 @@ namespace GMK360.Web.Controllers
 
 
 
-        // YENÄ° TAM SAYFA DNA SÄ°HÄ°RBAZI (YENÄ° SEKME)
+        // YENİ TAM SAYFA DNA SİHİRBAZI (YENİ SEKME)
 
         public IActionResult DnaWizard(int id, int? profileId, int? startStep = null)
 
@@ -3909,7 +3908,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // ADIM 0 (Mecburi Statik ve TaÅŸÄ±yÄ±cÄ±lar - 20 Soru)
+            // ADIM 0 (Mecburi Statik ve Taşıyıcılar - 20 Soru)
 
             var step0 = _context.DnaTemplateSteps
 
@@ -3935,7 +3934,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // ADIM 1 (Saha Analizi ve Åantiye Kurulumu)
+            // ADIM 1 (Saha Analizi ve Şantiye Kurulumu)
 
             var step1 = _context.DnaTemplateSteps
 
@@ -3967,7 +3966,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // TÃœM ADIMLAR (Navigasyon ve TÃ¼m FazlarÄ±n SorularÄ±/SeÃ§enekleri Ä°Ã§in)
+            // TÜM ADIMLAR (Navigasyon ve Tüm Fazların Soruları/Seçenekleri İçin)
 
             ViewBag.AllSteps = _context.DnaTemplateSteps
 
@@ -3989,17 +3988,17 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Ä°Å BRANÅLARI (Pazar Yeri EÅŸleÅŸtirmesi)
+            // İŞ BRANŞLARI (Pazar Yeri Eşleştirmesi)
 
             ViewBag.Professions = _context.DnaProfessions.OrderBy(p => p.Name).ToList();
 
 
 
-            // MEVCUT BÄ°R TASLAK VEYA PROFÄ°L VAR MI?
+            // MEVCUT BİR TASLAK VEYA PROFİL VAR MI?
 
-            // NOT: profileId parametresi verilmiÅŸse (DÃ¼zenle tÄ±klandÄ±ysa) o profili aÃ§ar.
+            // NOT: profileId parametresi verilmişse (Düzenle tıklandıysa) o profili açar.
 
-            // Verilmediyse (Yeni Profil tÄ±klandÄ±ysa) tertemiz YENÄ° bir profil aÃ§ar; eski taslaÄŸa zorlamaz!
+            // Verilmediyse (Yeni Profil tıklandıysa) tertemiz YENİ bir profil açar; eski taslağa zorlamaz!
 
             if (profileId.HasValue && profileId.Value > 0)
 
@@ -4049,7 +4048,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // PARAMETRÄ°K KEÅÄ°F LÄ°STESÄ°
+            // PARAMETRİK KEŞİF LİSTESİ
 
             var currProfile = ViewBag.ExistingProfile as ProjectDnaProfile;
 
@@ -4157,7 +4156,7 @@ namespace GMK360.Web.Controllers
 
             {
 
-                // AynÄ± isimde aktif bir taslak varsa onu devam ettir
+                // Aynı isimde aktif bir taslak varsa onu devam ettir
 
                 profile = _context.ProjectDnaProfiles
 
@@ -4169,7 +4168,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // BaÅŸka bir profille isim Ã§akÄ±ÅŸmasÄ± kontrolÃ¼
+            // Başka bir profille isim çakışması kontrolü
 
             bool isDuplicate = _context.ProjectDnaProfiles.Any(p =>
 
@@ -4185,7 +4184,7 @@ namespace GMK360.Web.Controllers
 
             {
 
-                return Json(new { success = false, duplicate = true, message = "Bu isimde bir DNA profili bu projede zaten kayÄ±tlÄ±! LÃ¼tfen farklÄ± bir isim belirleyiniz." });
+                return Json(new { success = false, duplicate = true, message = "Bu isimde bir DNA profili bu projede zaten kayıtlı! Lütfen farklı bir isim belirleyiniz." });
 
             }
 
@@ -4395,7 +4394,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // AynÄ± isimde baÅŸka bir profil var mÄ± kontrolÃ¼
+            // Aynı isimde başka bir profil var mı kontrolü
 
             bool isDuplicate = _context.ProjectDnaProfiles.Any(p =>
 
@@ -4411,7 +4410,7 @@ namespace GMK360.Web.Controllers
 
             {
 
-                return Json(new { success = false, duplicate = true, message = "Bu isimde bir DNA profili bu projede zaten kayÄ±tlÄ±! LÃ¼tfen farklÄ± bir isim belirleyiniz." });
+                return Json(new { success = false, duplicate = true, message = "Bu isimde bir DNA profili bu projede zaten kayıtlı! Lütfen farklı bir isim belirleyiniz." });
 
             }
 
@@ -4429,7 +4428,7 @@ namespace GMK360.Web.Controllers
 
                     Name = trimmedName,
 
-                    Status = "DNA TamamlandÄ±",
+                    Status = "DNA Tamamlandı",
 
                     CreatedBy = User.Identity?.Name ?? "Admin",
 
@@ -4449,7 +4448,7 @@ namespace GMK360.Web.Controllers
 
                 profile.Name = trimmedName;
 
-                profile.Status = "DNA TamamlandÄ±";
+                profile.Status = "DNA Tamamlandı";
 
                 if (data.StartStep.HasValue)
 
@@ -4635,7 +4634,7 @@ namespace GMK360.Web.Controllers
 
         {
 
-            // DXF'ten Daire Tiplerini (Tip PlanlarÄ±) Okuma SimÃ¼lasyonu
+            // DXF'ten Daire Tiplerini (Tip Planları) Okuma Simülasyonu
 
             var existing = _context.DxfUnitTypeProfiles.Where(x => x.ProjectId == projectId).ToList();
 
@@ -4653,9 +4652,9 @@ namespace GMK360.Web.Controllers
 
             var typeA = new DxfUnitTypeProfile { ProjectId = projectId, ModelName = "A Tipi (3+1 Kuzey)", Category = "Daire", TotalGrossArea = 145, TotalNetArea = 120, TotalSpaceCount = 8 };
 
-            var typeB = new DxfUnitTypeProfile { ProjectId = projectId, ModelName = "Ticari MaÄŸaza 1", Category = "Ticari", TotalGrossArea = 250, TotalNetArea = 230, TotalSpaceCount = 4 };
+            var typeB = new DxfUnitTypeProfile { ProjectId = projectId, ModelName = "Ticari Mağaza 1", Category = "Ticari", TotalGrossArea = 250, TotalNetArea = 230, TotalSpaceCount = 4 };
 
-            var typeC = new DxfUnitTypeProfile { ProjectId = projectId, ModelName = "Ortak Alan: SÄ±ÄŸÄ±nak & Otopark", Category = "OrtakAlan", TotalGrossArea = 600, TotalNetArea = 580, TotalSpaceCount = 3 };
+            var typeC = new DxfUnitTypeProfile { ProjectId = projectId, ModelName = "Ortak Alan: Sığınak & Otopark", Category = "OrtakAlan", TotalGrossArea = 600, TotalNetArea = 580, TotalSpaceCount = 3 };
 
 
 
@@ -4665,17 +4664,17 @@ namespace GMK360.Web.Controllers
 
 
 
-            // OdalarÄ± (Mahalleri) OluÅŸtur
+            // Odaları (Mahalleri) Oluştur
 
             _context.DxfUnitSpaces.AddRange(
 
-                new DxfUnitSpace { DxfUnitTypeProfileId = typeA.Id, SpaceName = "Salon", SpaceGroup = "Oda / YaÅŸam AlanÄ±", FloorArea = 30, CeilingArea = 30, GrossWallArea = 50, NetWallArea = 42, SkirtingLength = 22, WindowSillLength = 3, InteriorDoorCount = 1, WindowCount = 2 },
+                new DxfUnitSpace { DxfUnitTypeProfileId = typeA.Id, SpaceName = "Salon", SpaceGroup = "Oda / Yaşam Alanı", FloorArea = 30, CeilingArea = 30, GrossWallArea = 50, NetWallArea = 42, SkirtingLength = 22, WindowSillLength = 3, InteriorDoorCount = 1, WindowCount = 2 },
 
                 new DxfUnitSpace { DxfUnitTypeProfileId = typeA.Id, SpaceName = "Ebeveyn Banyo", SpaceGroup = "Islak Hacim", FloorArea = 5, CeilingArea = 5, GrossWallArea = 15, NetWallArea = 14, SkirtingLength = 0, WindowSillLength = 0, InteriorDoorCount = 1, WindowCount = 1 },
 
-                new DxfUnitSpace { DxfUnitTypeProfileId = typeB.Id, SpaceName = "Ana SatÄ±ÅŸ AlanÄ±", SpaceGroup = "Ticari Alan", FloorArea = 200, CeilingArea = 200, GrossWallArea = 120, NetWallArea = 90, SkirtingLength = 60, WindowSillLength = 10, InteriorDoorCount = 0, WindowCount = 4 },
+                new DxfUnitSpace { DxfUnitTypeProfileId = typeB.Id, SpaceName = "Ana Satış Alanı", SpaceGroup = "Ticari Alan", FloorArea = 200, CeilingArea = 200, GrossWallArea = 120, NetWallArea = 90, SkirtingLength = 60, WindowSillLength = 10, InteriorDoorCount = 0, WindowCount = 4 },
 
-                new DxfUnitSpace { DxfUnitTypeProfileId = typeC.Id, SpaceName = "KapalÄ± Otopark", SpaceGroup = "Ortak Alan", FloorArea = 500, CeilingArea = 500, GrossWallArea = 300, NetWallArea = 280, SkirtingLength = 120, WindowSillLength = 0, InteriorDoorCount = 2, WindowCount = 0 }
+                new DxfUnitSpace { DxfUnitTypeProfileId = typeC.Id, SpaceName = "Kapalı Otopark", SpaceGroup = "Ortak Alan", FloorArea = 500, CeilingArea = 500, GrossWallArea = 300, NetWallArea = 280, SkirtingLength = 120, WindowSillLength = 0, InteriorDoorCount = 2, WindowCount = 0 }
 
             );
 
@@ -4729,7 +4728,7 @@ namespace GMK360.Web.Controllers
 
         // =================================================================================
 
-        // OTONOM ÅANTÄ°YE ÅEFÄ° AJANDASI (T-, T, T+ ZAMAN TÃœNELÄ°)
+        // OTONOM ŞANTİYE ŞEFİ AJANDASI (T-, T, T+ ZAMAN TÜNELİ)
 
         // =================================================================================
 
@@ -4795,7 +4794,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // DiÄŸer profilleri de dropdown iÃ§in gÃ¶nder
+            // Diğer profilleri de dropdown için gönder
 
             ViewBag.AllProfiles = await _context.ProjectDnaProfiles
 
@@ -4851,7 +4850,7 @@ namespace GMK360.Web.Controllers
 
                 int count = await _dnaTimeOffsetService.SyncTasksToAgendaAsync(agencyId, projectId, tasks);
 
-                TempData["SuccessMessage"] = $"{count} adet otonom ÅŸantiye gÃ¶revi sistem ajandanÄ±za (takvime) baÅŸarÄ±yla iÅŸlendi!";
+                TempData["SuccessMessage"] = $"{count} adet otonom şantiye görevi sistem ajandanıza (takvime) başarıyla işlendi!";
 
             }
 
@@ -4865,7 +4864,7 @@ namespace GMK360.Web.Controllers
 
         // =================================================================================
 
-        // DXF'SÄ°Z PARAMETRÄ°K KEÅÄ°F, Ä°HALE & MALZEME MOTORU
+        // DXF'SİZ PARAMETRİK KEŞİF, İHALE & MALZEME MOTORU
 
         // =================================================================================
 
@@ -4885,7 +4884,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadÄ±." });
+            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadı." });
 
 
 
@@ -4941,7 +4940,7 @@ namespace GMK360.Web.Controllers
 
         {
 
-            if (dto == null || dto.ProjectId <= 0) return BadRequest(new { success = false, message = "GeÃ§ersiz parametre." });
+            if (dto == null || dto.ProjectId <= 0) return BadRequest(new { success = false, message = "Geçersiz parametre." });
 
 
 
@@ -4955,7 +4954,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadÄ±." });
+            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadı." });
 
 
 
@@ -5005,7 +5004,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            if (!selectedItems.Any()) return BadRequest(new { success = false, message = "HiÃ§ kalem seÃ§ilmedi." });
+            if (!selectedItems.Any()) return BadRequest(new { success = false, message = "Hiç kalem seçilmedi." });
 
 
 
@@ -5019,13 +5018,13 @@ namespace GMK360.Web.Controllers
 
             var sb = new StringBuilder();
 
-            sb.AppendLine($"### ğŸ—ï¸ {project.Name} - Parametrik Ä°hale & Malzeme AlÄ±m Paketi");
+            sb.AppendLine($"### 🏗️ {project.Name} - Parametrik İhale & Malzeme Alım Paketi");
 
-            sb.AppendLine($"*DXF Ã‡izimi OlmaksÄ±zÄ±n Proje YapÄ± Ã–zeti ve DNA Ã‡evresel FaktÃ¶rlerinden Otomatik TÃ¼retilmiÅŸtir.*");
+            sb.AppendLine($"*DXF Çizimi Olmaksızın Proje Yapı Özeti ve DNA Çevresel Faktörlerinden Otomatik Türetilmiştir.*");
 
             sb.AppendLine();
 
-            sb.AppendLine("| # | Ä°malat / Malzeme Kalemi | Miktar | Birim | Ä°lgili Ä°ÅŸ BranÅŸÄ± (TaÅŸeron) | Hesaplama FormÃ¼lÃ¼ |");
+            sb.AppendLine("| # | İmalat / Malzeme Kalemi | Miktar | Birim | İlgili İş Branşı (Taşeron) | Hesaplama Formülü |");
 
             sb.AppendLine("|---|---|---|---|---|---|");
 
@@ -5053,7 +5052,7 @@ namespace GMK360.Web.Controllers
 
                 SourceReferenceId = project.Id,
 
-                Title = $"{project.Name} - Parametrik Ä°hale Paketi ({selectedItems.Count} Kalem)",
+                Title = $"{project.Name} - Parametrik İhale Paketi ({selectedItems.Count} Kalem)",
 
                 Description = sb.ToString(),
 
@@ -5083,7 +5082,7 @@ namespace GMK360.Web.Controllers
 
                 itemCount = selectedItems.Count,
 
-                message = $"{selectedItems.Count} adet parametrik keÅŸif kalemi B2B SatÄ±n Alma & Ä°hale havuzuna baÅŸarÄ±yla aktarÄ±ldÄ±!"
+                message = $"{selectedItems.Count} adet parametrik keşif kalemi B2B Satın Alma & İhale havuzuna başarıyla aktarıldı!"
 
             });
 
@@ -5093,7 +5092,7 @@ namespace GMK360.Web.Controllers
 
         // =================================================================================
 
-        // Ã‡Ä°FT LÄ°STE & TEK SIRA KODLU (X01-X09) Ä°Å GÃœCÃœ, TEDARÄ°K VE TAKVÄ°M MOTORU
+        // ÇİFT LİSTE & TEK SIRA KODLU (X01-X09) İŞ GÜCÜ, TEDARİK VE TAKVİM MOTORU
 
         // =================================================================================
 
@@ -5113,7 +5112,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadÄ±." });
+            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadı." });
 
 
 
@@ -5195,13 +5194,13 @@ namespace GMK360.Web.Controllers
 
                 {
 
-                    concreteClass = "C30/37 TaÅŸÄ±yÄ±cÄ± HazÄ±r Beton",
+                    concreteClass = "C30/37 Taşıyıcı Hazır Beton",
 
-                    rebarClass = "B420C NervÃ¼rlÃ¼ DonatÄ± Ã‡eliÄŸi",
+                    rebarClass = "B420C Nervürlü Donatı Çeliği",
 
                     foundationType = "Radye Genel Temel",
 
-                    structureType = "Betonarme Karkas (Kolon/Perde/DÃ¶ÅŸeme)",
+                    structureType = "Betonarme Karkas (Kolon/Perde/Döşeme)",
 
                     totalStructures = allBlocks.Count(b => b.ParentBuildingId == null),
 
@@ -5243,7 +5242,7 @@ namespace GMK360.Web.Controllers
 
         {
 
-            if (dto == null || dto.ProjectId <= 0) return BadRequest(new { success = false, message = "GeÃ§ersiz parametre." });
+            if (dto == null || dto.ProjectId <= 0) return BadRequest(new { success = false, message = "Geçersiz parametre." });
 
 
 
@@ -5257,7 +5256,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadÄ±." });
+            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadı." });
 
 
 
@@ -5309,7 +5308,7 @@ namespace GMK360.Web.Controllers
 
             bool isTradePackage = dto.TargetTrack == "TradePackage" || (dto.SelectedStepCodes != null && dto.SelectedStepCodes.Any(c => c.StartsWith("ADIM0-")));
 
-            if (!selectedSteps.Any() && !isTradePackage) return BadRequest(new { success = false, message = "HiÃ§ aÅŸama seÃ§ilmedi." });
+            if (!selectedSteps.Any() && !isTradePackage) return BadRequest(new { success = false, message = "Hiç aşama seçilmedi." });
 
 
 
@@ -5339,27 +5338,27 @@ namespace GMK360.Web.Controllers
 
             {
 
-                var tradeCode = dto.SelectedStepCodes?.FirstOrDefault(c => c.StartsWith("ADIM0-"))?.Replace("ADIM0-", "") ?? "Ä°nÅŸaat";
+                var tradeCode = dto.SelectedStepCodes?.FirstOrDefault(c => c.StartsWith("ADIM0-"))?.Replace("ADIM0-", "") ?? "İnşaat";
 
-                rfpTitle = $"{project.Name} - {structPrefix}Toptan {tradeCode} Ä°hale & Fiyat BaÄŸlama Paketi (AdÄ±m 0 Statik Sabiti)";
+                rfpTitle = $"{project.Name} - {structPrefix}Toptan {tradeCode} İhale & Fiyat Bağlama Paketi (Adım 0 Statik Sabiti)";
 
-                sb.AppendLine($"### ğŸ›ï¸ {project.Name} - {structPrefix}Toptan {tradeCode} Ä°hale & Fiyat Kilitleme Paketi");
+                sb.AppendLine($"### 🏛️ {project.Name} - {structPrefix}Toptan {tradeCode} İhale & Fiyat Kilitleme Paketi");
 
-                sb.AppendLine($"*AdÄ±m 0 Mecburi Statik ve TaÅŸÄ±yÄ±cÄ± DXF Parametrelerine DayalÄ± Proje Geneli Toptan Ã‡erÃ§eve SÃ¶zleÅŸmesi*");
-
-                sb.AppendLine();
-
-                sb.AppendLine($"Bu ihale paketi, projenin tamamÄ±nda kullanÄ±lacak olan **{tradeCode}** branÅŸÄ±na ait tÃ¼m statik metraj ve teknik gereksinimleri kapsar.");
-
-                sb.AppendLine($"MÃ¼teahhit firma, ÅŸantiyeye baÅŸlamadan Ã¶nce tedarikÃ§i/taÅŸeron firmadan sabit fiyat ve toptan birim fiyat garantisi talep etmektedir.");
+                sb.AppendLine($"*Adım 0 Mecburi Statik ve Taşıyıcı DXF Parametrelerine Dayalı Proje Geneli Toptan Çerçeve Sözleşmesi*");
 
                 sb.AppendLine();
 
-                sb.AppendLine($"| Veri KaynaÄŸÄ± | Ä°lgili Ä°ÅŸ BranÅŸÄ± | Kapsam | SÃ¶zleÅŸme Tipi |");
+                sb.AppendLine($"Bu ihale paketi, projenin tamamında kullanılacak olan **{tradeCode}** branşına ait tüm statik metraj ve teknik gereksinimleri kapsar.");
+
+                sb.AppendLine($"Müteahhit firma, şantiyeye başlamadan önce tedarikçi/taşeron firmadan sabit fiyat ve toptan birim fiyat garantisi talep etmektedir.");
+
+                sb.AppendLine();
+
+                sb.AppendLine($"| Veri Kaynağı | İlgili İş Branşı | Kapsam | Sözleşme Tipi |");
 
                 sb.AppendLine($"|---|---|---|---|");
 
-                sb.AppendLine($"| DXF / Statik Ã‡izim | `{tradeCode}` | Projenin TÃ¼m YapÄ±larÄ± ({project.Blocks?.Count ?? 1} BaÄŸÄ±msÄ±z YapÄ±) | Toptan Sabit Fiyat SÃ¶zleÅŸmesi |");
+                sb.AppendLine($"| DXF / Statik Çizim | `{tradeCode}` | Projenin Tüm Yapıları ({project.Blocks?.Count ?? 1} Bağımsız Yapı) | Toptan Sabit Fiyat Sözleşmesi |");
 
             }
 
@@ -5367,15 +5366,15 @@ namespace GMK360.Web.Controllers
 
             {
 
-                rfpTitle = $"{project.Name} - {structPrefix}TaÅŸeron & Ä°ÅŸ GÃ¼cÃ¼ Ã‡aÄŸrÄ±sÄ± ({selectedSteps.Count} AÅŸama)";
+                rfpTitle = $"{project.Name} - {structPrefix}Taşeron & İş Gücü Çağrısı ({selectedSteps.Count} Aşama)";
 
-                sb.AppendLine($"### ğŸ‘· {project.Name} - {structPrefix}TaÅŸeron & Ä°ÅŸ GÃ¼cÃ¼ Hizmet Ã‡aÄŸrÄ±sÄ±");
+                sb.AppendLine($"### 👷 {project.Name} - {structPrefix}Taşeron & İş Gücü Hizmet Çağrısı");
 
-                sb.AppendLine($"*Ä°nÅŸaat Ä°ÅŸ AkÄ±ÅŸ SÄ±ralamasÄ±na GÃ¶re Ekip, Kadro ve SÃ¼re Ä°htiyaÃ§larÄ±*");
+                sb.AppendLine($"*İnşaat İş Akış Sıralamasına Göre Ekip, Kadro ve Süre İhtiyaçları*");
 
                 sb.AppendLine();
 
-                sb.AppendLine("| Kod | ParÃ§a | AÅŸama AdÄ± | Ä°lgili BranÅŸ / Meslek | Ã–nerilen Ekip Kadrosu | SÃ¼re (Ä°ÅŸ GÃ¼nÃ¼) | Hacim (Adam-GÃ¼n) | Kritik Gereksinim / Ekipman |");
+                sb.AppendLine("| Kod | Parça | Aşama Adı | İlgili Branş / Meslek | Önerilen Ekip Kadrosu | Süre (İş Günü) | Hacim (Adam-Gün) | Kritik Gereksinim / Ekipman |");
 
                 sb.AppendLine("|:---:|---|---|---|---|:---:|:---:|---|");
 
@@ -5383,7 +5382,7 @@ namespace GMK360.Web.Controllers
 
                 {
 
-                    sb.AppendLine($"| **{s.StepCode}** | {s.PartName} | {s.PhaseName} | `{s.ProfessionName}` | {s.CrewComposition} ({s.CrewSize} KiÅŸi) | {s.DurationDays} GÃ¼n | {s.TotalManDays} Adam-GÃ¼n | {s.EquipmentNeeded} |");
+                    sb.AppendLine($"| **{s.StepCode}** | {s.PartName} | {s.PhaseName} | `{s.ProfessionName}` | {s.CrewComposition} ({s.CrewSize} Kişi) | {s.DurationDays} Gün | {s.TotalManDays} Adam-Gün | {s.EquipmentNeeded} |");
 
                 }
 
@@ -5393,15 +5392,15 @@ namespace GMK360.Web.Controllers
 
             {
 
-                rfpTitle = $"{project.Name} - {structPrefix}SÄ±ralÄ± Malzeme Tedarik Ä°halesi ({selectedSteps.Count} AÅŸama)";
+                rfpTitle = $"{project.Name} - {structPrefix}Sıralı Malzeme Tedarik İhalesi ({selectedSteps.Count} Aşama)";
 
-                sb.AppendLine($"### ğŸ“¦ {project.Name} - {structPrefix}SÄ±ralÄ± Malzeme Tedarik & SatÄ±n Alma Paketi");
+                sb.AppendLine($"### 📦 {project.Name} - {structPrefix}Sıralı Malzeme Tedarik & Satın Alma Paketi");
 
-                sb.AppendLine($"*Ä°nÅŸaat Ä°ÅŸ AkÄ±ÅŸ SÄ±ralamasÄ±na GÃ¶re Tedarik Edilecek Malzemeler*");
+                sb.AppendLine($"*İnşaat İş Akış Sıralamasına Göre Tedarik Edilecek Malzemeler*");
 
                 sb.AppendLine();
 
-                sb.AppendLine("| Kod | ParÃ§a | AÅŸama | Tedarik Edilecek Malzeme | Miktar | Birim | TedarikÃ§i Grubu | MÃ¼hendislik HesabÄ± |");
+                sb.AppendLine("| Kod | Parça | Aşama | Tedarik Edilecek Malzeme | Miktar | Birim | Tedarikçi Grubu | Mühendislik Hesabı |");
 
                 sb.AppendLine("|:---:|---|---|---|---|---|---|---|");
 
@@ -5459,7 +5458,7 @@ namespace GMK360.Web.Controllers
 
                 itemCount = selectedSteps.Count,
 
-                message = $"{selectedSteps.Count} adet iÅŸ akÄ±ÅŸ aÅŸamasÄ± B2B {(targetTrack == "Labor" ? "TaÅŸeron & Ä°ÅŸ GÃ¼cÃ¼" : "Malzeme SatÄ±n Alma")} havuzuna baÅŸarÄ±yla aktarÄ±ldÄ±!"
+                message = $"{selectedSteps.Count} adet iş akış aşaması B2B {(targetTrack == "Labor" ? "Taşeron & İş Gücü" : "Malzeme Satın Alma")} havuzuna başarıyla aktarıldı!"
 
             });
 
@@ -5475,7 +5474,7 @@ namespace GMK360.Web.Controllers
 
         {
 
-            if (dto == null || dto.ProjectId <= 0) return BadRequest(new { success = false, message = "GeÃ§ersiz parametre." });
+            if (dto == null || dto.ProjectId <= 0) return BadRequest(new { success = false, message = "Geçersiz parametre." });
 
 
 
@@ -5489,7 +5488,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadÄ±." });
+            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadı." });
 
 
 
@@ -5543,7 +5542,7 @@ namespace GMK360.Web.Controllers
 
             bool isTradePackage = dto.TargetTrack == "TradePackage" || (dto.SelectedStepCodes != null && dto.SelectedStepCodes.Any(c => c.StartsWith("ADIM0-")));
 
-            if (!selectedSteps.Any() && !isTradePackage) return BadRequest(new { success = false, message = "HiÃ§ aÅŸama seÃ§ilmedi." });
+            if (!selectedSteps.Any() && !isTradePackage) return BadRequest(new { success = false, message = "Hiç aşama seçilmedi." });
 
 
 
@@ -5567,9 +5566,9 @@ namespace GMK360.Web.Controllers
 
 
 
-                // 1. Ana Ä°malat GÃ¶revi (T 0)
+                // 1. Ana İmalat Görevi (T 0)
 
-                var mainTitle = $"ğŸ—ï¸ [{step.StepCode}] {step.PhaseName} Ä°malat BaÅŸlangÄ±cÄ±";
+                var mainTitle = $"🏗️ [{step.StepCode}] {step.PhaseName} İmalat Başlangıcı";
 
                 bool existsMain = await _context.AgendaRecords.AnyAsync(a =>
 
@@ -5605,7 +5604,7 @@ namespace GMK360.Web.Controllers
 
                         StatusId = AgendaConstants.StatusPlanlandi,
 
-                        Notes = $"Kadro: {step.CrewComposition} ({step.CrewSize} KiÅŸi)\nSÃ¼re: {step.DurationDays} Ä°ÅŸ GÃ¼nÃ¼ ({step.TotalManDays} Adam-GÃ¼n)\nÃ–nkoÅŸul: {step.Predecessors}\nKritik Kural: {step.CriticalDependency}\nMalzeme: {step.MaterialTitle} ({step.MaterialQuantity:N0} {step.MaterialUnit})"
+                        Notes = $"Kadro: {step.CrewComposition} ({step.CrewSize} Kişi)\nSüre: {step.DurationDays} İş Günü ({step.TotalManDays} Adam-Gün)\nÖnkoşul: {step.Predecessors}\nKritik Kural: {step.CriticalDependency}\nMalzeme: {step.MaterialTitle} ({step.MaterialQuantity:N0} {step.MaterialUnit})"
 
                     });
 
@@ -5615,13 +5614,13 @@ namespace GMK360.Web.Controllers
 
 
 
-                // 2. T- Ã–n HazÄ±rlÄ±k HatÄ±rlatmasÄ± (2 veya 3 gÃ¼n Ã¶nce)
+                // 2. T- Ön Hazırlık Hatırlatması (2 veya 3 gün önce)
 
                 int reminderDays = step.DurationDays >= 5 ? 3 : 2;
 
                 var reminderDate = step.PlannedStartDate.Value.AddDays(-reminderDays);
 
-                var reminderTitle = $"âš ï¸ [T-{reminderDays} HazÄ±rlÄ±k - {step.StepCode}] {step.PhaseName} Ã–n Kontrolleri";
+                var reminderTitle = $"⚠️ [T-{reminderDays} Hazırlık - {step.StepCode}] {step.PhaseName} Ön Kontrolleri";
 
 
 
@@ -5659,7 +5658,7 @@ namespace GMK360.Web.Controllers
 
                         StatusId = AgendaConstants.StatusPlanlandi,
 
-                        Notes = $"âš ï¸ DÄ°KKAT: {step.PlannedStartDate.Value:dd.MM.yyyy} tarihinde baÅŸlayacak {step.PhaseName} iÃ§in;\n1) {step.MaterialTitle} depoya sevk edildi mi?\n2) {step.ProfessionName} ekibi teyit edildi mi?\n3) {step.CriticalDependency}"
+                        Notes = $"⚠️ DİKKAT: {step.PlannedStartDate.Value:dd.MM.yyyy} tarihinde başlayacak {step.PhaseName} için;\n1) {step.MaterialTitle} depoya sevk edildi mi?\n2) {step.ProfessionName} ekibi teyit edildi mi?\n3) {step.CriticalDependency}"
 
                     });
 
@@ -5683,7 +5682,7 @@ namespace GMK360.Web.Controllers
 
                 createdCount = createdCount,
 
-                message = $"{selectedSteps.Count} adet aÅŸamaya ait {createdCount} otonom ajanda gÃ¶revi ve T- hatÄ±rlatmasÄ± takviminize baÅŸarÄ±yla iÅŸlendi!"
+                message = $"{selectedSteps.Count} adet aşamaya ait {createdCount} otonom ajanda görevi ve T- hatırlatması takviminize başarıyla işlendi!"
 
             });
 
@@ -5739,7 +5738,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Toplam inÅŸaat alanÄ±
+            // Toplam inşaat alanı
 
             double totalFloorArea = 0;
 
@@ -5763,7 +5762,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Ã‡evre uzunluklarÄ±
+            // Çevre uzunlukları
 
             double landPerimeter = landArea > 0 ? Math.Round(4 * Math.Sqrt(landArea), 1) : 240;
 
@@ -5771,7 +5770,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // DNA DetaylarÄ±
+            // DNA Detayları
 
             var details = profile?.Details?.ToList() ?? new List<ProjectDnaDetail>();
 
@@ -5779,7 +5778,7 @@ namespace GMK360.Web.Controllers
 
             var zeminDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Zemin") || d.SelectedItem.Contains("Kaya") || d.SelectedItem.Contains("Kum") || d.SelectedItem.Contains("Kil"));
 
-            string zeminTipi = zeminDetail != null ? zeminDetail.SelectedItem : "YumuÅŸak / Kumlu Zemin";
+            string zeminTipi = zeminDetail != null ? zeminDetail.SelectedItem : "Yumuşak / Kumlu Zemin";
 
             double kabarma = zeminTipi.Contains("Kaya") ? 1.35 : 1.25;
 
@@ -5787,7 +5786,7 @@ namespace GMK360.Web.Controllers
 
             decimal ihataUzunlugu = (decimal)landPerimeter;
 
-            var ihataLenDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Ã‡evre SÄ±nÄ±rÄ± Toplam") || (d.SelectedItem.Contains("Ä°hata") && d.SelectedItem.Contains(":")));
+            var ihataLenDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Çevre Sınırı Toplam") || (d.SelectedItem.Contains("İhata") && d.SelectedItem.Contains(":")));
 
             if (ihataLenDetail != null && ihataLenDetail.Quantity > 0)
 
@@ -5815,23 +5814,23 @@ namespace GMK360.Web.Controllers
 
 
 
-            var ihataMatDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Sac") || d.SelectedItem.Contains("Tel Ã–rgÃ¼") || d.SelectedItem.Contains("Pano"));
+            var ihataMatDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Sac") || d.SelectedItem.Contains("Tel Örgü") || d.SelectedItem.Contains("Pano"));
 
             string ihataMalzemesi = ihataMatDetail != null ? ihataMatDetail.SelectedItem : "Trapez Sac Kaplama";
 
 
 
-            var kapiDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("KapÄ±"));
+            var kapiDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Kapı"));
 
-            string kapiTipi = kapiDetail != null ? kapiDetail.SelectedItem : "SÃ¼rgÃ¼lÃ¼ Sac KapÄ± (RaylÄ±)";
+            string kapiTipi = kapiDetail != null ? kapiDetail.SelectedItem : "Sürgülü Sac Kapı (Raylı)";
 
 
 
-            var molozDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("YÄ±kÄ±m") || d.SelectedItem.Contains("Moloz") || d.SelectedItem.Contains("Enkaz") || d.SelectedItem.Contains("BoÅŸ Arsa"));
+            var molozDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Yıkım") || d.SelectedItem.Contains("Moloz") || d.SelectedItem.Contains("Enkaz") || d.SelectedItem.Contains("Boş Arsa"));
 
-            bool isCleanPlot = molozDetail != null && (molozDetail.SelectedItem.Contains("BoÅŸ") || molozDetail.SelectedItem.Contains("Gerekmez") || molozDetail.SelectedItem.Contains("Yok"));
+            bool isCleanPlot = molozDetail != null && (molozDetail.SelectedItem.Contains("Boş") || molozDetail.SelectedItem.Contains("Gerekmez") || molozDetail.SelectedItem.Contains("Yok"));
 
-            bool molozVar = molozDetail != null && !isCleanPlot && (molozDetail.SelectedItem.Contains("YÄ±kÄ±lacak") || molozDetail.SelectedItem.Contains("Moloz ve Ã‡Ã¶p") || molozDetail.SelectedItem.Contains("Enkaz"));
+            bool molozVar = molozDetail != null && !isCleanPlot && (molozDetail.SelectedItem.Contains("Yıkılacak") || molozDetail.SelectedItem.Contains("Moloz ve Çöp") || molozDetail.SelectedItem.Contains("Enkaz"));
 
             bool hasDemolition = !isCleanPlot && (molozVar || (project.EskiToplamMetrekare.HasValue && project.EskiToplamMetrekare.Value > 0) || (project.EskiKatSayisi.HasValue && project.EskiKatSayisi.Value > 0));
 
@@ -5841,7 +5840,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // 1. KazÄ± ve Hafriyat
+            // 1. Kazı ve Hafriyat
 
             decimal kaziM3 = Math.Round((decimal)(baseArea * (maxBasement * 3.2 + 1.0) * kabarma), 0);
 
@@ -5851,13 +5850,13 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "01. Hafriyat & Saha HazÄ±rlÄ±ÄŸÄ±",
+                Category = "01. Hafriyat & Saha Hazırlığı",
 
-                Title = $"Derin KazÄ± ve Hafriyat Nakliyesi ({zeminTipi})",
+                Title = $"Derin Kazı ve Hafriyat Nakliyesi ({zeminTipi})",
 
-                Description = $"Proje taban oturumu ({baseArea:N0} mÂ²) ve {maxBasement} bodrum kat derinliÄŸine gÃ¶re hafriyat kazÄ±sÄ±, dÃ¶kÃ¼m sahasÄ±na nakliyesi ve tesviyesi.",
+                Description = $"Proje taban oturumu ({baseArea:N0} mÂ²) ve {maxBasement} bodrum kat derinliğine göre hafriyat kazısı, döküm sahasına nakliyesi ve tesviyesi.",
 
-                Formula = $"{baseArea:N0} mÂ² Taban Ã— {(maxBasement * 3.2 + 1.0):N1}m Derinlik Ã— {kabarma} Kabarma",
+                Formula = $"{baseArea:N0} mÂ² Taban × {(maxBasement * 3.2 + 1.0):N1}m Derinlik × {kabarma} Kabarma",
 
                 Quantity = kaziM3,
 
@@ -5865,13 +5864,13 @@ namespace GMK360.Web.Controllers
 
                 ProfessionName = "Hafriyat ve Nakliye Ekibi",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 1 Zemin SeÃ§imi"
+                DnaSource = "Yapı Özeti + Adım 1 Zemin Seçimi"
 
             });
 
 
 
-            // 2. YÄ±kÄ±m / Moloz
+            // 2. Yıkım / Moloz
 
             if (hasDemolition)
 
@@ -5889,21 +5888,21 @@ namespace GMK360.Web.Controllers
 
                     Id = itemId++,
 
-                    Category = "01. Hafriyat & Saha HazÄ±rlÄ±ÄŸÄ±",
+                    Category = "01. Hafriyat & Saha Hazırlığı",
 
-                    Title = "Eski YapÄ± YÄ±kÄ±mÄ±, Enkaz SÃ¶kÃ¼mÃ¼ & Moloz BertarafÄ±",
+                    Title = "Eski Yapı Yıkımı, Enkaz Sökümü & Moloz Bertarafı",
 
-                    Description = "Parselde bulunan mevcut yapÄ±nÄ±n kontrollÃ¼ yÄ±kÄ±mÄ±, demir ayrÄ±ÅŸtÄ±rma ve molozun belediye dÃ¶kÃ¼m sahasÄ±na nakliyesi.",
+                    Description = "Parselde bulunan mevcut yapının kontrollü yıkımı, demir ayrıştırma ve molozun belediye döküm sahasına nakliyesi.",
 
-                    Formula = $"Mevcut YapÄ± Hacmi ({eskiAlan:N0} mÂ²) Ã— 0.45 mÂ³/mÂ² Moloz KatsayÄ±sÄ±",
+                    Formula = $"Mevcut Yapı Hacmi ({eskiAlan:N0} mÂ²) × 0.45 mÂ³/mÂ² Moloz Katsayısı",
 
                     Quantity = molozM3,
 
                     Unit = "mÂ³",
 
-                    ProfessionName = "YÄ±kÄ±m ve Enkaz TaÅŸeronu",
+                    ProfessionName = "Yıkım ve Enkaz Taşeronu",
 
-                    DnaSource = "Proje KÃ¼nyesi + AdÄ±m 1 YÄ±kÄ±m/Moloz SeÃ§imi"
+                    DnaSource = "Proje Künyesi + Adım 1 Yıkım/Moloz Seçimi"
 
                 });
 
@@ -5911,7 +5910,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // 3. Ã‡evre Ä°hata Ã‡iti
+            // 3. Çevre İhata Çiti
 
             list.Add(new ParametricTakeoffItemDto
 
@@ -5919,27 +5918,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "02. Åantiye Mobilizasyon & GÃ¼venlik",
+                Category = "02. Şantiye Mobilizasyon & Güvenlik",
 
-                Title = $"{ihataMalzemesi} ile Åantiye Ã‡evre Ä°hatasÄ± KapatÄ±lmasÄ±",
+                Title = $"{ihataMalzemesi} ile Şantiye Çevre İhatası Kapatılması",
 
-                Description = "Åantiye parsel sÄ±nÄ±rlarÄ±nÄ±n iÅŸ gÃ¼venliÄŸi standartlarÄ±na uygun Ã§it ve destek dikmeleri ile Ã§evrilmesi.",
+                Description = "Şantiye parsel sınırlarının iş güvenliği standartlarına uygun çit ve destek dikmeleri ile çevrilmesi.",
 
-                Formula = $"Arsa Parsel Ã‡evre UzunluÄŸu ({ihataUzunlugu:N0} mt)",
+                Formula = $"Arsa Parsel Çevre Uzunluğu ({ihataUzunlugu:N0} mt)",
 
                 Quantity = ihataUzunlugu,
 
                 Unit = "mt",
 
-                ProfessionName = "Ä°hata / Ã‡it UstasÄ±",
+                ProfessionName = "İhata / Çit Ustası",
 
-                DnaSource = "AdÄ±m 1 Ã‡evresel FaktÃ¶r (Ä°hata MetrajÄ±)"
+                DnaSource = "Adım 1 Çevresel Faktör (İhata Metrajı)"
 
             });
 
 
 
-            // 4. Åantiye KapÄ±sÄ±
+            // 4. Şantiye Kapısı
 
             list.Add(new ParametricTakeoffItemDto
 
@@ -5947,27 +5946,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "02. Åantiye Mobilizasyon & GÃ¼venlik",
+                Category = "02. Şantiye Mobilizasyon & Güvenlik",
 
-                Title = $"{kapiTipi} (6.00m AÄŸÄ±r VasÄ±ta GiriÅŸi)",
+                Title = $"{kapiTipi} (6.00m Ağır Vasıta Girişi)",
 
-                Description = "Åantiye ana araÃ§ ve transmikser giriÅŸ kapÄ±sÄ±, sÃ¼rgÃ¼lÃ¼ ray mekanizmasÄ± ve kilit sistemi montajÄ±.",
+                Description = "Şantiye ana araç ve transmikser giriş kapısı, sürgülü ray mekanizması ve kilit sistemi montajı.",
 
-                Formula = "1 TakÄ±m Ã‡ift RaylÄ± SÃ¼rgÃ¼lÃ¼ GÃ¼venlik GiriÅŸ KapÄ±sÄ±",
+                Formula = "1 Takım Çift Raylı Sürgülü Güvenlik Giriş Kapısı",
 
                 Quantity = 1,
 
-                Unit = "TakÄ±m",
+                Unit = "Takım",
 
-                ProfessionName = "Demir DoÄŸramacÄ±",
+                ProfessionName = "Demir Doğramacı",
 
-                DnaSource = "AdÄ±m 1 GiriÅŸ KapÄ±sÄ± SeÃ§imi"
+                DnaSource = "Adım 1 Giriş Kapısı Seçimi"
 
             });
 
 
 
-            // 5. Mobilizasyon BinalarÄ±
+            // 5. Mobilizasyon Binaları
 
             int konteynerSayisi = Math.Max(2, Math.Min(6, (int)Math.Ceiling(totalFloorArea / 5000.0)));
 
@@ -5977,27 +5976,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "02. Åantiye Mobilizasyon & GÃ¼venlik",
+                Category = "02. Şantiye Mobilizasyon & Güvenlik",
 
-                Title = "Åantiye Konteyner / Prefabrik KampÄ± Kurulumu",
+                Title = "Şantiye Konteyner / Prefabrik Kampı Kurulumu",
 
-                Description = "Åantiye yÃ¶netim ofisi, yemekhane, soyunma odasÄ± ve WC/duÅŸ konteynerlerinin sahaya nakliyesi ve teraziye alÄ±nmasÄ±.",
+                Description = "Şantiye yönetim ofisi, yemekhane, soyunma odası ve WC/duş konteynerlerinin sahaya nakliyesi ve teraziye alınması.",
 
-                Formula = $"Toplam {totalFloorArea:N0} mÂ² inÅŸaat bÃ¼yÃ¼klÃ¼ÄŸÃ¼ne gÃ¶re mobilizasyon Ã¼nitesi",
+                Formula = $"Toplam {totalFloorArea:N0} mÂ² inşaat büyüklüğüne göre mobilizasyon ünitesi",
 
                 Quantity = konteynerSayisi,
 
                 Unit = "Adet",
 
-                ProfessionName = "Prefabrik / Konteyner TedarikÃ§isi",
+                ProfessionName = "Prefabrik / Konteyner Tedarikçisi",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 1 Konaklama SeÃ§imi"
+                DnaSource = "Yapı Özeti + Adım 1 Konaklama Seçimi"
 
             });
 
 
 
-            // 6. Ä°ksa / Åoring
+            // 6. İksa / Şoring
 
             decimal iksaM2 = Math.Round((decimal)(buildingPerimeter * (maxBasement * 3.2)), 0);
 
@@ -6007,21 +6006,21 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "03. Zemin GÃ¼venliÄŸi & Ä°ksa",
+                Category = "03. Zemin Güvenliği & İksa",
 
-                Title = "Derin KazÄ± Ä°ksasÄ± & GÃ¼venlik Perdesi (PÃ¼skÃ¼rtme Beton / Mini KazÄ±k)",
+                Title = "Derin Kazı İksası & Güvenlik Perdesi (Püskürtme Beton / Mini Kazık)",
 
-                Description = "Yol ve komÅŸu parsellerin gÃ¶Ã§mesini Ã¶nlemek iÃ§in derin kazÄ± ÅŸoring, zemin Ã§ivisi ve hasÄ±r Ã§elikli pÃ¼skÃ¼rtme beton iksa imalatÄ±.",
+                Description = "Yol ve komşu parsellerin göçmesini önlemek için derin kazı şoring, zemin çivisi ve hasır çelikli püskürtme beton iksa imalatı.",
 
-                Formula = $"{buildingPerimeter:N0} mt Bina Ã‡evresi Ã— {(maxBasement * 3.2):N1} mt KazÄ± DerinliÄŸi",
+                Formula = $"{buildingPerimeter:N0} mt Bina Çevresi × {(maxBasement * 3.2):N1} mt Kazı Derinliği",
 
                 Quantity = iksaM2,
 
                 Unit = "mÂ²",
 
-                ProfessionName = "Ä°ksa ve Ankraj Ekibi",
+                ProfessionName = "İksa ve Ankraj Ekibi",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 1 Ä°ksa SeÃ§imi"
+                DnaSource = "Yapı Özeti + Adım 1 İksa Seçimi"
 
             });
 
@@ -6037,13 +6036,13 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "04. Temel & YalÄ±tÄ±m",
+                Category = "04. Temel & Yalıtım",
 
-                Title = "C20/25 PompalÄ± Temel AltÄ± Grobetonu (15 cm)",
+                Title = "C20/25 Pompalı Temel Altı Grobetonu (15 cm)",
 
-                Description = "Radye temel altÄ± membran bohÃ§alama Ã¶ncesi tesviye ve zemin koruma grobetonu dÃ¶kÃ¼mÃ¼.",
+                Description = "Radye temel altı membran bohçalama öncesi tesviye ve zemin koruma grobetonu dökümü.",
 
-                Formula = $"{baseArea:N0} mÂ² Taban Oturumu Ã— 0.15m KalÄ±nlÄ±k",
+                Formula = $"{baseArea:N0} mÂ² Taban Oturumu × 0.15m Kalınlık",
 
                 Quantity = grobetonM3,
 
@@ -6051,13 +6050,13 @@ namespace GMK360.Web.Controllers
 
                 ProfessionName = "Betoncu",
 
-                DnaSource = "YapÄ± Ã–zeti (Taban TAKS)"
+                DnaSource = "Yapı Özeti (Taban TAKS)"
 
             });
 
 
 
-            // 8. Membran BohÃ§alama & Perde Su YalÄ±tÄ±mÄ±
+            // 8. Membran Bohçalama & Perde Su Yalıtımı
 
             decimal yalitimM2 = Math.Round((decimal)(baseArea + (buildingPerimeter * (maxBasement * 3.2))), 0);
 
@@ -6067,27 +6066,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "04. Temel & YalÄ±tÄ±m",
+                Category = "04. Temel & Yalıtım",
 
-                Title = "Ã‡ift Kat BitÃ¼mlÃ¼ Membran Temel BohÃ§alama & Perde YalÄ±tÄ±mÄ±",
+                Title = "Çift Kat Bitümlü Membran Temel Bohçalama & Perde Yalıtımı",
 
-                Description = "Radye temel altÄ± ve bodrum dÄ±ÅŸ perde duvarlarÄ±nÄ±n yeraltÄ± suyu ve neme karÅŸÄ± Ã§ift kat polyester keÃ§e takviyeli membranla bohÃ§alanmasÄ±.",
+                Description = "Radye temel altı ve bodrum dış perde duvarlarının yeraltı suyu ve neme karşı çift kat polyester keçe takviyeli membranla bohçalanması.",
 
-                Formula = $"{baseArea:N0} mÂ² Taban + {Math.Round(buildingPerimeter * maxBasement * 3.2, 0):N0} mÂ² Perde YÃ¼zeyi",
+                Formula = $"{baseArea:N0} mÂ² Taban + {Math.Round(buildingPerimeter * maxBasement * 3.2, 0):N0} mÂ² Perde Yüzeyi",
 
                 Quantity = yalitimM2,
 
                 Unit = "mÂ²",
 
-                ProfessionName = "Ä°zolasyoncu / BohÃ§alama UstasÄ±",
+                ProfessionName = "İzolasyoncu / Bohçalama Ustası",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 2 Temel Ä°zolasyonu"
+                DnaSource = "Yapı Özeti + Adım 2 Temel İzolasyonu"
 
             });
 
 
 
-            // 9. C30/37 TaÅŸÄ±yÄ±cÄ± HazÄ±r Beton
+            // 9. C30/37 Taşıyıcı Hazır Beton
 
             decimal betonM3 = Math.Round((decimal)(totalFloorArea * 0.40), 0);
 
@@ -6097,13 +6096,13 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "05. TaÅŸÄ±yÄ±cÄ± Kaba YapÄ± (Statik)",
+                Category = "05. Taşıyıcı Kaba Yapı (Statik)",
 
-                Title = "C30/37 TaÅŸÄ±yÄ±cÄ± Statik HazÄ±r Beton (Radye, Kolon, Perde, DÃ¶ÅŸeme)",
+                Title = "C30/37 Taşıyıcı Statik Hazır Beton (Radye, Kolon, Perde, Döşeme)",
 
-                Description = "Bina taÅŸÄ±yÄ±cÄ± karkas sistemi iÃ§in transmikser ve beton pompasÄ± ile dÃ¶kÃ¼lecek toplam hazÄ±r beton metrajÄ±.",
+                Description = "Bina taşıyıcı karkas sistemi için transmikser ve beton pompası ile dökülecek toplam hazır beton metrajı.",
 
-                Formula = $"{totalFloorArea:N0} mÂ² Toplam Ä°nÅŸaat AlanÄ± Ã— 0.40 mÂ³/mÂ² KatsayÄ±sÄ±",
+                Formula = $"{totalFloorArea:N0} mÂ² Toplam İnşaat Alanı × 0.40 mÂ³/mÂ² Katsayısı",
 
                 Quantity = betonM3,
 
@@ -6111,13 +6110,13 @@ namespace GMK360.Web.Controllers
 
                 ProfessionName = "Betoncu",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 0 TaÅŸÄ±yÄ±cÄ± Sabitleri"
+                DnaSource = "Yapı Özeti + Adım 0 Taşıyıcı Sabitleri"
 
             });
 
 
 
-            // 10. NervÃ¼rlÃ¼ DonatÄ± Ã‡eliÄŸi
+            // 10. Nervürlü Donatı Çeliği
 
             decimal demirTon = Math.Round((decimal)(totalFloorArea * 0.034), 1);
 
@@ -6127,13 +6126,13 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "05. TaÅŸÄ±yÄ±cÄ± Kaba YapÄ± (Statik)",
+                Category = "05. Taşıyıcı Kaba Yapı (Statik)",
 
-                Title = "B420C NervÃ¼rlÃ¼ DonatÄ± Ã‡eliÄŸi (Q8-Q26 KalÄ±n/Orta/Ä°nce Demir)",
+                Title = "B420C Nervürlü Donatı Çeliği (Q8-Q26 Kalın/Orta/İnce Demir)",
 
-                Description = "Temel, perde, kolon, kiriÅŸ ve dÃ¶ÅŸemelerde kullanÄ±lacak nervÃ¼rlÃ¼ inÅŸaat demiri (etriye, boy donatÄ±, pilye).",
+                Description = "Temel, perde, kolon, kiriş ve döşemelerde kullanılacak nervürlü inşaat demiri (etriye, boy donatı, pilye).",
 
-                Formula = $"{totalFloorArea:N0} mÂ² Toplam Ä°nÅŸaat AlanÄ± Ã— 34 kg/mÂ² DonatÄ± OranÄ±",
+                Formula = $"{totalFloorArea:N0} mÂ² Toplam İnşaat Alanı × 34 kg/mÂ² Donatı Oranı",
 
                 Quantity = demirTon,
 
@@ -6141,13 +6140,13 @@ namespace GMK360.Web.Controllers
 
                 ProfessionName = "Demirci",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 0 DonatÄ± Sabitleri"
+                DnaSource = "Yapı Özeti + Adım 0 Donatı Sabitleri"
 
             });
 
 
 
-            // 11. KalÄ±p ve Ä°skele Ä°malatÄ±
+            // 11. Kalıp ve İskele İmalatı
 
             decimal kalipM2 = Math.Round((decimal)(totalFloorArea * 2.5), 0);
 
@@ -6157,27 +6156,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "05. TaÅŸÄ±yÄ±cÄ± Kaba YapÄ± (Statik)",
+                Category = "05. Taşıyıcı Kaba Yapı (Statik)",
 
-                Title = "EndÃ¼striyel KalÄ±p ve Ä°skele Sistemi Kurulum & SÃ¶kÃ¼m Ä°ÅŸÃ§iliÄŸi",
+                Title = "Endüstriyel Kalıp ve İskele Sistemi Kurulum & Söküm İşçiliği",
 
-                Description = "Perde, kolon, kiriÅŸ ve asmolen/kaset dÃ¶ÅŸeme kalÄ±plarÄ±nÄ±n projeye uygun kurulmasÄ±, yaÄŸlanmasÄ± ve sÃ¶kÃ¼mÃ¼.",
+                Description = "Perde, kolon, kiriş ve asmolen/kaset döşeme kalıplarının projeye uygun kurulması, yağlanması ve sökümü.",
 
-                Formula = $"{totalFloorArea:N0} mÂ² Toplam Ä°nÅŸaat AlanÄ± Ã— 2.5 mÂ²/mÂ² KalÄ±p YÃ¼zeyi",
+                Formula = $"{totalFloorArea:N0} mÂ² Toplam İnşaat Alanı × 2.5 mÂ²/mÂ² Kalıp Yüzeyi",
 
                 Quantity = kalipM2,
 
                 Unit = "mÂ²",
 
-                ProfessionName = "KalÄ±pÃ§Ä±",
+                ProfessionName = "Kalıpçı",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 0 KalÄ±p Sabitleri"
+                DnaSource = "Yapı Özeti + Adım 0 Kalıp Sabitleri"
 
             });
 
 
 
-            // 12. DÄ±ÅŸ Cephe GÃ¼venlikli Ä°skele
+            // 12. Dış Cephe Güvenlikli İskele
 
             decimal iskeleM2 = Math.Round((decimal)(buildingPerimeter * (maxFloors * 3.0)), 0);
 
@@ -6187,27 +6186,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "06. DÄ±ÅŸ Cephe & Ä°nce Ä°malatlar",
+                Category = "06. Dış Cephe & İnce İmalatlar",
 
-                Title = "TSE Belgeli FlanÅŸlÄ± GÃ¼venlikli DÄ±ÅŸ Cephe Ä°skelesi (Kurulum & Kiralama)",
+                Title = "TSE Belgeli Flanşlı Güvenlikli Dış Cephe İskelesi (Kurulum & Kiralama)",
 
-                Description = "Bina dÄ±ÅŸ cephesine kurulacak tam gÃ¼venlikli, merdivenli ve fileli Ã§alÄ±ÅŸma iskelesi.",
+                Description = "Bina dış cephesine kurulacak tam güvenlikli, merdivenli ve fileli çalışma iskelesi.",
 
-                Formula = $"{buildingPerimeter:N0} mt Ã‡evre Ã— {(maxFloors * 3.0):N0} mt Bina YÃ¼ksekliÄŸi",
+                Formula = $"{buildingPerimeter:N0} mt Çevre × {(maxFloors * 3.0):N0} mt Bina Yüksekliği",
 
                 Quantity = iskeleM2,
 
                 Unit = "mÂ²",
 
-                ProfessionName = "Ä°skeleci",
+                ProfessionName = "İskeleci",
 
-                DnaSource = "YapÄ± Ã–zeti (Kat & YÃ¼kseklik)"
+                DnaSource = "Yapı Özeti (Kat & Yükseklik)"
 
             });
 
 
 
-            // 13. DÄ±ÅŸ Cephe IsÄ± Mantolama
+            // 13. Dış Cephe Isı Mantolama
 
             decimal mantoM2 = Math.Round((decimal)(iskeleM2 * 0.85m), 0);
 
@@ -6217,27 +6216,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "06. DÄ±ÅŸ Cephe & Ä°nce Ä°malatlar",
+                Category = "06. Dış Cephe & İnce İmalatlar",
 
-                Title = "TaÅŸyÃ¼nÃ¼ / EPS DÄ±ÅŸ Cephe IsÄ± Mantolama & Mineral SÄ±va",
+                Title = "Taşyünü / EPS Dış Cephe Isı Mantolama & Mineral Sıva",
 
-                Description = "DÄ±ÅŸ cephe Ä±sÄ± yalÄ±tÄ±m levhasÄ± montajÄ±, dubelleme, fileli sÄ±va ve dekoratif mineral sÄ±va kaplamasÄ±.",
+                Description = "Dış cephe ısı yalıtım levhası montajı, dubelleme, fileli sıva ve dekoratif mineral sıva kaplaması.",
 
-                Formula = $"{iskeleM2:N0} mÂ² BrÃ¼t Cephe Ã— 0.85 (Pencere/BoÅŸluk DÃ¼ÅŸÃ¼lmÃ¼ÅŸ Net)",
+                Formula = $"{iskeleM2:N0} mÂ² Brüt Cephe × 0.85 (Pencere/Boşluk Düşülmüş Net)",
 
                 Quantity = mantoM2,
 
                 Unit = "mÂ²",
 
-                ProfessionName = "DÄ±ÅŸ Cephe UstasÄ±",
+                ProfessionName = "Dış Cephe Ustası",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 3 GÃ¶vde SeÃ§imi"
+                DnaSource = "Yapı Özeti + Adım 3 Gövde Seçimi"
 
             });
 
 
 
-            // 14. Tesviye ÅapÄ±
+            // 14. Tesviye Şapı
 
             decimal sapM2 = Math.Round((decimal)(totalFloorArea * 0.82), 0);
 
@@ -6247,27 +6246,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "06. DÄ±ÅŸ Cephe & Ä°nce Ä°malatlar",
+                Category = "06. Dış Cephe & İnce İmalatlar",
 
-                Title = "Helikopterli ve MastarlÄ± Zemin Tesviye ÅapÄ±",
+                Title = "Helikopterli ve Mastarlı Zemin Tesviye Şapı",
 
-                Description = "Daire iÃ§i kuru ve Ä±slak hacimlerde izolasyon ve dÃ¶ÅŸeme kaplamasÄ± Ã¶ncesi helikopterli tesviye ÅŸapÄ± dÃ¶kÃ¼mÃ¼.",
+                Description = "Daire içi kuru ve ıslak hacimlerde izolasyon ve döşeme kaplaması öncesi helikopterli tesviye şapı dökümü.",
 
-                Formula = $"{totalFloorArea:N0} mÂ² Ä°nÅŸaat AlanÄ± Ã— 0.82 (Net DÃ¶ÅŸeme AlanÄ±)",
+                Formula = $"{totalFloorArea:N0} mÂ² İnşaat Alanı × 0.82 (Net Döşeme Alanı)",
 
                 Quantity = sapM2,
 
                 Unit = "mÂ²",
 
-                ProfessionName = "ÅapÃ§Ä±",
+                ProfessionName = "Şapçı",
 
-                DnaSource = "YapÄ± Ã–zeti + AdÄ±m 0 Åap Sabitleri"
+                DnaSource = "Yapı Özeti + Adım 0 Şap Sabitleri"
 
             });
 
 
 
-            // 15. Åantiye ElektriÄŸi
+            // 15. Şantiye Elektriği
 
             list.Add(new ParametricTakeoffItemDto
 
@@ -6275,27 +6274,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "07. GeÃ§ici MEP & Åantiye AltyapÄ±sÄ±",
+                Category = "07. Geçici MEP & Şantiye Altyapısı",
 
-                Title = "Åantiye GeÃ§ici Enerji, DaÄŸÄ±tÄ±m Panosu & Ã‡evre AydÄ±nlatma",
+                Title = "Şantiye Geçici Enerji, Dağıtım Panosu & Çevre Aydınlatma",
 
-                Description = "Ana ÅŸantiye elektrik panosu, kaÃ§ak akÄ±m rÃ¶leleri, kat tali panolarÄ± ve gece gÃ¼venlik aydÄ±nlatmasÄ± kurulumu.",
+                Description = "Ana şantiye elektrik panosu, kaçak akım röleleri, kat tali panoları ve gece güvenlik aydınlatması kurulumu.",
 
-                Formula = "Åantiye GeÃ§ici Elektrik & Pano Paketi",
+                Formula = "Şantiye Geçici Elektrik & Pano Paketi",
 
                 Quantity = 1,
 
                 Unit = "Set",
 
-                ProfessionName = "Åantiye ElektrikÃ§isi",
+                ProfessionName = "Şantiye Elektrikçisi",
 
-                DnaSource = "AdÄ±m 1 Åantiye ElektriÄŸi SeÃ§imi"
+                DnaSource = "Adım 1 Şantiye Elektriği Seçimi"
 
             });
 
 
 
-            // 16. Åantiye Suyu
+            // 16. Şantiye Suyu
 
             list.Add(new ParametricTakeoffItemDto
 
@@ -6303,31 +6302,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "07. GeÃ§ici MEP & Åantiye AltyapÄ±sÄ±",
+                Category = "07. Geçici MEP & Şantiye Altyapısı",
 
-                Title = "15 Tonluk Polietilen Åantiye Su Deposu & 3 HP Otomatik Hidrofor",
+                Title = "15 Tonluk Polietilen Şantiye Su Deposu & 3 HP Otomatik Hidrofor",
 
-                Description = "Beton kÃ¼rÃ¼, temizlik ve kullanÄ±m suyu iÃ§in ÅŸantiye su deposu, otomatik hidrofor ve daÄŸÄ±tÄ±m borulama tesisatÄ±.",
+                Description = "Beton kürü, temizlik ve kullanım suyu için şantiye su deposu, otomatik hidrofor ve dağıtım borulama tesisatı.",
 
-                Formula = "Åantiye Su Depolama & BasÄ±nÃ§landÄ±rma Paketi",
+                Formula = "Şantiye Su Depolama & Basınçlandırma Paketi",
 
                 Quantity = 1,
 
                 Unit = "Set",
 
-                ProfessionName = "SÄ±hhi TesisatÃ§Ä±",
+                ProfessionName = "Sıhhi Tesisatçı",
 
-                DnaSource = "AdÄ±m 1 Åantiye Suyu SeÃ§imi"
+                DnaSource = "Adım 1 Şantiye Suyu Seçimi"
 
             });
 
 
 
-            // 17. Ankastre 3'lÃ¼ Set (AdÄ±m 4)
+            // 17. Ankastre 3'lü Set (Adım 4)
 
-            var ankastreDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Ankastre") || d.SelectedItem.Contains("FÄ±rÄ±n") || d.SelectedItem.Contains("Ocak"));
+            var ankastreDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Ankastre") || d.SelectedItem.Contains("Fırın") || d.SelectedItem.Contains("Ocak"));
 
-            string ankastreTitle = ankastreDetail != null ? ankastreDetail.SelectedItem : "Ankastre 3'lÃ¼ Set (FÄ±rÄ±n + Ocak + Davlumbaz)";
+            string ankastreTitle = ankastreDetail != null ? ankastreDetail.SelectedItem : "Ankastre 3'lü Set (Fırın + Ocak + Davlumbaz)";
 
             list.Add(new ParametricTakeoffItemDto
 
@@ -6335,13 +6334,13 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "08. Ä°Ã§ Mekan, Mutfak & AhÅŸap Ä°malatlarÄ±",
+                Category = "08. İç Mekan, Mutfak & Ahşap İmalatları",
 
-                Title = $"{ankastreTitle} Temini ve MontajÄ±",
+                Title = $"{ankastreTitle} Temini ve Montajı",
 
-                Description = "Daireler iÃ§in baÄŸÄ±msÄ±z ankastre fÄ±rÄ±n, cam ocak ve davlumbaz temini, elektrik/gaz baÄŸlantÄ±sÄ± ve montajÄ±.",
+                Description = "Daireler için bağımsız ankastre fırın, cam ocak ve davlumbaz temini, elektrik/gaz bağlantısı ve montajı.",
 
-                Formula = $"{totalUnits} BaÄŸÄ±msÄ±z BÃ¶lÃ¼m (Daire) Ã— 1 TakÄ±m",
+                Formula = $"{totalUnits} Bağımsız Bölüm (Daire) × 1 Takım",
 
                 Quantity = totalUnits,
 
@@ -6349,17 +6348,17 @@ namespace GMK360.Web.Controllers
 
                 ProfessionName = "Mutfak & Mobilya Ekibi",
 
-                DnaSource = "AdÄ±m 4 Soru 8: Ankastre Set StandardÄ±"
+                DnaSource = "Adım 4 Soru 8: Ankastre Set Standardı"
 
             });
 
 
 
-            // 18. GiriÅŸ Portmanto / Vestiyer DolabÄ± (AdÄ±m 4)
+            // 18. Giriş Portmanto / Vestiyer Dolabı (Adım 4)
 
             var vestiyerDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Portmanto") || d.SelectedItem.Contains("Vestiyer"));
 
-            string vestiyerTitle = vestiyerDetail != null ? vestiyerDetail.SelectedItem : "GiriÅŸ HolÃ¼ Portmanto / Vestiyer DolabÄ±";
+            string vestiyerTitle = vestiyerDetail != null ? vestiyerDetail.SelectedItem : "Giriş Holü Portmanto / Vestiyer Dolabı";
 
             list.Add(new ParametricTakeoffItemDto
 
@@ -6367,13 +6366,13 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "08. Ä°Ã§ Mekan, Mutfak & AhÅŸap Ä°malatlarÄ±",
+                Category = "08. İç Mekan, Mutfak & Ahşap İmalatları",
 
-                Title = $"{vestiyerTitle} Ä°malat ve MontajÄ±",
+                Title = $"{vestiyerTitle} İmalat ve Montajı",
 
-                Description = "Daire giriÅŸ hollerine projesine uygun gÃ¶mme veya modÃ¼ler vestiyer, ayakkabÄ±lÄ±k ve ayna montajÄ±.",
+                Description = "Daire giriş hollerine projesine uygun gömme veya modüler vestiyer, ayakkabılık ve ayna montajı.",
 
-                Formula = $"{totalUnits} Daire GiriÅŸ HolÃ¼ Ã— 1 Adet",
+                Formula = $"{totalUnits} Daire Giriş Holü × 1 Adet",
 
                 Quantity = totalUnits,
 
@@ -6381,17 +6380,17 @@ namespace GMK360.Web.Controllers
 
                 ProfessionName = "Mutfak & Mobilya Ekibi",
 
-                DnaSource = "AdÄ±m 4 Soru 10: Portmanto / Vestiyer StandardÄ±"
+                DnaSource = "Adım 4 Soru 10: Portmanto / Vestiyer Standardı"
 
             });
 
 
 
-            // 19. Parapet HarpuÅŸtasÄ± & Ã‡atÄ± Ã‡Ä±kÄ±ÅŸ KapaÄŸÄ± (AdÄ±m 5)
+            // 19. Parapet Harpuştası & Çatı Çıkış Kapağı (Adım 5)
 
-            var harpushtaDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("HarpuÅŸta") || d.SelectedItem.Contains("Parapet"));
+            var harpushtaDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Harpuşta") || d.SelectedItem.Contains("Parapet"));
 
-            string harpushtaTitle = harpushtaDetail != null ? harpushtaDetail.SelectedItem : "Mermer / Granit Parapet HarpuÅŸtasÄ±";
+            string harpushtaTitle = harpushtaDetail != null ? harpushtaDetail.SelectedItem : "Mermer / Granit Parapet Harpuştası";
 
             decimal harpushtaMt = Math.Round((decimal)(buildingPerimeter * 1.10), 0);
 
@@ -6401,31 +6400,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "09. Ã‡atÄ±, Teras & HarpuÅŸta",
+                Category = "09. Çatı, Teras & Harpuşta",
 
-                Title = $"{harpushtaTitle} & Emniyetli Ã‡atÄ± Ã‡Ä±kÄ±ÅŸ KapaÄŸÄ±",
+                Title = $"{harpushtaTitle} & Emniyetli Çatı Çıkış Kapağı",
 
-                Description = "Teras ve Ã§atÄ± parapet duvarlarÄ±nÄ±n su sÄ±zdÄ±rmaz damlalÄ±klÄ± mermer/granit ile kaplanmasÄ± ve Ã§atÄ± Ã§Ä±kÄ±ÅŸ kapaÄŸÄ±.",
+                Description = "Teras ve çatı parapet duvarlarının su sızdırmaz damlalıklı mermer/granit ile kaplanması ve çatı çıkış kapağı.",
 
-                Formula = $"{buildingPerimeter:N0} mt Bina Ã‡evresi Ã— 1.10 Parapet GeliÅŸimi",
+                Formula = $"{buildingPerimeter:N0} mt Bina Çevresi × 1.10 Parapet Gelişimi",
 
                 Quantity = harpushtaMt,
 
                 Unit = "mt",
 
-                ProfessionName = "Mermer & DoÄŸaltaÅŸ UstasÄ±",
+                ProfessionName = "Mermer & Doğaltaş Ustası",
 
-                DnaSource = "AdÄ±m 5 Soru 6: Parapet HarpuÅŸtasÄ± ve Ã‡atÄ± Ã‡Ä±kÄ±ÅŸ GÃ¼venliÄŸi"
+                DnaSource = "Adım 5 Soru 6: Parapet Harpuştası ve Çatı Çıkış Güvenliği"
 
             });
 
 
 
-            // 20. Pencere Denizlikleri (AdÄ±m 6)
+            // 20. Pencere Denizlikleri (Adım 6)
 
             var denizlikDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Denizlik"));
 
-            string denizlikTitle = denizlikDetail != null ? denizlikDetail.SelectedItem : "3cm KalÄ±nlÄ±ÄŸÄ±nda DoÄŸaltaÅŸ / Mermer Pencere Denizlikleri";
+            string denizlikTitle = denizlikDetail != null ? denizlikDetail.SelectedItem : "3cm Kalınlığında Doğaltaş / Mermer Pencere Denizlikleri";
 
             decimal denizlikMt = totalUnits * 7;
 
@@ -6435,31 +6434,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "10. DoÄŸrama, Denizlik & Balkon KorkuluklarÄ±",
+                Category = "10. Doğrama, Denizlik & Balkon Korkulukları",
 
-                Title = $"{denizlikTitle} (Ä°Ã§ ve DÄ±ÅŸ Denizlikler)",
+                Title = $"{denizlikTitle} (İç ve Dış Denizlikler)",
 
-                Description = "Pencere altlarÄ±na pahlÄ±, damlalÄ±klÄ± iÃ§ ve dÄ±ÅŸ mermer/granit denizlik montajÄ±.",
+                Description = "Pencere altlarına pahlı, damlalıklı iç ve dış mermer/granit denizlik montajı.",
 
-                Formula = $"{totalUnits} Daire Ã— 5 Pencere Ã— 1.4 mt Ortalama AÃ§Ä±klÄ±k",
+                Formula = $"{totalUnits} Daire × 5 Pencere × 1.4 mt Ortalama Açıklık",
 
                 Quantity = denizlikMt,
 
                 Unit = "mt",
 
-                ProfessionName = "Mermer & DoÄŸaltaÅŸ UstasÄ±",
+                ProfessionName = "Mermer & Doğaltaş Ustası",
 
-                DnaSource = "AdÄ±m 6 Soru 6: Pencere Ä°Ã§ ve DÄ±ÅŸ Denizlik Malzemesi"
+                DnaSource = "Adım 6 Soru 6: Pencere İç ve Dış Denizlik Malzemesi"
 
             });
 
 
 
-            // 21. Balkon ve FransÄ±z Balkon KorkuluklarÄ± (AdÄ±m 6)
+            // 21. Balkon ve Fransız Balkon Korkulukları (Adım 6)
 
             var korkulukDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Korkuluk"));
 
-            string korkulukTitle = korkulukDetail != null ? korkulukDetail.SelectedItem : "AlÃ¼minyum & Lamine Cam Balkon Korkuluk Sistemi";
+            string korkulukTitle = korkulukDetail != null ? korkulukDetail.SelectedItem : "Alüminyum & Lamine Cam Balkon Korkuluk Sistemi";
 
             decimal korkulukMt = totalUnits * 6;
 
@@ -6469,31 +6468,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "10. DoÄŸrama, Denizlik & Balkon KorkuluklarÄ±",
+                Category = "10. Doğrama, Denizlik & Balkon Korkulukları",
 
-                Title = $"{korkulukTitle} Ä°malat ve MontajÄ±",
+                Title = $"{korkulukTitle} İmalat ve Montajı",
 
-                Description = "Balkon ve FransÄ±z pencereler iÃ§in statik hesaplÄ± kÃ¼peÅŸteli gÃ¼venlik korkuluklarÄ±.",
+                Description = "Balkon ve Fransız pencereler için statik hesaplı küpeşteli güvenlik korkulukları.",
 
-                Formula = $"{totalUnits} Daire Ã— 6.0 mt Ortalama Balkon/FransÄ±z Ã‡evresi",
+                Formula = $"{totalUnits} Daire × 6.0 mt Ortalama Balkon/Fransız Çevresi",
 
                 Quantity = korkulukMt,
 
                 Unit = "mt",
 
-                ProfessionName = "Korkuluk & Metal UstasÄ±",
+                ProfessionName = "Korkuluk & Metal Ustası",
 
-                DnaSource = "AdÄ±m 6 Soru 7: Balkon ve FransÄ±z Balkon Korkuluk Sistemi"
+                DnaSource = "Adım 6 Soru 7: Balkon ve Fransız Balkon Korkuluk Sistemi"
 
             });
 
 
 
-            // 22. Bina Ä°Ã§i Sessiz AtÄ±k Su / Pis Su BorularÄ± (AdÄ±m 7)
+            // 22. Bina İçi Sessiz Atık Su / Pis Su Boruları (Adım 7)
 
-            var pisuDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Pis Su") || d.SelectedItem.Contains("AtÄ±k Su") || d.SelectedItem.Contains("Sessiz"));
+            var pisuDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Pis Su") || d.SelectedItem.Contains("Atık Su") || d.SelectedItem.Contains("Sessiz"));
 
-            string pisuTitle = pisuDetail != null ? pisuDetail.SelectedItem : "Mineral Takviyeli Sessiz AtÄ±k Su Boru Sistemi";
+            string pisuTitle = pisuDetail != null ? pisuDetail.SelectedItem : "Mineral Takviyeli Sessiz Atık Su Boru Sistemi";
 
             decimal pisuMt = totalUnits * 25;
 
@@ -6503,31 +6502,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "11. Mekanik, SÄ±hhi Tesisat & YangÄ±n (MEP)",
+                Category = "11. Mekanik, Sıhhi Tesisat & Yangın (MEP)",
 
-                Title = $"{pisuTitle} DÃ¼ÅŸey Kolon ve Daire TesisatÄ±",
+                Title = $"{pisuTitle} Düşey Kolon ve Daire Tesisatı",
 
-                Description = "Katlar arasÄ± dikey ana iniÅŸ ÅŸaftlarÄ± ve daire iÃ§i Ä±slak hacimlerin sÄ±zdÄ±rmaz, ses yalÄ±tÄ±mlÄ± pis su borulamasÄ±.",
+                Description = "Katlar arası dikey ana iniş şaftları ve daire içi ıslak hacimlerin sızdırmaz, ses yalıtımlı pis su borulaması.",
 
-                Formula = $"{totalUnits} Daire Ã— 25 mt (Åaft ve Daire Ä°Ã§i DaÄŸÄ±tÄ±m)",
+                Formula = $"{totalUnits} Daire × 25 mt (Şaft ve Daire İçi Dağıtım)",
 
                 Quantity = pisuMt,
 
                 Unit = "mt",
 
-                ProfessionName = "SÄ±hhi TesisatÃ§Ä±",
+                ProfessionName = "Sıhhi Tesisatçı",
 
-                DnaSource = "AdÄ±m 7 Soru 6: AtÄ±k Su / Pis Su Borusu StandardÄ±"
+                DnaSource = "Adım 7 Soru 6: Atık Su / Pis Su Borusu Standardı"
 
             });
 
 
 
-            // 23. Su Deposu & Hidrofor (AdÄ±m 7)
+            // 23. Su Deposu & Hidrofor (Adım 7)
 
             var suDeposuDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Su Deposu") || d.SelectedItem.Contains("Hidrofor"));
 
-            string suDeposuTitle = suDeposuDetail != null ? suDeposuDetail.SelectedItem : "AISI 304 Paslanmaz Ã‡elik ModÃ¼ler Su Deposu & Ã‡ift PompalÄ± Hidrofor";
+            string suDeposuTitle = suDeposuDetail != null ? suDeposuDetail.SelectedItem : "AISI 304 Paslanmaz Çelik Modüler Su Deposu & Çift Pompalı Hidrofor";
 
             int depoTakim = Math.Max(1, blocks.Count);
 
@@ -6537,31 +6536,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "11. Mekanik, SÄ±hhi Tesisat & YangÄ±n (MEP)",
+                Category = "11. Mekanik, Sıhhi Tesisat & Yangın (MEP)",
 
                 Title = $"{suDeposuTitle} Sistemi",
 
-                Description = "YangÄ±n ve kullanÄ±m suyu rezervi iÃ§in paslanmaz modÃ¼ler depo, frekans invertÃ¶rlÃ¼ hidrofor ve vana grubu.",
+                Description = "Yangın ve kullanım suyu rezervi için paslanmaz modüler depo, frekans invertörlü hidrofor ve vana grubu.",
 
-                Formula = $"{depoTakim} Blok / YapÄ± Ã— 1 TakÄ±m Merkezi BasÄ±nÃ§landÄ±rma Paketi",
+                Formula = $"{depoTakim} Blok / Yapı × 1 Takım Merkezi Basınçlandırma Paketi",
 
                 Quantity = depoTakim,
 
-                Unit = "TakÄ±m",
+                Unit = "Takım",
 
-                ProfessionName = "SÄ±hhi TesisatÃ§Ä±",
+                ProfessionName = "Sıhhi Tesisatçı",
 
-                DnaSource = "AdÄ±m 7 Soru 7: Temiz Su Deposu ve Hidrofor Sistemi"
+                DnaSource = "Adım 7 Soru 7: Temiz Su Deposu ve Hidrofor Sistemi"
 
             });
 
 
 
-            // 24. YangÄ±n Merdiveni Basamak KaplamasÄ± (AdÄ±m 8)
+            // 24. Yangın Merdiveni Basamak Kaplaması (Adım 8)
 
-            var yanginBasamakDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("YangÄ±n Merdiveni Basamak") || d.SelectedItem.Contains("YangÄ±n Merdiveni Kaplama") || d.SelectedItem.Contains("Traverten"));
+            var yanginBasamakDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Yangın Merdiveni Basamak") || d.SelectedItem.Contains("Yangın Merdiveni Kaplama") || d.SelectedItem.Contains("Traverten"));
 
-            string yanginBasamakTitle = yanginBasamakDetail != null ? yanginBasamakDetail.SelectedItem : "DoÄŸaltaÅŸ / Traverten YangÄ±n Merdiveni Basamak KaplamasÄ±";
+            string yanginBasamakTitle = yanginBasamakDetail != null ? yanginBasamakDetail.SelectedItem : "Doğaltaş / Traverten Yangın Merdiveni Basamak Kaplaması";
 
             decimal yanginBasamakMt = maxFloors * 22;
 
@@ -6571,31 +6570,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "12. Ortak Alanlar, YangÄ±n GÃ¼venliÄŸi & SirkÃ¼lasyon",
+                Category = "12. Ortak Alanlar, Yangın Güvenliği & Sirkülasyon",
 
                 Title = yanginBasamakTitle,
 
-                Description = "Acil kaÃ§Ä±ÅŸ ve yangÄ±n merdiveni basamaklarÄ±nÄ±n kaymaz profil traverten/mermer veya epoksi kaplamasÄ±.",
+                Description = "Acil kaçış ve yangın merdiveni basamaklarının kaymaz profil traverten/mermer veya epoksi kaplaması.",
 
-                Formula = $"{maxFloors} Kat Ã— 18 Basamak Ã— 1.2 mt RÄ±ht/Basamak Ã–lÃ§Ã¼sÃ¼",
+                Formula = $"{maxFloors} Kat × 18 Basamak × 1.2 mt Rıht/Basamak Ölçüsü",
 
                 Quantity = yanginBasamakMt,
 
                 Unit = "mt",
 
-                ProfessionName = "Mermer & DoÄŸaltaÅŸ UstasÄ±",
+                ProfessionName = "Mermer & Doğaltaş Ustası",
 
-                DnaSource = "AdÄ±m 8 Soru 6: YangÄ±n Merdiveni Basamak KaplamasÄ±"
+                DnaSource = "Adım 8 Soru 6: Yangın Merdiveni Basamak Kaplaması"
 
             });
 
 
 
-            // 24B. YangÄ±n Merdiveni Korkuluk & KÃ¼peÅŸtesi (AdÄ±m 8)
+            // 24B. Yangın Merdiveni Korkuluk & Küpeştesi (Adım 8)
 
-            var yanginKorkulukDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("YangÄ±n Merdiveni Korkuluk") || d.SelectedItem.Contains("KaÃ§Ä±ÅŸ KÃ¼peÅŸte"));
+            var yanginKorkulukDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Yangın Merdiveni Korkuluk") || d.SelectedItem.Contains("Kaçış Küpeşte"));
 
-            string yanginKorkulukTitle = yanginKorkulukDetail != null ? yanginKorkulukDetail.SelectedItem : "Elektrostatik BoyalÄ± Demir Boru YangÄ±n KorkuluÄŸu";
+            string yanginKorkulukTitle = yanginKorkulukDetail != null ? yanginKorkulukDetail.SelectedItem : "Elektrostatik Boyalı Demir Boru Yangın Korkuluğu";
 
             decimal yanginKorkulukMt = maxFloors * 22;
 
@@ -6605,31 +6604,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "12. Ortak Alanlar, YangÄ±n GÃ¼venliÄŸi & SirkÃ¼lasyon",
+                Category = "12. Ortak Alanlar, Yangın Güvenliği & Sirkülasyon",
 
                 Title = yanginKorkulukTitle,
 
-                Description = "YangÄ±n merdiveni kovasÄ± emniyet korkuluÄŸu ve yangÄ±na dayanÄ±klÄ± kaÃ§Ä±ÅŸ tutamaÄŸÄ± montajÄ±.",
+                Description = "Yangın merdiveni kovası emniyet korkuluğu ve yangına dayanıklı kaçış tutamağı montajı.",
 
-                Formula = $"{maxFloors} Kat Ã— 22 mt Merdiven Ä°niÅŸ HattÄ±",
+                Formula = $"{maxFloors} Kat × 22 mt Merdiven İniş Hattı",
 
                 Quantity = yanginKorkulukMt,
 
                 Unit = "mt",
 
-                ProfessionName = "Korkuluk & Metal UstasÄ±",
+                ProfessionName = "Korkuluk & Metal Ustası",
 
-                DnaSource = "AdÄ±m 8 Soru 7: YangÄ±n Merdiveni Korkuluk StandardÄ±"
+                DnaSource = "Adım 8 Soru 7: Yangın Merdiveni Korkuluk Standardı"
 
             });
 
 
 
-            // 24C. Kat HolÃ¼ AsansÃ¶r SÃ¶ve ve Ã‡erÃ§eve KaplamasÄ± (AdÄ±m 8)
+            // 24C. Kat Holü Asansör Söve ve Çerçeve Kaplaması (Adım 8)
 
-            var asansorSoveDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("AsansÃ¶r SÃ¶ve") || d.SelectedItem.Contains("Kat HolÃ¼ AsansÃ¶r"));
+            var asansorSoveDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Asansör Söve") || d.SelectedItem.Contains("Kat Holü Asansör"));
 
-            string asansorSoveTitle = asansorSoveDetail != null ? asansorSoveDetail.SelectedItem : "Mermer / Granit AsansÃ¶r KapÄ± SÃ¶vesi";
+            string asansorSoveTitle = asansorSoveDetail != null ? asansorSoveDetail.SelectedItem : "Mermer / Granit Asansör Kapı Sövesi";
 
             int asansorKapiAdet = maxFloors;
 
@@ -6639,31 +6638,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "12. Ortak Alanlar, YangÄ±n GÃ¼venliÄŸi & SirkÃ¼lasyon",
+                Category = "12. Ortak Alanlar, Yangın Güvenliği & Sirkülasyon",
 
                 Title = asansorSoveTitle,
 
-                Description = "Her kat koridorunda asansÃ¶r kapÄ± Ã§evrelerinin mermer, granit veya kompozit sÃ¶ve ile giydirilmesi.",
+                Description = "Her kat koridorunda asansör kapı çevrelerinin mermer, granit veya kompozit söve ile giydirilmesi.",
 
-                Formula = $"{asansorKapiAdet} Kat Ã— 1 KapÄ± AÃ§Ä±klÄ±ÄŸÄ±",
+                Formula = $"{asansorKapiAdet} Kat × 1 Kapı Açıklığı",
 
                 Quantity = asansorKapiAdet,
 
                 Unit = "Adet",
 
-                ProfessionName = "Mermer & DoÄŸaltaÅŸ UstasÄ±",
+                ProfessionName = "Mermer & Doğaltaş Ustası",
 
-                DnaSource = "AdÄ±m 8 Soru 5: Kat HolÃ¼ AsansÃ¶r SÃ¶vesi"
+                DnaSource = "Adım 8 Soru 5: Kat Holü Asansör Sövesi"
 
             });
 
 
 
-            // 25. YangÄ±n KaÃ§Ä±ÅŸ KapÄ±larÄ± (AdÄ±m 8)
+            // 25. Yangın Kaçış Kapıları (Adım 8)
 
-            var yanginKapiDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("YangÄ±n KaÃ§Ä±ÅŸ KapÄ±") || d.SelectedItem.Contains("YangÄ±n Merdiveni ve Acil KaÃ§Ä±ÅŸ") || d.SelectedItem.Contains("EI90") || d.SelectedItem.Contains("EI60"));
+            var yanginKapiDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Yangın Kaçış Kapı") || d.SelectedItem.Contains("Yangın Merdiveni ve Acil Kaçış") || d.SelectedItem.Contains("EI90") || d.SelectedItem.Contains("EI60"));
 
-            string yanginKapiTitle = yanginKapiDetail != null ? yanginKapiDetail.SelectedItem : "EI90 Panik BarlÄ± Ã‡ift CidarlÄ± YangÄ±n KaÃ§Ä±ÅŸ KapÄ±sÄ±";
+            string yanginKapiTitle = yanginKapiDetail != null ? yanginKapiDetail.SelectedItem : "EI90 Panik Barlı Çift Cidarlı Yangın Kaçış Kapısı";
 
             list.Add(new ParametricTakeoffItemDto
 
@@ -6671,31 +6670,31 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "12. Ortak Alanlar, YangÄ±n GÃ¼venliÄŸi & SirkÃ¼lasyon",
+                Category = "12. Ortak Alanlar, Yangın Güvenliği & Sirkülasyon",
 
-                Title = $"{yanginKapiTitle} (Duman SÄ±zdÄ±rmaz Fitilli)",
+                Title = $"{yanginKapiTitle} (Duman Sızdırmaz Fitilli)",
 
-                Description = "Kat koridorlarÄ±ndan yangÄ±n merdivenine aÃ§Ä±lan panik barlÄ±, yaylÄ± menteÅŸeli ve duman fitilli sertifikalÄ± yangÄ±n kapÄ±larÄ±.",
+                Description = "Kat koridorlarından yangın merdivenine açılan panik barlı, yaylı menteşeli ve duman fitilli sertifikalı yangın kapıları.",
 
-                Formula = $"{maxFloors} Kat Ã— 1 Adet Kat YangÄ±n Ã‡Ä±kÄ±ÅŸ KapÄ±sÄ±",
+                Formula = $"{maxFloors} Kat × 1 Adet Kat Yangın Çıkış Kapısı",
 
                 Quantity = maxFloors,
 
                 Unit = "Adet",
 
-                ProfessionName = "KapÄ± ve AhÅŸap Montaj Ekibi",
+                ProfessionName = "Kapı ve Ahşap Montaj Ekibi",
 
-                DnaSource = "AdÄ±m 8 Soru 7: YangÄ±n Merdiveni Acil KaÃ§Ä±ÅŸ KapÄ±larÄ±"
+                DnaSource = "Adım 8 Soru 7: Yangın Merdiveni Acil Kaçış Kapıları"
 
             });
 
 
 
-            // 26. Kat YangÄ±n DolaplarÄ± & EkipmanlarÄ± (AdÄ±m 8)
+            // 26. Kat Yangın Dolapları & Ekipmanları (Adım 8)
 
-            var yanginDolapDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("YangÄ±n DolabÄ±") || d.SelectedItem.Contains("YangÄ±n Hortumu"));
+            var yanginDolapDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Yangın Dolabı") || d.SelectedItem.Contains("Yangın Hortumu"));
 
-            string yanginDolapTitle = yanginDolapDetail != null ? yanginDolapDetail.SelectedItem : "TÃ¼p BÃ¶lmeli GÃ¶mme Tip Kat YangÄ±n DolabÄ± (TSE EN 671-1)";
+            string yanginDolapTitle = yanginDolapDetail != null ? yanginDolapDetail.SelectedItem : "Tüp Bölmeli Gömme Tip Kat Yangın Dolabı (TSE EN 671-1)";
 
             list.Add(new ParametricTakeoffItemDto
 
@@ -6703,27 +6702,27 @@ namespace GMK360.Web.Controllers
 
                 Id = itemId++,
 
-                Category = "12. Ortak Alanlar, YangÄ±n GÃ¼venliÄŸi & SirkÃ¼lasyon",
+                Category = "12. Ortak Alanlar, Yangın Güvenliği & Sirkülasyon",
 
-                Title = $"{yanginDolapTitle} ve Lans TakÄ±mÄ±",
+                Title = $"{yanginDolapTitle} ve Lans Takımı",
 
-                Description = "Her kat koridorunda 30m yarÄ± sert yangÄ±n hortumlu, vanalÄ± ve 6 kg KKT yangÄ±n sÃ¶ndÃ¼rme tÃ¼plÃ¼ dolap montajÄ±.",
+                Description = "Her kat koridorunda 30m yarı sert yangın hortumlu, vanalı ve 6 kg KKT yangın söndürme tüplü dolap montajı.",
 
-                Formula = $"{maxFloors} Kat Ã— 1 Adet Kat YangÄ±n DolabÄ±",
+                Formula = $"{maxFloors} Kat × 1 Adet Kat Yangın Dolabı",
 
                 Quantity = maxFloors,
 
                 Unit = "Adet",
 
-                ProfessionName = "YangÄ±n GÃ¼venlik & Mekanik Ekibi",
+                ProfessionName = "Yangın Güvenlik & Mekanik Ekibi",
 
-                DnaSource = "AdÄ±m 8 Soru 8: Kat YangÄ±n DolabÄ± ve Ekipman Modeli"
+                DnaSource = "Adım 8 Soru 8: Kat Yangın Dolabı ve Ekipman Modeli"
 
             });
 
 
 
-            // 27+. DÄ±ÅŸ Saha ve Sosyal DonatÄ±lar (AdÄ±m 9)
+            // 27+. Dış Saha ve Sosyal Donatılar (Adım 9)
 
             if (project.Amenities != null && project.Amenities.Any())
 
@@ -6747,21 +6746,21 @@ namespace GMK360.Web.Controllers
 
                         Id = itemId++,
 
-                        Category = "13. DÄ±ÅŸ Saha, Sosyal DonatÄ±lar & Ã‡evre DÃ¼zenleme",
+                        Category = "13. Dış Saha, Sosyal Donatılar & Çevre Düzenleme",
 
-                        Title = $"{am.Name} Ä°malat ve DÃ¼zenlemesi",
+                        Title = $"{am.Name} İmalat ve Düzenlemesi",
 
-                        Description = $"{am.Type ?? "Sosyal DonatÄ±"} kapsamÄ±nda zemin kaplamasÄ±, ekipman montajÄ± ve Ã§evre dÃ¼zenlemesi.",
+                        Description = $"{am.Type ?? "Sosyal Donatı"} kapsamında zemin kaplaması, ekipman montajı ve çevre düzenlemesi.",
 
-                        Formula = $"Proje DonatÄ± Envanteri: {am.Name} ({amQty:N0} {unit})",
+                        Formula = $"Proje Donatı Envanteri: {am.Name} ({amQty:N0} {unit})",
 
                         Quantity = amQty,
 
                         Unit = unit,
 
-                        ProfessionName = "Peyzaj ve DÄ±ÅŸ Saha DÃ¼zenleme UstasÄ±",
+                        ProfessionName = "Peyzaj ve Dış Saha Düzenleme Ustası",
 
-                        DnaSource = $"AdÄ±m 9: DonatÄ± Envanteri ({am.Type ?? "Sosyal DonatÄ±"})"
+                        DnaSource = $"Adım 9: Donatı Envanteri ({am.Type ?? "Sosyal Donatı"})"
 
                     });
 
@@ -6929,7 +6928,7 @@ namespace GMK360.Web.Controllers
 
             var zeminDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Zemin") || d.SelectedItem.Contains("Kaya") || d.SelectedItem.Contains("Kum") || d.SelectedItem.Contains("Kil"));
 
-            string zeminTipi = zeminDetail != null ? zeminDetail.SelectedItem : "YumuÅŸak / Kumlu Zemin";
+            string zeminTipi = zeminDetail != null ? zeminDetail.SelectedItem : "Yumuşak / Kumlu Zemin";
 
             double kabarma = zeminTipi.Contains("Kaya") ? 1.35 : 1.25;
 
@@ -6937,7 +6936,7 @@ namespace GMK360.Web.Controllers
 
             decimal ihataUzunlugu = (decimal)landPerimeter;
 
-            var ihataLenDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Ã‡evre SÄ±nÄ±rÄ± Toplam") || (d.SelectedItem.Contains("Ä°hata") && d.SelectedItem.Contains(":")));
+            var ihataLenDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Çevre Sınırı Toplam") || (d.SelectedItem.Contains("İhata") && d.SelectedItem.Contains(":")));
 
             if (ihataLenDetail != null && ihataLenDetail.Quantity > 0)
 
@@ -6965,35 +6964,35 @@ namespace GMK360.Web.Controllers
 
 
 
-            var ihataMatDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Sac") || d.SelectedItem.Contains("Tel Ã–rgÃ¼") || d.SelectedItem.Contains("Pano"));
+            var ihataMatDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Sac") || d.SelectedItem.Contains("Tel Örgü") || d.SelectedItem.Contains("Pano"));
 
             string ihataMalzemesi = ihataMatDetail != null ? ihataMatDetail.SelectedItem : "Trapez Sac Kaplama";
 
 
 
-            var kapiDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("KapÄ±"));
+            var kapiDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Kapı"));
 
-            string kapiTipi = kapiDetail != null ? kapiDetail.SelectedItem : "SÃ¼rgÃ¼lÃ¼ RaylÄ± Sac KapÄ± (6m)";
+            string kapiTipi = kapiDetail != null ? kapiDetail.SelectedItem : "Sürgülü Raylı Sac Kapı (6m)";
 
 
 
-            var molozDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("YÄ±kÄ±m") || d.SelectedItem.Contains("Moloz") || d.SelectedItem.Contains("Enkaz") || d.SelectedItem.Contains("BoÅŸ Arsa"));
+            var molozDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Yıkım") || d.SelectedItem.Contains("Moloz") || d.SelectedItem.Contains("Enkaz") || d.SelectedItem.Contains("Boş Arsa"));
 
-            bool isCleanPlot = molozDetail != null && (molozDetail.SelectedItem.Contains("BoÅŸ") || molozDetail.SelectedItem.Contains("Gerekmez") || molozDetail.SelectedItem.Contains("Yok"));
+            bool isCleanPlot = molozDetail != null && (molozDetail.SelectedItem.Contains("Boş") || molozDetail.SelectedItem.Contains("Gerekmez") || molozDetail.SelectedItem.Contains("Yok"));
 
-            bool molozVar = molozDetail != null && !isCleanPlot && (molozDetail.SelectedItem.Contains("YÄ±kÄ±lacak") || molozDetail.SelectedItem.Contains("Moloz ve Ã‡Ã¶p") || molozDetail.SelectedItem.Contains("Enkaz"));
+            bool molozVar = molozDetail != null && !isCleanPlot && (molozDetail.SelectedItem.Contains("Yıkılacak") || molozDetail.SelectedItem.Contains("Moloz ve Çöp") || molozDetail.SelectedItem.Contains("Enkaz"));
 
             bool hasDemolition = !isCleanPlot && (molozVar || (project.EskiToplamMetrekare.HasValue && project.EskiToplamMetrekare.Value > 0) || (project.EskiKatSayisi.HasValue && project.EskiKatSayisi.Value > 0));
 
 
 
-            var elektrikDetail = details.FirstOrDefault(d => (d.Phase.Contains("1") || d.Phase.Contains("Faz 1") || d.Phase.Contains("AdÄ±m 1")) && (d.SelectedItem.Contains("Elektrik") || d.SelectedItem.Contains("Abonelik") || d.SelectedItem.Contains("Trafo") || d.SelectedItem.Contains("JeneratÃ¶r")));
+            var elektrikDetail = details.FirstOrDefault(d => (d.Phase.Contains("1") || d.Phase.Contains("Faz 1") || d.Phase.Contains("Adım 1")) && (d.SelectedItem.Contains("Elektrik") || d.SelectedItem.Contains("Abonelik") || d.SelectedItem.Contains("Trafo") || d.SelectedItem.Contains("Jeneratör")));
 
-            string elektrikTipi = elektrikDetail != null ? elektrikDetail.SelectedItem : "Åantiye Åebeke AboneliÄŸi ve TMÅ DaÄŸÄ±tÄ±m Panosu";
+            string elektrikTipi = elektrikDetail != null ? elektrikDetail.SelectedItem : "Şantiye Şebeke Aboneliği ve TMŞ Dağıtım Panosu";
 
 
 
-            var suDetail = details.FirstOrDefault(d => (d.Phase.Contains("1") || d.Phase.Contains("Faz 1") || d.Phase.Contains("AdÄ±m 1")) && (d.SelectedItem.Contains("Su") || d.SelectedItem.Contains("Depo") || d.SelectedItem.Contains("Hidrofor") || d.SelectedItem.Contains("Kuyu")));
+            var suDetail = details.FirstOrDefault(d => (d.Phase.Contains("1") || d.Phase.Contains("Faz 1") || d.Phase.Contains("Adım 1")) && (d.SelectedItem.Contains("Su") || d.SelectedItem.Contains("Depo") || d.SelectedItem.Contains("Hidrofor") || d.SelectedItem.Contains("Kuyu")));
 
             string suTipi = suDetail != null ? suDetail.SelectedItem : "15 Tonluk Su Deposu ve 3 HP Hidrofor";
 
@@ -7037,9 +7036,9 @@ namespace GMK360.Web.Controllers
 
             decimal pisuMt = totalUnits * 25;
 
-            var pisuDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Pis Su") || d.SelectedItem.Contains("AtÄ±k Su") || d.SelectedItem.Contains("Sessiz"));
+            var pisuDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Pis Su") || d.SelectedItem.Contains("Atık Su") || d.SelectedItem.Contains("Sessiz"));
 
-            string pisuTitle = pisuDetail != null ? pisuDetail.SelectedItem : "Sessiz AtÄ±k Su Boru Sistemi";
+            string pisuTitle = pisuDetail != null ? pisuDetail.SelectedItem : "Sessiz Atık Su Boru Sistemi";
 
 
 
@@ -7049,49 +7048,49 @@ namespace GMK360.Web.Controllers
 
 
 
-            // 4 ParÃ§a HiyerarÅŸi Sabitleri
+            // 4 Parça Hiyerarşi Sabitleri
 
             int p1Idx = 1;
 
-            string p1Name = "1. ParÃ§a: Kaba Ä°nÅŸaat (Temel & TaÅŸÄ±yÄ±cÄ± Ä°skelet)";
+            string p1Name = "1. Parça: Kaba İnşaat (Temel & Taşıyıcı İskelet)";
 
             string p1Badge = "primary";
 
-            string p1Trigger = "Ä°ÅŸbaÅŸÄ± / Åantiye KuruluÅŸu ile BaÅŸlar";
+            string p1Trigger = "İşbaşı / Şantiye Kuruluşu ile Başlar";
 
 
 
             int p2Idx = 2;
 
-            string p2Name = "2. ParÃ§a: Statik Ä°nce (Kaba Ä°nce / Kovalayan Ä°ÅŸler)";
+            string p2Name = "2. Parça: Statik İnce (Kaba İnce / Kovalayan İşler)";
 
             string p2Badge = "info";
 
-            string p2Trigger = "âš¡ Kovalama KuralÄ±: Kaba 2 kat Ã¶nden gidince alttan kat kat baÅŸlar!";
+            string p2Trigger = "⚡ Kovalama Kuralı: Kaba 2 kat önden gidince alttan kat kat başlar!";
 
 
 
             int p3Idx = 3;
 
-            string p3Name = "3. ParÃ§a: Tercihe GÃ¶re Ä°nce Ä°ÅŸler (Daire Ä°Ã§i Ä°malatlar)";
+            string p3Name = "3. Parça: Tercihe Göre İnce İşler (Daire İçi İmalatlar)";
 
             string p3Badge = "warning";
 
-            string p3Trigger = "âš¡ Tetikleyici: Kat kaba duvarlarÄ± ve tesisat sÄ±zdÄ±rmazlÄ±k testi bitince baÅŸlar!";
+            string p3Trigger = "⚡ Tetikleyici: Kat kaba duvarları ve tesisat sızdırmazlık testi bitince başlar!";
 
 
 
             int p4Idx = 4;
 
-            string p4Name = "4. ParÃ§a: DemirbaÅŸ, Montaj & DÄ±ÅŸ Ã‡evre (Teslim AÅŸamasÄ±)";
+            string p4Name = "4. Parça: Demirbaş, Montaj & Dış Çevre (Teslim Aşaması)";
 
             string p4Badge = "success";
 
-            string p4Trigger = "âš¡ Tetikleyici: Daire iÃ§i boya ve zemin kaplamalarÄ± bitince temiz montaja geÃ§ilir!";
+            string p4Trigger = "⚡ Tetikleyici: Daire içi boya ve zemin kaplamaları bitince temiz montaja geçilir!";
 
 
 
-            // Helper metot: Alt adÄ±mlarÄ± temiz (mokapsÄ±z) oluÅŸturur
+            // Helper metot: Alt adımları temiz (mokapsız) oluşturur
 
             List<WorkflowSubStepDto> CreateSubSteps(string prePrep, string exec, string quality, string isg)
 
@@ -7123,13 +7122,13 @@ namespace GMK360.Web.Controllers
 
             // =========================================================================
 
-            // 1. PARÃ‡A: KABA Ä°NÅAAT (TEMEL & TAÅIYICI Ä°SKELET)
+            // 1. PARÇA: KABA İNŞAAT (TEMEL & TAŞIYICI İSKELET)
 
             // =========================================================================
 
 
 
-            // K-01: Derin KazÄ± (Hafriyat) & Zemin Ä°ksasÄ± (Shoring) (AdÄ±m 1)
+            // K-01: Derin Kazı (Hafriyat) & Zemin İksası (Shoring) (Adım 1)
 
             var k01Start = runDate;
 
@@ -7143,9 +7142,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Derin KazÄ± (Hafriyat) & Zemin Ä°ksasÄ± (Shoring)",
+                PhaseName = "Derin Kazı (Hafriyat) & Zemin İksası (Shoring)",
 
-                StageCategory = "Hafriyat & Zemin Ä°ksasÄ±",
+                StageCategory = "Hafriyat & Zemin İksası",
 
                 PartIndex = p1Idx,
 
@@ -7153,41 +7152,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Åantiye ortak saha hazÄ±rlÄ±ÄŸÄ± tamamlanÄ±nca yapÄ± tabanÄ±nda baÅŸlar",
+                TriggerRule = "Şantiye ortak saha hazırlığı tamamlanınca yapı tabanında başlar",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = $"{zeminTipi} KazÄ±sÄ±, Ä°ksa HasÄ±r Ã‡eliÄŸi ve PÃ¼skÃ¼rtme Beton (Shotcrete)",
+                MaterialTitle = $"{zeminTipi} Kazısı, İksa Hasır Çeliği ve Püskürtme Beton (Shotcrete)",
 
-                MaterialDescription = "Kademeli temel hafriyat kazÄ±sÄ±, dÃ¶kÃ¼m sahasÄ±na nakliye, hasÄ±r Ã§elik ve pÃ¼skÃ¼rtme beton (shotcrete) iksa perdesi.",
+                MaterialDescription = "Kademeli temel hafriyat kazısı, döküm sahasına nakliye, hasır çelik ve püskürtme beton (shotcrete) iksa perdesi.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ³",
 
-                MaterialFormula = "DXF Bekliyor (Bodrum kat kesit yÃ¼ksekliklerinden ve kazÄ± kotundan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Bodrum kat kesit yüksekliklerinden ve kazı kotundan hesaplanacak)",
 
-                SupplierCategory = "Hafriyat & Zemin FirmasÄ±",
+                SupplierCategory = "Hafriyat & Zemin Firması",
 
-                LaborTitle = "AÄŸÄ±r Hafriyat & Ä°ksa Operasyon Ekibi",
+                LaborTitle = "Ağır Hafriyat & İksa Operasyon Ekibi",
 
-                ProfessionName = "HafriyatÃ§Ä± & Ä°ksacÄ±",
+                ProfessionName = "Hafriyatçı & İksacı",
 
-                CrewComposition = "2 AÄŸÄ±r EkskavatÃ¶r Op. + 1 Loder Op. + 8 Kamyon ÅofÃ¶rÃ¼ + 2 Delgi Op. + 2 Shotcrete UstasÄ± + 2 Saha GÃ¼venlik",
+                CrewComposition = "2 Ağır Ekskavatör Op. + 1 Loder Op. + 8 Kamyon Şoförü + 2 Delgi Op. + 2 Shotcrete Ustası + 2 Saha Güvenlik",
 
                 CrewSize = 17,
 
                 DurationDays = 14,
 
-                EquipmentNeeded = "2 EkskavatÃ¶r (KovalÄ± & KÄ±rÄ±cÄ±lÄ±), 1 Loder, 8 Damperli Kamyon, Shotcrete PompasÄ±, Ankraj Delgi Makinesi",
+                EquipmentNeeded = "2 Ekskavatör (Kovalı & Kırıcılı), 1 Loder, 8 Damperli Kamyon, Shotcrete Pompası, Ankraj Delgi Makinesi",
 
-                Predecessors = "Åantiye ortak mobilizasyonunun ve kÃ¶ÅŸe kazÄ±klarÄ±nÄ±n onaylanmasÄ±",
+                Predecessors = "Şantiye ortak mobilizasyonunun ve köşe kazıklarının onaylanması",
 
-                CriticalDependency = "Yol ve komÅŸu parsel ÅŸevlerinin gÃ¶Ã§mesini Ã¶nlemek iÃ§in kademeli iksa uygulanmadan derin kazÄ±ya girilemez!",
+                CriticalDependency = "Yol ve komşu parsel şevlerinin göçmesini önlemek için kademeli iksa uygulanmadan derin kazıya girilemez!",
 
-                DnaSource = "AdÄ±m 1: Zemin & Hafriyat",
+                DnaSource = "Adım 1: Zemin & Hafriyat",
 
                 PlannedStartDate = k01Start,
 
@@ -7195,13 +7194,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 Zemin etÃ¼dÃ¼ raporu kontrolÃ¼, hafriyat dÃ¶kÃ¼m fiÅŸleri ve kazÄ± gÃ¼zergah izinleri teyidi",
+                    "T-3 Zemin etüdü raporu kontrolü, hafriyat döküm fişleri ve kazı güzergah izinleri teyidi",
 
-                    "Kademeli kazÄ±, kamyonlara yÃ¼kleme, iksa perdesi hasÄ±r Ã§elik ve pÃ¼skÃ¼rtme beton uygulamasÄ±",
+                    "Kademeli kazı, kamyonlara yükleme, iksa perdesi hasır çelik ve püskürtme beton uygulaması",
 
-                    "Optik nivo ile temel taban kotu kontrolÃ¼ ve iksa deplasman lazer okumasÄ±",
+                    "Optik nivo ile temel taban kotu kontrolü ve iksa deplasman lazer okuması",
 
-                    "Derin kazÄ± Ã§ukuru Ã§evresi korkuluklarÄ±, araÃ§ teker stoperi ve ÅŸev gÃ¼venlik takibi"
+                    "Derin kazı çukuru çevresi korkulukları, araç teker stoperi ve şev güvenlik takibi"
 
                 )
 
@@ -7209,7 +7208,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-02: Taban Tesviyesi, MÄ±cÄ±r DrenajÄ± & C20/25 Grobeton (AdÄ±m 2 & AdÄ±m 0)
+            // K-02: Taban Tesviyesi, Mıcır Drenajı & C20/25 Grobeton (Adım 2 & Adım 0)
 
             var k02Start = k01End;
 
@@ -7223,9 +7222,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Taban Tesviyesi, MÄ±cÄ±r DrenajÄ± & C20/25 Grobeton",
+                PhaseName = "Taban Tesviyesi, Mıcır Drenajı & C20/25 Grobeton",
 
-                StageCategory = "Temel TabanÄ±",
+                StageCategory = "Temel Tabanı",
 
                 PartIndex = p1Idx,
 
@@ -7233,41 +7232,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "KazÄ± tamamlanÄ±p taban kotu alÄ±nÄ±nca baÅŸlar",
+                TriggerRule = "Kazı tamamlanıp taban kotu alınınca başlar",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "C20/25 HazÄ±r Grobeton ve Taban Filon MÄ±cÄ±rÄ±",
+                MaterialTitle = "C20/25 Hazır Grobeton ve Taban Filon Mıcırı",
 
-                MaterialDescription = "Temel tabanÄ±na mÄ±cÄ±r serilmesi, silindirlenmesi ve Ã¼zerine mastarlÄ± grobeton dÃ¶kÃ¼mÃ¼.",
+                MaterialDescription = "Temel tabanına mıcır serilmesi, silindirlenmesi ve üzerine mastarlı grobeton dökümü.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ³",
 
-                MaterialFormula = "DXF Bekliyor (Temel taban oturum alanÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Temel taban oturum alanından hesaplanacak)",
 
-                SupplierCategory = "HazÄ±r Beton Santrali & TaÅŸ OcaÄŸÄ±",
+                SupplierCategory = "Hazır Beton Santrali & Taş Ocağı",
 
                 LaborTitle = "Grobeton ve Taban Tesviye Ekibi",
 
-                ProfessionName = "Grobeton & Zemin UstasÄ±",
+                ProfessionName = "Grobeton & Zemin Ustası",
 
-                CrewComposition = "1 Beton Formeni + 1 Pompa OperatÃ¶rÃ¼ + 4 VibratÃ¶r Usta/Amelesi + 2 MastarcÄ±",
+                CrewComposition = "1 Beton Formeni + 1 Pompa Operatörü + 4 Vibratör Usta/Amelesi + 2 Mastarcı",
 
                 CrewSize = 8,
 
                 DurationDays = 2,
 
-                EquipmentNeeded = "Beton PompasÄ±, Silindir, DalgÄ±Ã§ VibratÃ¶r, AlÃ¼minyum Mastarlar",
+                EquipmentNeeded = "Beton Pompası, Silindir, Dalgıç Vibratör, Alüminyum Mastarlar",
 
-                Predecessors = "Temel kazÄ±sÄ±nÄ±n tamamlanmasÄ± ve taban kotunun onaylanmasÄ±",
+                Predecessors = "Temel kazısının tamamlanması ve taban kotunun onaylanması",
 
-                CriticalDependency = "Grobeton mastarÄ± dÃ¼zgÃ¼n atÄ±lmadan Ã¼zerine su yalÄ±tÄ±m membranÄ± serilemez!",
+                CriticalDependency = "Grobeton mastarı düzgün atılmadan üzerine su yalıtım membranı serilemez!",
 
-                DnaSource = "AdÄ±m 2: Taban Ä°malatlarÄ± (Grobeton)",
+                DnaSource = "Adım 2: Taban İmalatları (Grobeton)",
 
                 PlannedStartDate = k02Start,
 
@@ -7275,13 +7274,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Beton santrali grobeton sipariÅŸi ve silindir ile zemin sÄ±kÄ±ÅŸtÄ±rmasÄ±",
+                    "T-2 Beton santrali grobeton siparişi ve silindir ile zemin sıkıştırması",
 
-                    "Filon mÄ±cÄ±r serimi, grobeton pompa dÃ¶kÃ¼mÃ¼ ve mastarlÄ± tesviye",
+                    "Filon mıcır serimi, grobeton pompa dökümü ve mastarlı tesviye",
 
-                    "Grobeton Ã¼zeri kot/mastar dÃ¼zgÃ¼nlÃ¼ÄŸÃ¼ ve priz alma sulamasÄ±",
+                    "Grobeton üzeri kot/mastar düzgünlüğü ve priz alma sulaması",
 
-                    "Pompa boru hatlarÄ±nÄ±n emniyet kilitleri ve dÃ¶kÃ¼m alanÄ± KKD denetimi"
+                    "Pompa boru hatlarının emniyet kilitleri ve döküm alanı KKD denetimi"
 
                 )
 
@@ -7289,7 +7288,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-03: Ã‡ift Kat BitÃ¼mlÃ¼ Membran Temel BohÃ§alama & Koruma ÅapÄ± (AdÄ±m 2)
+            // K-03: Çift Kat Bitümlü Membran Temel Bohçalama & Koruma Şapı (Adım 2)
 
             var k03Start = k02End;
 
@@ -7303,9 +7302,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Ã‡ift Kat BitÃ¼mlÃ¼ Membran Temel BohÃ§alama & Koruma ÅapÄ±",
+                PhaseName = "Çift Kat Bitümlü Membran Temel Bohçalama & Koruma Şapı",
 
-                StageCategory = "Temel Su YalÄ±tÄ±mÄ±",
+                StageCategory = "Temel Su Yalıtımı",
 
                 PartIndex = p1Idx,
 
@@ -7313,41 +7312,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Grobeton kuruyunca baÅŸlar",
+                TriggerRule = "Grobeton kuruyunca başlar",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "SBS KatkÄ±lÄ± Ã‡ift Kat Polyester KeÃ§eli Membran, BitÃ¼m Astar ve Koruma Betonu",
+                MaterialTitle = "SBS Katkılı Çift Kat Polyester Keçeli Membran, Bitüm Astar ve Koruma Betonu",
 
-                MaterialDescription = "Grobeton Ã¼zerine bitÃ¼m astar, Ã§ift kat membran ÅŸaloma yapÄ±ÅŸtÄ±rma, pah teÅŸliki ve Ã¼zerine koruma betonu.",
+                MaterialDescription = "Grobeton üzerine bitüm astar, çift kat membran şaloma yapıştırma, pah teşliki ve üzerine koruma betonu.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Temel tabanÄ± ve perde Ã§evre yÃ¼zey alanÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Temel tabanı ve perde çevre yüzey alanından hesaplanacak)",
 
-                SupplierCategory = "Su Ä°zolasyon Malzemeleri Bayisi",
+                SupplierCategory = "Su İzolasyon Malzemeleri Bayisi",
 
-                LaborTitle = "Su YalÄ±tÄ±mÄ± ve BohÃ§alama Ekibi",
+                LaborTitle = "Su Yalıtımı ve Bohçalama Ekibi",
 
-                ProfessionName = "Su YalÄ±tÄ±m UstasÄ±",
+                ProfessionName = "Su Yalıtım Ustası",
 
-                CrewComposition = "1 Ä°zolasyon Formeni + 4 Åaloma/YalÄ±tÄ±m UstasÄ± + 2 TaÅŸÄ±ma Ä°ÅŸÃ§isi",
+                CrewComposition = "1 İzolasyon Formeni + 4 Şaloma/Yalıtım Ustası + 2 Taşıma İşçisi",
 
                 CrewSize = 7,
 
                 DurationDays = 5,
 
-                EquipmentNeeded = "Åaloma TakÄ±mlarÄ±, Gaz TÃ¼pleri, Astar PÃ¼skÃ¼rtme PompasÄ±",
+                EquipmentNeeded = "Şaloma Takımları, Gaz Tüpleri, Astar Püskürtme Pompası",
 
-                Predecessors = "Grobetonun kurumasÄ± ve yÃ¼zey tozunun temizlenmesi",
+                Predecessors = "Grobetonun kuruması ve yüzey tozunun temizlenmesi",
 
-                CriticalDependency = "Su yalÄ±tÄ±mÄ± delinmeden Ã¼zerine donatÄ± demiri konamaz; mutlaka koruma ÅŸapÄ±/betonu atÄ±lmalÄ±dÄ±r!",
+                CriticalDependency = "Su yalıtımı delinmeden üzerine donatı demiri konamaz; mutlaka koruma şapı/betonu atılmalıdır!",
 
-                DnaSource = "AdÄ±m 2: Temel BohÃ§alama",
+                DnaSource = "Adım 2: Temel Bohçalama",
 
                 PlannedStartDate = k03Start,
 
@@ -7355,13 +7354,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 BitÃ¼m astar, membran rulolarÄ± ve ÅŸaloma tÃ¼plerinin sevki",
+                    "T-2 Bitüm astar, membran ruloları ve şaloma tüplerinin sevki",
 
-                    "Astar uygulamasÄ±, Ã§ift kat ÅŸaÅŸÄ±rtmalÄ± ÅŸaloma yapÄ±ÅŸtÄ±rma ve pah Ã§Ä±talarÄ± teÅŸliki",
+                    "Astar uygulaması, çift kat şaşırtmalı şaloma yapıştırma ve pah çıtaları teşliki",
 
-                    "Ek yerleri bindirme kaynak kontrolÃ¼ ve koruma betonu uygulamasÄ±",
+                    "Ek yerleri bindirme kaynak kontrolü ve koruma betonu uygulaması",
 
-                    "Åaloma alevli Ã§alÄ±ÅŸma yangÄ±n gÃ¼venlik tÃ¼pleri ve havalandÄ±rma Ã¶nlemleri"
+                    "Şaloma alevli çalışma yangın güvenlik tüpleri ve havalandırma önlemleri"
 
                 )
 
@@ -7369,7 +7368,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-04: Radye Temel AhÅŸap / Ã‡elik DÄ±ÅŸ KalÄ±bÄ± & Su Tutucu Bant (AdÄ±m 0)
+            // K-04: Radye Temel Ahşap / Çelik Dış Kalıbı & Su Tutucu Bant (Adım 0)
 
             var k04Start = k03End;
 
@@ -7383,9 +7382,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Radye Temel AhÅŸap / Ã‡elik DÄ±ÅŸ KalÄ±bÄ± & Su Tutucu Bant",
+                PhaseName = "Radye Temel Ahşap / Çelik Dış Kalıbı & Su Tutucu Bant",
 
-                StageCategory = "Temel KalÄ±p",
+                StageCategory = "Temel Kalıp",
 
                 PartIndex = p1Idx,
 
@@ -7393,41 +7392,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Koruma ÅŸapÄ± kuruyunca temel kalÄ±bÄ± Ã§akÄ±lÄ±r",
+                TriggerRule = "Koruma şapı kuruyunca temel kalıbı çakılır",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Radye Temel DÄ±ÅŸ KalÄ±p Kerestesi, Plywood, Payandalar ve PVC Su Tutucu Bant",
+                MaterialTitle = "Radye Temel Dış Kalıp Kerestesi, Plywood, Payandalar ve PVC Su Tutucu Bant",
 
-                MaterialDescription = "Radye temel yan perdeleri dÄ±ÅŸ Ã§evre kalÄ±bÄ±nÄ±n Ã§akÄ±lmasÄ±, kÃ¶ÅŸegen payandalar ve soÄŸuk derz su tutucu bant montajÄ±.",
+                MaterialDescription = "Radye temel yan perdeleri dış çevre kalıbının çakılması, köşegen payandalar ve soğuk derz su tutucu bant montajı.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Temel kalÄ±nlÄ±ÄŸÄ± ve Ã§evre Ã¶lÃ§Ã¼sÃ¼nden hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Temel kalınlığı ve çevre ölçüsünden hesaplanacak)",
 
-                SupplierCategory = "KalÄ±p & Kereste TedarikÃ§isi",
+                SupplierCategory = "Kalıp & Kereste Tedarikçisi",
 
-                LaborTitle = "Temel KalÄ±pÃ§Ä± Ekibi",
+                LaborTitle = "Temel Kalıpçı Ekibi",
 
-                ProfessionName = "KalÄ±p UstasÄ±",
+                ProfessionName = "Kalıp Ustası",
 
-                CrewComposition = "1 KalÄ±p Formeni + 5 KalÄ±pÃ§Ä± UstasÄ± + 2 YardÄ±mcÄ±",
+                CrewComposition = "1 Kalıp Formeni + 5 Kalıpçı Ustası + 2 Yardımcı",
 
                 CrewSize = 8,
 
                 DurationDays = 4,
 
-                EquipmentNeeded = "Daire Testere, KalÄ±p KrikolarÄ±, Lazer Hizalama",
+                EquipmentNeeded = "Daire Testere, Kalıp Krikoları, Lazer Hizalama",
 
-                Predecessors = "BohÃ§alama koruma ÅŸapÄ± Ã¼zerine temel akslarÄ±nÄ±n Ã§Ä±rpÄ± ipiyle iÅŸaretlenmesi",
+                Predecessors = "Bohçalama koruma şapı üzerine temel akslarının çırpı ipiyle işaretlenmesi",
 
-                CriticalDependency = "KalÄ±p ÅŸakÃ¼lÃ¼ ve rijit payandalarÄ± kontrol edilmeden demir donatÄ± dÃ¶ÅŸenmeye baÅŸlanamaz!",
+                CriticalDependency = "Kalıp şakülü ve rijit payandaları kontrol edilmeden demir donatı döşenmeye başlanamaz!",
 
-                DnaSource = "AdÄ±m 0: Statik TaÅŸÄ±yÄ±cÄ±lar (Temel KalÄ±bÄ±)",
+                DnaSource = "Adım 0: Statik Taşıyıcılar (Temel Kalıbı)",
 
                 PlannedStartDate = k04Start,
 
@@ -7435,13 +7434,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 KalÄ±p kerestesi, plywood panolar ve su tutucu bantlarÄ±n sahaya indirilmesi",
+                    "T-2 Kalıp kerestesi, plywood panolar ve su tutucu bantların sahaya indirilmesi",
 
-                    "Aks Ã§izgilerine gÃ¶re radye yan kalÄ±bÄ±nÄ±n montajÄ± ve payanda tahkimatÄ±",
+                    "Aks çizgilerine göre radye yan kalıbının montajı ve payanda tahkimatı",
 
-                    "KalÄ±p iÃ§i temizlik, kot nivo kontrolÃ¼ ve su tutucu bant sabitleme kontrolÃ¼",
+                    "Kalıp içi temizlik, kot nivo kontrolü ve su tutucu bant sabitleme kontrolü",
 
-                    "KalÄ±p Ã§ivi batmalarÄ±na karÅŸÄ± Ã§elik burunlu tabanlÄ± iÅŸ ayakkabÄ±sÄ± denetimi"
+                    "Kalıp çivi batmalarına karşı çelik burunlu tabanlı iş ayakkabısı denetimi"
 
                 )
 
@@ -7449,7 +7448,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-05: Radye Temel B420C DonatÄ± Ã‡eliÄŸi, PaspaylarÄ± & Demir Vizesi (AdÄ±m 0)
+            // K-05: Radye Temel B420C Donatı Çeliği, Paspayları & Demir Vizesi (Adım 0)
 
             var k05Start = k04End;
 
@@ -7463,9 +7462,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Radye Temel B420C DonatÄ± Ã‡eliÄŸi, PaspaylarÄ± & Demir Vizesi",
+                PhaseName = "Radye Temel B420C Donatı Çeliği, Paspayları & Demir Vizesi",
 
-                StageCategory = "Temel DonatÄ±",
+                StageCategory = "Temel Donatı",
 
                 PartIndex = p1Idx,
 
@@ -7473,41 +7472,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "DÄ±ÅŸ kalÄ±p tamamlanÄ±nca donatÄ± Ã¶rÃ¼lÃ¼r",
+                TriggerRule = "Dış kalıp tamamlanınca donatı örülür",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "B420C NervÃ¼rlÃ¼ DonatÄ± Ã‡eliÄŸi, Beton PaspayÄ± TakozlarÄ± ve BaÄŸ Teli",
+                MaterialTitle = "B420C Nervürlü Donatı Çeliği, Beton Paspayı Takozları ve Bağ Teli",
 
-                MaterialDescription = "Alt/Ã¼st Ã§ift sÄ±ra nervÃ¼rlÃ¼ hasÄ±r donatÄ±, donatÄ± sehpalarÄ±, kolon/perde filizleri, topraklama ÅŸeridi ve paspaylarÄ±.",
+                MaterialDescription = "Alt/üst çift sıra nervürlü hasır donatı, donatı sehpaları, kolon/perde filizleri, topraklama şeridi ve paspayları.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "Ton",
 
-                MaterialFormula = "DXF Bekliyor (Statik radye temel donatÄ± planÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Statik radye temel donatı planından hesaplanacak)",
 
-                SupplierCategory = "Demir Ã‡elik Bayisi & DonatÄ± TedarikÃ§isi",
+                SupplierCategory = "Demir Çelik Bayisi & Donatı Tedarikçisi",
 
                 LaborTitle = "Temel Demirci Ekibi",
 
-                ProfessionName = "Demirci UstasÄ±",
+                ProfessionName = "Demirci Ustası",
 
-                CrewComposition = "1 Demir Formeni + 8 Demirci UstasÄ± + 4 BaÄŸlama Ä°ÅŸÃ§isi",
+                CrewComposition = "1 Demir Formeni + 8 Demirci Ustası + 4 Bağlama İşçisi",
 
                 CrewSize = 13,
 
                 DurationDays = 7,
 
-                EquipmentNeeded = "Demir BÃ¼kme ve Kesme TezgahÄ±, BaÄŸ Teli KargaburunlarÄ±",
+                EquipmentNeeded = "Demir Bükme ve Kesme Tezgahı, Bağ Teli Kargaburunları",
 
-                Predecessors = "Radye dÄ±ÅŸ kalÄ±bÄ± ve temel topraklama galvaniz ÅŸeridi montajÄ±",
+                Predecessors = "Radye dış kalıbı ve temel topraklama galvaniz şeridi montajı",
 
-                CriticalDependency = "YapÄ± Denetim ve Åantiye Åefi DEMÄ°R VÄ°ZESÄ° imzalamadan hazÄ±r beton santraline sevk emri VERÄ°LEMEZ!",
+                CriticalDependency = "Yapı Denetim ve Şantiye Şefi DEMİR VİZESİ imzalamadan hazır beton santraline sevk emri VERİLEMEZ!",
 
-                DnaSource = "AdÄ±m 0: Statik TaÅŸÄ±yÄ±cÄ±lar (B420C DonatÄ±)",
+                DnaSource = "Adım 0: Statik Taşıyıcılar (B420C Donatı)",
 
                 PlannedStartDate = k05Start,
 
@@ -7515,13 +7514,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 DonatÄ± Ã§eliÄŸi Ã§ap, boy ve etiket kontrolÃ¼, paspayÄ± takozlarÄ±nÄ±n serimi",
+                    "T-3 Donatı çeliği çap, boy ve etiket kontrolü, paspayı takozlarının serimi",
 
-                    "Alt hasÄ±r, sehpalar, Ã¼st hasÄ±r baÄŸlama ve kolon/perde filizlerinin montajÄ±",
+                    "Alt hasır, sehpalar, üst hasır bağlama ve kolon/perde filizlerinin montajı",
 
-                    "Demir aralÄ±klarÄ±, kanca boylarÄ± ve YapÄ± Denetim Demir Vizesi kabulÃ¼",
+                    "Demir aralıkları, kanca boyları ve Yapı Denetim Demir Vizesi kabulü",
 
-                    "AÄŸÄ±r demir taÅŸÄ±ma ergonomisi, kesme tezgahÄ± siperlikleri ve eldiven kullanÄ±mÄ±"
+                    "Ağır demir taşıma ergonomisi, kesme tezgahı siperlikleri ve eldiven kullanımı"
 
                 )
 
@@ -7529,7 +7528,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-06: Radye Temel C30/37 TaÅŸÄ±yÄ±cÄ± HazÄ±r Beton DÃ¶kÃ¼mÃ¼ & Vibrasyon (AdÄ±m 0)
+            // K-06: Radye Temel C30/37 Taşıyıcı Hazır Beton Dökümü & Vibrasyon (Adım 0)
 
             var k06Start = k05End;
 
@@ -7543,9 +7542,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Radye Temel C30/37 TaÅŸÄ±yÄ±cÄ± HazÄ±r Beton DÃ¶kÃ¼mÃ¼ & Vibrasyon",
+                PhaseName = "Radye Temel C30/37 Taşıyıcı Hazır Beton Dökümü & Vibrasyon",
 
-                StageCategory = "Temel Beton DÃ¶kÃ¼mÃ¼",
+                StageCategory = "Temel Beton Dökümü",
 
                 PartIndex = p1Idx,
 
@@ -7553,41 +7552,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Demir vizesi onaylandÄ±ÄŸÄ± gÃ¼n dÃ¶kÃ¼lÃ¼r",
+                TriggerRule = "Demir vizesi onaylandığı gün dökülür",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "C30/37 TaÅŸÄ±yÄ±cÄ± HazÄ±r Beton (Su GeÃ§irimsizlik KatkÄ±lÄ±)",
+                MaterialTitle = "C30/37 Taşıyıcı Hazır Beton (Su Geçirimsizlik Katkılı)",
 
-                MaterialDescription = "Monolitik soÄŸuk derzsiz radye temel betonu dÃ¶kÃ¼mÃ¼, derin vibrasyon sÄ±kÄ±ÅŸtÄ±rmasÄ± ve mastarlama.",
+                MaterialDescription = "Monolitik soğuk derzsiz radye temel betonu dökümü, derin vibrasyon sıkıştırması ve mastarlama.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ³",
 
-                MaterialFormula = "DXF Bekliyor (Statik radye hacim hesabÄ±ndan netleÅŸecek)",
+                MaterialFormula = "DXF Bekliyor (Statik radye hacim hesabından netleşecek)",
 
-                SupplierCategory = "HazÄ±r Beton Santrali",
+                SupplierCategory = "Hazır Beton Santrali",
 
-                LaborTitle = "Temel Beton DÃ¶kÃ¼m Ekibi",
+                LaborTitle = "Temel Beton Döküm Ekibi",
 
                 ProfessionName = "Betoncu & Pompa Ekibi",
 
-                CrewComposition = "1 Åef + 2 Mobil Pompa OperatÃ¶rÃ¼ + 4 VibratÃ¶rcÃ¼ + 4 MastarcÄ±",
+                CrewComposition = "1 Şef + 2 Mobil Pompa Operatörü + 4 Vibratörcü + 4 Mastarcı",
 
                 CrewSize = 11,
 
                 DurationDays = 2,
 
-                EquipmentNeeded = "2 Mobil Beton PompasÄ±, 4 DalgÄ±Ã§ VibratÃ¶r, Slump Konisi, Numune KÃ¼p KalÄ±plarÄ±",
+                EquipmentNeeded = "2 Mobil Beton Pompası, 4 Dalgıç Vibratör, Slump Konisi, Numune Küp Kalıpları",
 
-                Predecessors = "Demir vizesi onayÄ± ve beton santrali dÃ¶kÃ¼m rezervasyonu",
+                Predecessors = "Demir vizesi onayı ve beton santrali döküm rezervasyonu",
 
-                CriticalDependency = "Her transmikserde slump testi yapÄ±lmalÄ± ve YapÄ± Denetim gÃ¶zetiminde 7/28 gÃ¼nlÃ¼k kÃ¼p numuneleri alÄ±nmalÄ±dÄ±r!",
+                CriticalDependency = "Her transmikserde slump testi yapılmalı ve Yapı Denetim gözetiminde 7/28 günlük küp numuneleri alınmalıdır!",
 
-                DnaSource = "AdÄ±m 0: Statik TaÅŸÄ±yÄ±cÄ±lar (C30/37 Beton)",
+                DnaSource = "Adım 0: Statik Taşıyıcılar (C30/37 Beton)",
 
                 PlannedStartDate = k06Start,
 
@@ -7595,13 +7594,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Santral transmikser rotasÄ±, yedek pompa ve laboratuvar numune hazÄ±rlÄ±ÄŸÄ±",
+                    "T-2 Santral transmikser rotası, yedek pompa ve laboratuvar numune hazırlığı",
 
-                    "Kademeli katman dÃ¶kÃ¼mÃ¼, derin vibrasyon ve lazer nivo ile yÃ¼zey mastarlama",
+                    "Kademeli katman dökümü, derin vibrasyon ve lazer nivo ile yüzey mastarlama",
 
-                    "Ä°rsaliye kontrolÃ¼, taze beton slump deneyi ve 6 adet kÃ¼p numune alÄ±mÄ±",
+                    "İrsaliye kontrolü, taze beton slump deneyi ve 6 adet küp numune alımı",
 
-                    "Pompa bomu elektrik hattÄ± mesafesi, mikser manevra gÃ¼venlik elemanÄ±"
+                    "Pompa bomu elektrik hattı mesafesi, mikser manevra güvenlik elemanı"
 
                 )
 
@@ -7609,7 +7608,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-07: Temel KÃ¼rlenme, Islak Sulama & DÄ±ÅŸ KalÄ±p SÃ¶kÃ¼mÃ¼ (AdÄ±m 0)
+            // K-07: Temel Kürlenme, Islak Sulama & Dış Kalıp Sökümü (Adım 0)
 
             var k07Start = k06End;
 
@@ -7623,9 +7622,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Temel KÃ¼rlenme, Islak Sulama & DÄ±ÅŸ KalÄ±p SÃ¶kÃ¼mÃ¼",
+                PhaseName = "Temel Kürlenme, Islak Sulama & Dış Kalıp Sökümü",
 
-                StageCategory = "Temel KÃ¼r & BakÄ±m",
+                StageCategory = "Temel Kür & Bakım",
 
                 PartIndex = p1Idx,
 
@@ -7633,41 +7632,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Beton dÃ¶kÃ¼mÃ¼ bitiminde anÄ±nda baÅŸlar",
+                TriggerRule = "Beton dökümü bitiminde anında başlar",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Beton KÃ¼r Malzemesi (KÃ¼r MembranÄ±) / Geotekstil KeÃ§e ve Bol Su",
+                MaterialTitle = "Beton Kür Malzemesi (Kür Membranı) / Geotekstil Keçe ve Bol Su",
 
-                MaterialDescription = "Radye yÃ¼zeyinin Ã§atlamasÄ±nÄ± Ã¶nlemek iÃ§in geotekstil keÃ§e serimi, sÄ±vÄ± kÃ¼r kimyasalÄ± ve 7 gÃ¼n kesintisiz sulama.",
+                MaterialDescription = "Radye yüzeyinin çatlamasını önlemek için geotekstil keçe serimi, sıvı kür kimyasalı ve 7 gün kesintisiz sulama.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Temel Ã¼st yÃ¼zey alanÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Temel üst yüzey alanından hesaplanacak)",
 
-                SupplierCategory = "YapÄ± KimyasallarÄ± & Åantiye Malzemeleri",
+                SupplierCategory = "Yapı Kimyasalları & Şantiye Malzemeleri",
 
-                LaborTitle = "KÃ¼rleme & KalÄ±p SÃ¶kÃ¼m Ekibi",
+                LaborTitle = "Kürleme & Kalıp Söküm Ekibi",
 
-                ProfessionName = "KÃ¼rleme & KalÄ±p SÃ¶kÃ¼m UstasÄ±",
+                ProfessionName = "Kürleme & Kalıp Söküm Ustası",
 
-                CrewComposition = "1 Formen + 2 KÃ¼rleme Ä°ÅŸÃ§isi + 3 KalÄ±p SÃ¶kÃ¼m UstasÄ±",
+                CrewComposition = "1 Formen + 2 Kürleme İşçisi + 3 Kalıp Söküm Ustası",
 
                 CrewSize = 6,
 
                 DurationDays = 7,
 
-                EquipmentNeeded = "BasÄ±nÃ§lÄ± Su HortumlarÄ±, PÃ¼skÃ¼rtme PompasÄ±, Manivela Levye",
+                EquipmentNeeded = "Basınçlı Su Hortumları, Püskürtme Pompası, Manivela Levye",
 
-                Predecessors = "Beton dÃ¶kÃ¼mÃ¼nÃ¼n tamamlanmasÄ± ve yÃ¼zey prizinin baÅŸlamasÄ±",
+                Predecessors = "Beton dökümünün tamamlanması ve yüzey prizinin başlaması",
 
-                CriticalDependency = "RÃ¶tre Ã§atlaklarÄ±nÄ± Ã¶nlemek iÃ§in ilk 7 gÃ¼n boyunca beton yÃ¼zeyi kesinlikle kuru bÄ±rakÄ±lamaz!",
+                CriticalDependency = "Rötre çatlaklarını önlemek için ilk 7 gün boyunca beton yüzeyi kesinlikle kuru bırakılamaz!",
 
-                DnaSource = "AdÄ±m 0: Statik TaÅŸÄ±yÄ±cÄ±lar (Beton BakÄ±mÄ±)",
+                DnaSource = "Adım 0: Statik Taşıyıcılar (Beton Bakımı)",
 
                 PlannedStartDate = k07Start,
 
@@ -7675,13 +7674,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-1 Geotekstil keÃ§e ve kÃ¼r kimyasalÄ± hazÄ±rlÄ±ÄŸÄ±, su hattÄ± kontrolÃ¼",
+                    "T-1 Geotekstil keçe ve kür kimyasalı hazırlığı, su hattı kontrolü",
 
-                    "YÃ¼zey kÃ¼r kimyasalÄ± pÃ¼skÃ¼rtme, keÃ§e serme, gÃ¼nde 3 defa Ä±slatma ve 48 saat sonra dÄ±ÅŸ kalÄ±p sÃ¶kÃ¼mÃ¼",
+                    "Yüzey kür kimyasalı püskürtme, keçe serme, günde 3 defa ıslatma ve 48 saat sonra dış kalıp sökümü",
 
-                    "Beton yÃ¼zeyinde Ã§atlak kontrolÃ¼ ve sÄ±caklÄ±k gradyan takibi",
+                    "Beton yüzeyinde çatlak kontrolü ve sıcaklık gradyan takibi",
 
-                    "Gece sulamasÄ± aydÄ±nlatmasÄ± ve kaygan zemin uyarÄ± levhalarÄ±"
+                    "Gece sulaması aydınlatması ve kaygan zemin uyarı levhaları"
 
                 )
 
@@ -7689,7 +7688,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-08: Bodrum / Kat Kolon & Perde KalÄ±bÄ± (EndÃ¼striyel Ã‡elik / Plywood) (AdÄ±m 0)
+            // K-08: Bodrum / Kat Kolon & Perde Kalıbı (Endüstriyel Çelik / Plywood) (Adım 0)
 
             var k08Start = k07End;
 
@@ -7703,9 +7702,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Bodrum / Kat Kolon & Perde KalÄ±bÄ± (EndÃ¼striyel Ã‡elik / Plywood)",
+                PhaseName = "Bodrum / Kat Kolon & Perde Kalıbı (Endüstriyel Çelik / Plywood)",
 
-                StageCategory = "DÃ¼ÅŸey TaÅŸÄ±yÄ±cÄ± KalÄ±p",
+                StageCategory = "Düşey Taşıyıcı Kalıp",
 
                 PartIndex = p1Idx,
 
@@ -7713,41 +7712,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Temel priz alÄ±p filizler doÄŸrulanÄ±nca baÅŸlar",
+                TriggerRule = "Temel priz alıp filizler doğrulanınca başlar",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "EndÃ¼striyel Ã‡elik Ã‡erÃ§eveli Kolon/Perde KalÄ±p PanolarÄ±, Ã‡irozlar ve Tie-Rod Milleri",
+                MaterialTitle = "Endüstriyel Çelik Çerçeveli Kolon/Perde Kalıp Panoları, Çirozlar ve Tie-Rod Milleri",
 
-                MaterialDescription = "Kolon ve perde dÃ¼ÅŸey taÅŸÄ±yÄ±cÄ±larÄ±n endÃ¼striyel kalÄ±plarÄ±nÄ±n kurulmasÄ±, tie-rod milleri, Ã§iroz kilitlemeleri ve ÅŸakÃ¼l payandalarÄ±.",
+                MaterialDescription = "Kolon ve perde düşey taşıyıcıların endüstriyel kalıplarının kurulması, tie-rod milleri, çiroz kilitlemeleri ve şakül payandaları.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Kat yÃ¼ksekliÄŸi ve kolon/perde Ã§evrelerinden hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Kat yüksekliği ve kolon/perde çevrelerinden hesaplanacak)",
 
-                SupplierCategory = "EndÃ¼striyel KalÄ±p & Ä°skele FirmasÄ±",
+                SupplierCategory = "Endüstriyel Kalıp & İskele Firması",
 
-                LaborTitle = "DÃ¼ÅŸey KalÄ±pÃ§Ä± Ekibi",
+                LaborTitle = "Düşey Kalıpçı Ekibi",
 
-                ProfessionName = "KalÄ±p UstasÄ±",
+                ProfessionName = "Kalıp Ustası",
 
-                CrewComposition = "1 KalÄ±p Formeni + 6 KalÄ±p UstasÄ± + 3 YardÄ±mcÄ±",
+                CrewComposition = "1 Kalıp Formeni + 6 Kalıp Ustası + 3 Yardımcı",
 
                 CrewSize = 10,
 
                 DurationDays = 8,
 
-                EquipmentNeeded = "Kule VinÃ§ / Mobil VinÃ§, Lazer ÅakÃ¼l, KalÄ±p YaÄŸÄ± PompasÄ±",
+                EquipmentNeeded = "Kule Vinç / Mobil Vinç, Lazer Şakül, Kalıp Yağı Pompası",
 
-                Predecessors = "Temel kolon/perde filiz akslarÄ±nÄ±n lazerle kot ve kaÃ§Ä±klÄ±k kontrolÃ¼",
+                Predecessors = "Temel kolon/perde filiz akslarının lazerle kot ve kaçıklık kontrolü",
 
-                CriticalDependency = "KalÄ±p iÃ§i temizlik cepleri aÃ§Ä±lmalÄ±, dÃ¶kÃ¼m Ã¶ncesi dipteki talaÅŸ ve tel artÄ±klarÄ± basÄ±nÃ§lÄ± suyla yÄ±kanmalÄ±dÄ±r!",
+                CriticalDependency = "Kalıp içi temizlik cepleri açılmalı, döküm öncesi dipteki talaş ve tel artıkları basınçlı suyla yıkanmalıdır!",
 
-                DnaSource = "AdÄ±m 0: Statik TaÅŸÄ±yÄ±cÄ±lar (DÃ¼ÅŸey KalÄ±p)",
+                DnaSource = "Adım 0: Statik Taşıyıcılar (Düşey Kalıp)",
 
                 PlannedStartDate = k08Start,
 
@@ -7755,13 +7754,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 KalÄ±p panolarÄ± temizliÄŸi, kalÄ±p yaÄŸÄ± sÃ¼rÃ¼lmesi ve kule vinÃ§ halat kontrolleri",
+                    "T-2 Kalıp panoları temizliği, kalıp yağı sürülmesi ve kule vinç halat kontrolleri",
 
-                    "Tek yÃ¼z kalÄ±p kapatma, donatÄ± sonrasÄ± Ã§ift yÃ¼z kapatma, tie-rod ve payanda ayarÄ±",
+                    "Tek yüz kalıp kapatma, donatı sonrası çift yüz kapatma, tie-rod ve payanda ayarı",
 
-                    "Lazer ÅŸakÃ¼l ile kolon ve perde dÃ¼ÅŸeylik kontrolÃ¼ (maksimum 3 mm tolerans)",
+                    "Lazer şakül ile kolon ve perde düşeylik kontrolü (maksimum 3 mm tolerans)",
 
-                    "KalÄ±p iskelesi emniyet korkuluklarÄ± ve kule vinÃ§ yÃ¼k kaldÄ±rma gÃ¼venlik sahasÄ±"
+                    "Kalıp iskelesi emniyet korkulukları ve kule vinç yük kaldırma güvenlik sahası"
 
                 )
 
@@ -7769,7 +7768,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-09: Bodrum / Kat Kolon & Perde B420C DonatÄ± Ã‡eliÄŸi (AdÄ±m 0)
+            // K-09: Bodrum / Kat Kolon & Perde B420C Donatı Çeliği (Adım 0)
 
             var k09Start = k08Start.AddDays(2);
 
@@ -7783,9 +7782,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Bodrum / Kat Kolon & Perde B420C DonatÄ± Ã‡eliÄŸi",
+                PhaseName = "Bodrum / Kat Kolon & Perde B420C Donatı Çeliği",
 
-                StageCategory = "DÃ¼ÅŸey TaÅŸÄ±yÄ±cÄ± DonatÄ±",
+                StageCategory = "Düşey Taşıyıcı Donatı",
 
                 PartIndex = p1Idx,
 
@@ -7793,41 +7792,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Kolon/perde tek yÃ¼z kalÄ±bÄ± dikilince baÅŸlar",
+                TriggerRule = "Kolon/perde tek yüz kalıbı dikilince başlar",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "B420C Boyuna DÃ¼ÅŸey DonatÄ±lar, Etriyeler, Ã‡irozlar ve Plastik PaspayÄ± Halka TakozlarÄ±",
+                MaterialTitle = "B420C Boyuna Düşey Donatılar, Etriyeler, Çirozlar ve Plastik Paspayı Halka Takozları",
 
-                MaterialDescription = "DÃ¼ÅŸey kolon/perde ana donatÄ±larÄ±nÄ±n filizlerle bindirilmesi, deprem etriye sÄ±klaÅŸtÄ±rmalarÄ±, Ã§irozlar ve paspayÄ± halkalarÄ±.",
+                MaterialDescription = "Düşey kolon/perde ana donatılarının filizlerle bindirilmesi, deprem etriye sıklaştırmaları, çirozlar ve paspayı halkaları.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "Ton",
 
-                MaterialFormula = "DXF Bekliyor (Statik kolon aplikasyon Ã§izimlerinden hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Statik kolon aplikasyon çizimlerinden hesaplanacak)",
 
-                SupplierCategory = "Demir Ã‡elik Bayisi",
+                SupplierCategory = "Demir Çelik Bayisi",
 
-                LaborTitle = "DÃ¼ÅŸey DonatÄ± Demirci Ekibi",
+                LaborTitle = "Düşey Donatı Demirci Ekibi",
 
-                ProfessionName = "Demirci UstasÄ±",
+                ProfessionName = "Demirci Ustası",
 
-                CrewComposition = "1 Demir Formeni + 6 Demirci UstasÄ± + 2 BaÄŸlama Ä°ÅŸÃ§isi",
+                CrewComposition = "1 Demir Formeni + 6 Demirci Ustası + 2 Bağlama İşçisi",
 
                 CrewSize = 9,
 
                 DurationDays = 7,
 
-                EquipmentNeeded = "Demir BÃ¼kme/Kesme TezgahÄ±, PaspayÄ± HalkalarÄ±, BaÄŸ Teli",
+                EquipmentNeeded = "Demir Bükme/Kesme Tezgahı, Paspayı Halkaları, Bağ Teli",
 
-                Predecessors = "KalÄ±p tek yÃ¼zÃ¼nÃ¼n dikilmesi ve paspaylarÄ±nÄ±n yerleÅŸtirilmesi",
+                Predecessors = "Kalıp tek yüzünün dikilmesi ve paspaylarının yerleştirilmesi",
 
-                CriticalDependency = "Kolon alt ve Ã¼st etriye sÄ±klaÅŸtÄ±rma bÃ¶lgeleri statik projeye gÃ¶re sayÄ±lmadan kalÄ±p kapatÄ±lamaz!",
+                CriticalDependency = "Kolon alt ve üst etriye sıklaştırma bölgeleri statik projeye göre sayılmadan kalıp kapatılamaz!",
 
-                DnaSource = "AdÄ±m 0: Statik TaÅŸÄ±yÄ±cÄ±lar (DÃ¼ÅŸey DonatÄ±)",
+                DnaSource = "Adım 0: Statik Taşıyıcılar (Düşey Donatı)",
 
                 PlannedStartDate = k09Start,
 
@@ -7835,13 +7834,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 DonatÄ± Ã§ap/boy kontrolÃ¼ ve etriye aralÄ±klarÄ±nÄ±n iÅŸaretlenmesi",
+                    "T-2 Donatı çap/boy kontrolü ve etriye aralıklarının işaretlenmesi",
 
-                    "DÃ¼ÅŸey boy donatÄ±larÄ±nÄ±n bindirilmesi, etriye sÄ±klaÅŸtÄ±rmalarÄ± ve Ã§iroz baÄŸlama",
+                    "Düşey boy donatılarının bindirilmesi, etriye sıklaştırmaları ve çiroz bağlama",
 
-                    "Etriye kanca 135 derece kÄ±vrÄ±m kontrolÃ¼, paspayÄ± halkalarÄ±nÄ±n denetimi",
+                    "Etriye kanca 135 derece kıvrım kontrolü, paspayı halkalarının denetimi",
 
-                    "DÃ¼ÅŸey donatÄ± Ã¼zerinde Ã§alÄ±ÅŸma emniyet kemeri ve tÄ±rmanma merdivenleri"
+                    "Düşey donatı üzerinde çalışma emniyet kemeri ve tırmanma merdivenleri"
 
                 )
 
@@ -7849,7 +7848,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-10: Kat DÃ¶ÅŸeme & KiriÅŸ KalÄ±bÄ± ve DonatÄ±sÄ± (Tabliye HazÄ±rlÄ±ÄŸÄ±) (AdÄ±m 0)
+            // K-10: Kat Döşeme & Kiriş Kalıbı ve Donatısı (Tabliye Hazırlığı) (Adım 0)
 
             var k10Start = k08End;
 
@@ -7863,9 +7862,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Kat DÃ¶ÅŸeme & KiriÅŸ KalÄ±bÄ± ve DonatÄ±sÄ± (Tabliye HazÄ±rlÄ±ÄŸÄ±)",
+                PhaseName = "Kat Döşeme & Kiriş Kalıbı ve Donatısı (Tabliye Hazırlığı)",
 
-                StageCategory = "Kat Tabliyesi KalÄ±p & DonatÄ±",
+                StageCategory = "Kat Tabliyesi Kalıp & Donatı",
 
                 PartIndex = p1Idx,
 
@@ -7873,41 +7872,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "DÃ¼ÅŸey kolon/perdeler dikilince tabliye iskelesi kurulur",
+                TriggerRule = "Düşey kolon/perdeler dikilince tabliye iskelesi kurulur",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Teleskopik Dikmeler, H20 AhÅŸap KiriÅŸler, Plywood Tabliye PanolarÄ± ve B420C DÃ¶ÅŸeme HasÄ±r DonatÄ±sÄ±",
+                MaterialTitle = "Teleskopik Dikmeler, H20 Ahşap Kirişler, Plywood Tabliye Panoları ve B420C Döşeme Hasır Donatısı",
 
-                MaterialDescription = "Masa tipi veya flanÅŸlÄ± dÃ¶ÅŸeme iskelesi, H20 kiriÅŸler, plywood dÃ¶ÅŸeme kalÄ±bÄ±, kiriÅŸ donatÄ±larÄ±, tabliye hasÄ±rÄ± ve sehpa montajÄ±.",
+                MaterialDescription = "Masa tipi veya flanşlı döşeme iskelesi, H20 kirişler, plywood döşeme kalıbı, kiriş donatıları, tabliye hasırı ve sehpa montajı.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Kat brÃ¼t dÃ¶ÅŸeme alanÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Kat brüt döşeme alanından hesaplanacak)",
 
-                SupplierCategory = "KalÄ±p/Ä°skele TedarikÃ§isi & Demir Ã‡elik Bayisi",
+                SupplierCategory = "Kalıp/İskele Tedarikçisi & Demir Çelik Bayisi",
 
-                LaborTitle = "Tabliye KalÄ±p & DonatÄ± Karma Ekibi",
+                LaborTitle = "Tabliye Kalıp & Donatı Karma Ekibi",
 
-                ProfessionName = "KalÄ±pÃ§Ä± & Demirci UstasÄ±",
+                ProfessionName = "Kalıpçı & Demirci Ustası",
 
-                CrewComposition = "1 Åef + 6 KalÄ±pÃ§Ä± + 6 Demirci + 4 YardÄ±mcÄ±",
+                CrewComposition = "1 Şef + 6 Kalıpçı + 6 Demirci + 4 Yardımcı",
 
                 CrewSize = 17,
 
                 DurationDays = 9,
 
-                EquipmentNeeded = "Kule VinÃ§, Lazer Kot Terazisi, Ä°skele Ã‡ekiÃ§leri, Demir BaÄŸ Teli",
+                EquipmentNeeded = "Kule Vinç, Lazer Kot Terazisi, İskele Çekiçleri, Demir Bağ Teli",
 
-                Predecessors = "Kolon/perde kalÄ±plarÄ±nÄ±n kapatÄ±lmasÄ± ve dÃ¼ÅŸey donatÄ± vizesi",
+                Predecessors = "Kolon/perde kalıplarının kapatılması ve düşey donatı vizesi",
 
-                CriticalDependency = "DÃ¶ÅŸeme elektrik buat/borulama hatlarÄ± Ã§ekilmeden ve YapÄ± Denetim tabliye demir vizesi vermeden beton dÃ¶kÃ¼lemez!",
+                CriticalDependency = "Döşeme elektrik buat/borulama hatları çekilmeden ve Yapı Denetim tabliye demir vizesi vermeden beton dökülemez!",
 
-                DnaSource = "AdÄ±m 0: Statik TaÅŸÄ±yÄ±cÄ±lar (Kat Tabliyesi)",
+                DnaSource = "Adım 0: Statik Taşıyıcılar (Kat Tabliyesi)",
 
                 PlannedStartDate = k10Start,
 
@@ -7915,13 +7914,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 Ä°skele dikme yÃ¼k hesabÄ±, plywood serme ve kiriÅŸ/dÃ¶ÅŸeme donatÄ±larÄ±nÄ±n sevki",
+                    "T-3 İskele dikme yük hesabı, plywood serme ve kiriş/döşeme donatılarının sevki",
 
-                    "Tabliye kalÄ±p montajÄ±, kiriÅŸ demirleri, dÃ¶ÅŸeme donatÄ±sÄ± ve elektrik buat borulamasÄ±",
+                    "Tabliye kalıp montajı, kiriş demirleri, döşeme donatısı ve elektrik buat borulaması",
 
-                    "Optik nivo ile dÃ¶ÅŸeme ters sehim kontrolÃ¼ ve YapÄ± Denetim Tabliye Vizesi",
+                    "Optik nivo ile döşeme ters sehim kontrolü ve Yapı Denetim Tabliye Vizesi",
 
-                    "DÃ¶ÅŸeme kenar gÃ¼venlik aÄŸlarÄ±, dÃ¼ÅŸme durdurucu yaÅŸam hatlarÄ± ve tam koruma"
+                    "Döşeme kenar güvenlik ağları, düşme durdurucu yaşam hatları ve tam koruma"
 
                 )
 
@@ -7929,7 +7928,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-11: Kat Karkas TaÅŸÄ±yÄ±cÄ± Beton DÃ¶kÃ¼mÃ¼ (Kolon, Perde & Tabliye C30/37) (AdÄ±m 0)
+            // K-11: Kat Karkas Taşıyıcı Beton Dökümü (Kolon, Perde & Tabliye C30/37) (Adım 0)
 
             var k11Start = k10End;
 
@@ -7943,9 +7942,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = $"Kat Karkas TaÅŸÄ±yÄ±cÄ± Beton DÃ¶kÃ¼mÃ¼ (Kolon, Perde & Tabliye C30/37) ({maxFloors} Kat DÃ¶ngÃ¼sÃ¼)",
+                PhaseName = $"Kat Karkas Taşıyıcı Beton Dökümü (Kolon, Perde & Tabliye C30/37) ({maxFloors} Kat Döngüsü)",
 
-                StageCategory = "Kat Karkas Beton DÃ¶kÃ¼mÃ¼",
+                StageCategory = "Kat Karkas Beton Dökümü",
 
                 PartIndex = p1Idx,
 
@@ -7953,41 +7952,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Tabliye demir vizesi onaylanÄ±nca dÃ¶kÃ¼lÃ¼r",
+                TriggerRule = "Tabliye demir vizesi onaylanınca dökülür",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "C30/37 TaÅŸÄ±yÄ±cÄ± HazÄ±r Beton (Kat Karkas)",
+                MaterialTitle = "C30/37 Taşıyıcı Hazır Beton (Kat Karkas)",
 
-                MaterialDescription = "Kolon, perde, kiriÅŸ ve dÃ¶ÅŸemenin monolitik C30/37 hazÄ±r betonla dÃ¶kÃ¼lmesi, vibrasyonu ve helikopterli/mastarlÄ± perdahÄ±.",
+                MaterialDescription = "Kolon, perde, kiriş ve döşemenin monolitik C30/37 hazır betonla dökülmesi, vibrasyonu ve helikopterli/mastarlı perdahı.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ³",
 
-                MaterialFormula = "DXF Bekliyor (Kat brÃ¼t alan ve kolon kesit hacminden hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Kat brüt alan ve kolon kesit hacminden hesaplanacak)",
 
-                SupplierCategory = "HazÄ±r Beton Santrali",
+                SupplierCategory = "Hazır Beton Santrali",
 
-                LaborTitle = "Karkas Beton DÃ¶kÃ¼m Ekibi",
+                LaborTitle = "Karkas Beton Döküm Ekibi",
 
                 ProfessionName = "Betoncu & Pompa Ekibi",
 
-                CrewComposition = "1 Saha Åefi + 2 Pompa OperatÃ¶rÃ¼ + 4 VibratÃ¶rcÃ¼ + 3 MastarcÄ± + 2 KÃ¼r Ä°ÅŸÃ§isi",
+                CrewComposition = "1 Saha Şefi + 2 Pompa Operatörü + 4 Vibratörcü + 3 Mastarcı + 2 Kür İşçisi",
 
                 CrewSize = 12,
 
                 DurationDays = 2,
 
-                EquipmentNeeded = "Mobil / Sabit DaÄŸÄ±tÄ±cÄ± Beton PompasÄ±, 4 DalgÄ±Ã§ VibratÃ¶r, Helikopter Perdah Makinesi",
+                EquipmentNeeded = "Mobil / Sabit Dağıtıcı Beton Pompası, 4 Dalgıç Vibratör, Helikopter Perdah Makinesi",
 
-                Predecessors = "Tabliye vizesi, elektrik tesisat kontrolÃ¼ ve kalÄ±p altÄ± dikme emniyeti",
+                Predecessors = "Tabliye vizesi, elektrik tesisat kontrolü ve kalıp altı dikme emniyeti",
 
-                CriticalDependency = "DÃ¶kÃ¼m esnasÄ±nda kalÄ±p patlamasÄ±na karÅŸÄ± altta sÃ¼rekli kalÄ±p gÃ¶zetmeni hazÄ±r bulundurulmalÄ±dÄ±r!",
+                CriticalDependency = "Döküm esnasında kalıp patlamasına karşı altta sürekli kalıp gözetmeni hazır bulundurulmalıdır!",
 
-                DnaSource = "AdÄ±m 0: Statik TaÅŸÄ±yÄ±cÄ±lar (C30/37 Kat Karkas)",
+                DnaSource = "Adım 0: Statik Taşıyıcılar (C30/37 Kat Karkas)",
 
                 PlannedStartDate = k11Start,
 
@@ -7995,13 +7994,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Santral transmikser sevkiyat akÄ±ÅŸÄ±, pompa bom konumu ve kule vinÃ§ desteÄŸi",
+                    "T-2 Santral transmikser sevkiyat akışı, pompa bom konumu ve kule vinç desteği",
 
-                    "Ã–nce kolon/perdelerin kademeli dÃ¶kÃ¼mÃ¼ ve vibrasyonu, ardÄ±ndan kiriÅŸ ve dÃ¶ÅŸeme dÃ¶kÃ¼mÃ¼",
+                    "Önce kolon/perdelerin kademeli dökümü ve vibrasyonu, ardından kiriş ve döşeme dökümü",
 
-                    "Lazer nivo mastar kotu, transmikser slump deneyi ve kat kÃ¼p numunesi alÄ±mÄ±",
+                    "Lazer nivo mastar kotu, transmikser slump deneyi ve kat küp numunesi alımı",
 
-                    "KalÄ±p altÄ± dikme gÃ¶zetmeni, pompa borusu emniyet kelepÃ§eleri ve gece aydÄ±nlatmasÄ±"
+                    "Kalıp altı dikme gözetmeni, pompa borusu emniyet kelepçeleri ve gece aydınlatması"
 
                 )
 
@@ -8009,7 +8008,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // K-12: Ã‡atÄ± TaÅŸÄ±yÄ±cÄ± Ä°skeleti, Su YalÄ±tÄ±mÄ±, Parapet HarpuÅŸtasÄ± & YaÄŸmur Ä°niÅŸleri (AdÄ±m 5)
+            // K-12: Çatı Taşıyıcı İskeleti, Su Yalıtımı, Parapet Harpuştası & Yağmur İnişleri (Adım 5)
 
             var k12Start = k11End.AddDays(7);
 
@@ -8023,9 +8022,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Ã‡atÄ± TaÅŸÄ±yÄ±cÄ± Ä°skeleti, Su YalÄ±tÄ±mÄ±, Parapet HarpuÅŸtasÄ± & YaÄŸmur Ä°niÅŸleri",
+                PhaseName = "Çatı Taşıyıcı İskeleti, Su Yalıtımı, Parapet Harpuştası & Yağmur İnişleri",
 
-                StageCategory = "Ã‡atÄ± & KapanÄ±ÅŸ",
+                StageCategory = "Çatı & Kapanış",
 
                 PartIndex = p1Idx,
 
@@ -8033,41 +8032,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p1Badge,
 
-                TriggerRule = "Son kat tavan tabliyesi dÃ¶kÃ¼lÃ¼nce baÅŸlar",
+                TriggerRule = "Son kat tavan tabliyesi dökülünce başlar",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Ã‡atÄ± AhÅŸap/Ã‡elik TaÅŸÄ±yÄ±cÄ± KonstrÃ¼ksiyonu, Su/IsÄ± Ä°zolasyonu ve Parapet HarpuÅŸtasÄ±",
+                MaterialTitle = "Çatı Ahşap/Çelik Taşıyıcı Konstrüksiyonu, Su/Isı İzolasyonu ve Parapet Harpuştası",
 
-                MaterialDescription = "Ã‡atÄ± ahÅŸap/Ã§elik taÅŸÄ±yÄ±cÄ± dikmeleri, OSB kaplama, su/Ä±sÄ± yalÄ±tÄ±mÄ±, dere iniÅŸleri ve mermer/alÃ¼minyum parapet harpuÅŸtalarÄ±.",
+                MaterialDescription = "Çatı ahşap/çelik taşıyıcı dikmeleri, OSB kaplama, su/ısı yalıtımı, dere inişleri ve mermer/alüminyum parapet harpuştaları.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mt",
 
-                MaterialFormula = "DXF Bekliyor (Ã‡atÄ± planÄ± ve parapet Ã§evre uzunluÄŸundan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Çatı planı ve parapet çevre uzunluğundan hesaplanacak)",
 
-                SupplierCategory = "Ã‡atÄ± Kaplama & YalÄ±tÄ±m TedarikÃ§isi",
+                SupplierCategory = "Çatı Kaplama & Yalıtım Tedarikçisi",
 
-                LaborTitle = "Ã‡atÄ± KonstrÃ¼ksiyon ve Ä°zolasyon Ekibi",
+                LaborTitle = "Çatı Konstrüksiyon ve İzolasyon Ekibi",
 
-                ProfessionName = "Ã‡atÄ± UstasÄ±",
+                ProfessionName = "Çatı Ustası",
 
-                CrewComposition = "1 Ã‡atÄ± Formeni + 4 Ã‡atÄ± UstasÄ± + 2 YalÄ±tÄ±m UstasÄ± + 2 YardÄ±mcÄ±",
+                CrewComposition = "1 Çatı Formeni + 4 Çatı Ustası + 2 Yalıtım Ustası + 2 Yardımcı",
 
                 CrewSize = 9,
 
                 DurationDays = 10,
 
-                EquipmentNeeded = "Mobil VinÃ§, Åaloma TakÄ±mlarÄ±, Profil Kesme, GÃ¼venlik YaÅŸam HattÄ±",
+                EquipmentNeeded = "Mobil Vinç, Şaloma Takımları, Profil Kesme, Güvenlik Yaşam Hattı",
 
-                Predecessors = "Son kat tavan betonu dÃ¶kÃ¼mÃ¼ ve parapet duvarlarÄ±nÄ±n Ã¶rÃ¼lmesi",
+                Predecessors = "Son kat tavan betonu dökümü ve parapet duvarlarının örülmesi",
 
-                CriticalDependency = "Ã‡atÄ± su yalÄ±tÄ±mÄ± ve dere iniÅŸleri tamamlanmadan bina iÃ§ine su gireceÄŸinden alt kat ince imalatlarÄ±na baÅŸlanamaz!",
+                CriticalDependency = "Çatı su yalıtımı ve dere inişleri tamamlanmadan bina içine su gireceğinden alt kat ince imalatlarına başlanamaz!",
 
-                DnaSource = "AdÄ±m 5: Ã‡atÄ± & Parapet",
+                DnaSource = "Adım 5: Çatı & Parapet",
 
                 PlannedStartDate = k12Start,
 
@@ -8075,13 +8074,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 Ã‡atÄ± konstrÃ¼ksiyon statik projesi, kereste/Ã§elik profil ve yalÄ±tÄ±m malzemeleri sevki",
+                    "T-3 Çatı konstrüksiyon statik projesi, kereste/çelik profil ve yalıtım malzemeleri sevki",
 
-                    "TaÅŸÄ±yÄ±cÄ± dikmelerin montajÄ±, OSB kaplama, su yalÄ±tÄ±m membranÄ± ve parapet harpuÅŸtalarÄ± montajÄ±",
+                    "Taşıyıcı dikmelerin montajı, OSB kaplama, su yalıtım membranı ve parapet harpuştaları montajı",
 
-                    "Dere iniÅŸleri su sÄ±zdÄ±rmazlÄ±k testi ve rÃ¼zgar fÄ±rtÄ±na emniyet baÄŸlantÄ±larÄ±",
+                    "Dere inişleri su sızdırmazlık testi ve rüzgar fırtına emniyet bağlantıları",
 
-                    "Ã‡atÄ± kenarÄ± parapet gÃ¼venlik aÄŸlarÄ±, Ã§elik yaÅŸam hattÄ± ve paraÅŸÃ¼t tipi emniyet kemeri"
+                    "Çatı kenarı parapet güvenlik ağları, çelik yaşam hattı ve paraşüt tipi emniyet kemeri"
 
                 )
 
@@ -8091,15 +8090,15 @@ namespace GMK360.Web.Controllers
 
             // =========================================================================
 
-            // 2. PARÃ‡A: STATÄ°K Ä°NCE (KABA Ä°NCE / KOVALAYAN Ä°ÅLER)
+            // 2. PARÇA: STATİK İNCE (KABA İNCE / KOVALAYAN İŞLER)
 
             // =========================================================================
 
 
 
-            // S-01: DÄ±ÅŸ ve Ä°Ã§ BÃ¶lme Duvar Ã–rÃ¼mÃ¼ & HatÄ±llar / Lentolar (AdÄ±m 3)
+            // S-01: Dış ve İç Bölme Duvar Örümü & Hatıllar / Lentolar (Adım 3)
 
-            var s01Start = k11Start.AddDays(7); // Kaba 2 kat Ã¶nden gidince alttan baÅŸlar
+            var s01Start = k11Start.AddDays(7); // Kaba 2 kat önden gidince alttan başlar
 
             var s01End = s01Start.AddDays(10);
 
@@ -8111,9 +8110,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "DÄ±ÅŸ ve Ä°Ã§ BÃ¶lme Duvar Ã–rÃ¼mÃ¼ & HatÄ±llar / Lentolar",
+                PhaseName = "Dış ve İç Bölme Duvar Örümü & Hatıllar / Lentolar",
 
-                StageCategory = "Duvar Ä°malatlarÄ±",
+                StageCategory = "Duvar İmalatları",
 
                 PartIndex = p2Idx,
 
@@ -8127,35 +8126,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Gazbeton / Bims Bloklar, Ã–rgÃ¼ HarcÄ± ve HatÄ±l / Lentolar",
+                MaterialTitle = "Gazbeton / Bims Bloklar, Örgü Harcı ve Hatıl / Lentolar",
 
-                MaterialDescription = "DÄ±ÅŸ cephe ve daire iÃ§i oda bÃ¶lme duvarlarÄ±nÄ±n Ã¶rÃ¼lmesi, kapÄ± Ã¼stÃ¼ lentolarÄ± ve hatÄ±l baÄŸlantÄ±larÄ±.",
+                MaterialDescription = "Dış cephe ve daire içi oda bölme duvarlarının örülmesi, kapı üstü lentoları ve hatıl bağlantıları.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Mimari kat planÄ± duvar metrajlarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Mimari kat planı duvar metrajlarından hesaplanacak)",
 
-                SupplierCategory = "Gazbeton / TuÄŸla & HarÃ§ Fabrika Bayisi",
+                SupplierCategory = "Gazbeton / Tuğla & Harç Fabrika Bayisi",
 
-                LaborTitle = "Duvar Ã–rme Ekibi",
+                LaborTitle = "Duvar Örme Ekibi",
 
-                ProfessionName = "Duvar UstasÄ±",
+                ProfessionName = "Duvar Ustası",
 
-                CrewComposition = "1 Formen + 6 Duvar UstasÄ± + 4 TaÅŸÄ±ma/HarÃ§ Ä°ÅŸÃ§isi",
+                CrewComposition = "1 Formen + 6 Duvar Ustası + 4 Taşıma/Harç İşçisi",
 
                 CrewSize = 11,
 
                 DurationDays = 10,
 
-                EquipmentNeeded = "HarÃ§ Mikseri, Blok Testeresi, Ä°Ã§ Mekan Seyyar Ä°skele",
+                EquipmentNeeded = "Harç Mikseri, Blok Testeresi, İç Mekan Seyyar İskele",
 
-                Predecessors = "Ãœst kat tabliyesinin dÃ¶kÃ¼lmesi ve dikme kulelerinin gÃ¼venli sÃ¶kÃ¼mÃ¼",
+                Predecessors = "Üst kat tabliyesinin dökülmesi ve dikme kulelerinin güvenli sökümü",
 
-                CriticalDependency = "Kaba 2 kat Ã¶nden gitmeden alttan duvar Ã¶rÃ¼mÃ¼ne baÅŸlanamaz!",
+                CriticalDependency = "Kaba 2 kat önden gitmeden alttan duvar örümüne başlanamaz!",
 
-                DnaSource = "AdÄ±m 3: BÃ¶lme Duvarlar",
+                DnaSource = "Adım 3: Bölme Duvarlar",
 
                 PlannedStartDate = s01Start,
 
@@ -8163,13 +8162,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Mimari projeye gÃ¶re kat kapÄ± ve pencere boÅŸluklarÄ±nÄ±n sahaya aplikasyonu",
+                    "T-2 Mimari projeye göre kat kapı ve pencere boşluklarının sahaya aplikasyonu",
 
-                    "Ä°lk sÄ±ra harÃ§ mastarÄ±, duvar Ã¶rÃ¼mÃ¼, esnek tavan birleÅŸimi (poliÃ¼retan kÃ¶pÃ¼k) ve kapÄ± lentolarÄ±",
+                    "İlk sıra harç mastarı, duvar örümü, esnek tavan birleşimi (poliüretan köpük) ve kapı lentoları",
 
-                    "Duvar ÅŸakÃ¼l, gÃ¶nye ve hatÄ±l donatÄ± baÄŸlantÄ±larÄ±nÄ±n kontrolÃ¼",
+                    "Duvar şakül, gönye ve hatıl donatı bağlantılarının kontrolü",
 
-                    "Ä°Ã§ iskele korkuluklarÄ±, malzeme istif gÃ¼venliÄŸi ve toz maskesi kullanÄ±mÄ±"
+                    "İç iskele korkulukları, malzeme istif güvenliği ve toz maskesi kullanımı"
 
                 )
 
@@ -8177,7 +8176,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-02: Daire Ä°Ã§i ve Åaft SÄ±hhi Tesisat, Pis Su & Temiz Su Borulama (AdÄ±m 7)
+            // S-02: Daire İçi ve Şaft Sıhhi Tesisat, Pis Su & Temiz Su Borulama (Adım 7)
 
             var s02Start = s01Start.AddDays(3);
 
@@ -8191,7 +8190,7 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Daire Ä°Ã§i ve Åaft SÄ±hhi Tesisat, Pis Su & Temiz Su Borulama",
+                PhaseName = "Daire İçi ve Şaft Sıhhi Tesisat, Pis Su & Temiz Su Borulama",
 
                 StageCategory = "Mekanik Tesisat",
 
@@ -8207,35 +8206,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = $"{pisuTitle}, PPRC Temiz Su BorularÄ± ve KollektÃ¶rler",
+                MaterialTitle = $"{pisuTitle}, PPRC Temiz Su Boruları ve Kollektörler",
 
-                MaterialDescription = "Bina dikey ana ÅŸaft kolonlarÄ±, daire iÃ§i Ä±slak hacim pis su giderleri ve PPRC temiz su daÄŸÄ±tÄ±m tesisatÄ±.",
+                MaterialDescription = "Bina dikey ana şaft kolonları, daire içi ıslak hacim pis su giderleri ve PPRC temiz su dağıtım tesisatı.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mt",
 
-                MaterialFormula = "DXF Bekliyor (Mekanik tesisat ÅŸaft ve daire iÃ§i kolon projelerinden hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Mekanik tesisat şaft ve daire içi kolon projelerinden hesaplanacak)",
 
-                SupplierCategory = "SÄ±hhi Tesisat & Boru ToptancÄ±sÄ±",
+                SupplierCategory = "Sıhhi Tesisat & Boru Toptancısı",
 
-                LaborTitle = "SÄ±hhi Tesisat Ekibi",
+                LaborTitle = "Sıhhi Tesisat Ekibi",
 
-                ProfessionName = "SÄ±hhi Tesisat UstasÄ±",
+                ProfessionName = "Sıhhi Tesisat Ustası",
 
-                CrewComposition = "1 Mekanik MÃ¼h. + 4 Tesisat UstasÄ± + 2 YardÄ±mcÄ±",
+                CrewComposition = "1 Mekanik Müh. + 4 Tesisat Ustası + 2 Yardımcı",
 
                 CrewSize = 7,
 
                 DurationDays = 8,
 
-                EquipmentNeeded = "PPRC Kaynak Makinesi, Boru Kesme AparatlarÄ±, BasÄ±nÃ§ Test PompasÄ±",
+                EquipmentNeeded = "PPRC Kaynak Makinesi, Boru Kesme Aparatları, Basınç Test Pompası",
 
-                Predecessors = "Kat duvarlarÄ±nÄ±n Ã¶rÃ¼lmesi ve ÅŸaft boÅŸluklarÄ±nÄ±n aÃ§Ä±lmasÄ±",
+                Predecessors = "Kat duvarlarının örülmesi ve şaft boşluklarının açılması",
 
-                CriticalDependency = "SÄ±va ve ÅŸap atÄ±lmadan Ã¶nce tesisat borularÄ± test edilip basÄ±nca tabi tutulmalÄ±dÄ±r!",
+                CriticalDependency = "Sıva ve şap atılmadan önce tesisat boruları test edilip basınca tabi tutulmalıdır!",
 
-                DnaSource = "AdÄ±m 7: SÄ±hhi Tesisat & Borulama",
+                DnaSource = "Adım 7: Sıhhi Tesisat & Borulama",
 
                 PlannedStartDate = s02Start,
 
@@ -8243,13 +8242,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 Tesisat gÃ¼zergahlarÄ±nÄ±n ve rezervuar/kollektÃ¶r yerlerinin iÅŸaretlenmesi",
+                    "T-3 Tesisat güzergahlarının ve rezervuar/kollektör yerlerinin işaretlenmesi",
 
-                    "Pis su eÄŸim hattÄ±, sessiz boru kelepÃ§elemesi, temiz su PPRC borulama ve kollektÃ¶r montajÄ±",
+                    "Pis su eğim hattı, sessiz boru kelepçelemesi, temiz su PPRC borulama ve kollektör montajı",
 
-                    "Test pompasÄ± ile 10 bar basÄ±nÃ§ sÄ±zdÄ±rmazlÄ±k testi ve 24 saat basÄ±nÃ§ manometre takibi",
+                    "Test pompası ile 10 bar basınç sızdırmazlık testi ve 24 saat basınç manometre takibi",
 
-                    "Åaft Ã§alÄ±ÅŸma platformlarÄ±, kaynak gÃ¼venliÄŸi ve boru kesme Ã§apaÄŸÄ± gÃ¶zlÃ¼ÄŸÃ¼"
+                    "Şaft çalışma platformları, kaynak güvenliği ve boru kesme çapağı gözlüğü"
 
                 )
 
@@ -8257,7 +8256,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-03: Daire Ä°Ã§i Elektrik AltyapÄ±sÄ±, Borulama, Kablolama ve Sortiler (AdÄ±m 7)
+            // S-03: Daire İçi Elektrik Altyapısı, Borulama, Kablolama ve Sortiler (Adım 7)
 
             var s03Start = s01Start.AddDays(4);
 
@@ -8271,9 +8270,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Daire Ä°Ã§i Elektrik AltyapÄ±sÄ±, Borulama, Kablolama ve Sortiler",
+                PhaseName = "Daire İçi Elektrik Altyapısı, Borulama, Kablolama ve Sortiler",
 
-                StageCategory = "Elektrik AltyapÄ±",
+                StageCategory = "Elektrik Altyapı",
 
                 PartIndex = p2Idx,
 
@@ -8289,33 +8288,33 @@ namespace GMK360.Web.Controllers
 
                 MaterialTitle = "Halogen Free Borular, NYM Kablolar, Buat ve Kasalar",
 
-                MaterialDescription = "Duvar iÃ§i elektrik kanallarÄ±nÄ±n aÃ§Ä±lmasÄ±, kasalama, linye borulamasÄ±, buat montajÄ± ve kablo Ã§ekimi.",
+                MaterialDescription = "Duvar içi elektrik kanallarının açılması, kasalama, linye borulaması, buat montajı ve kablo çekimi.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "Sorti",
 
-                MaterialFormula = "DXF Bekliyor (Elektrik kuvvetli/zayÄ±f akÄ±m projelerinden sorti sayÄ±sÄ± netleÅŸecek)",
+                MaterialFormula = "DXF Bekliyor (Elektrik kuvvetli/zayıf akım projelerinden sorti sayısı netleşecek)",
 
-                SupplierCategory = "Elektrik Malzemeleri ToptancÄ±sÄ±",
+                SupplierCategory = "Elektrik Malzemeleri Toptancısı",
 
                 LaborTitle = "Elektrik Tesisat Ekibi",
 
-                ProfessionName = "Elektrik UstasÄ±",
+                ProfessionName = "Elektrik Ustası",
 
-                CrewComposition = "1 Elektrik Formeni + 4 Elektrik UstasÄ± + 3 YardÄ±mcÄ±",
+                CrewComposition = "1 Elektrik Formeni + 4 Elektrik Ustası + 3 Yardımcı",
 
                 CrewSize = 8,
 
                 DurationDays = 8,
 
-                EquipmentNeeded = "Kanal AÃ§ma Makinesi, SustalÄ± Kablo Ã‡ekici, Meger Test CihazÄ±",
+                EquipmentNeeded = "Kanal Açma Makinesi, Sustalı Kablo Çekici, Meger Test Cihazı",
 
-                Predecessors = "Kat duvarlarÄ±nÄ±n Ã¶rÃ¼lmesi ve tavan karkasÄ±nÄ±n netleÅŸmesi",
+                Predecessors = "Kat duvarlarının örülmesi ve tavan karkasının netleşmesi",
 
-                CriticalDependency = "Kablolar Ã§ekilmeden ve buatlar sabitlenmeden sÄ±va yapÄ±lamaz!",
+                CriticalDependency = "Kablolar çekilmeden ve buatlar sabitlenmeden sıva yapılamaz!",
 
-                DnaSource = "AdÄ±m 7: Elektrik TesisatÄ± & Kablolama",
+                DnaSource = "Adım 7: Elektrik Tesisatı & Kablolama",
 
                 PlannedStartDate = s03Start,
 
@@ -8323,13 +8322,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Elektrik projesine gÃ¶re priz, anahtar ve aydÄ±nlatma linye kotlarÄ±nÄ±n Ã§izilmesi",
+                    "T-2 Elektrik projesine göre priz, anahtar ve aydınlatma linye kotlarının çizilmesi",
 
-                    "Kanal aÃ§ma, borulama, kasalama, buat montajÄ± ve kablo Ã§ekimi",
+                    "Kanal açma, borulama, kasalama, buat montajı ve kablo çekimi",
 
-                    "Faz, nÃ¶tr, toprak meger izolasyon testi ve kablo sÃ¼reklilik kontrolÃ¼",
+                    "Faz, nötr, toprak meger izolasyon testi ve kablo süreklilik kontrolü",
 
-                    "Kanal aÃ§ma tozu iÃ§in filtreli maske, spiral koruyucu kapaÄŸÄ± ve eldiven denetimi"
+                    "Kanal açma tozu için filtreli maske, spiral koruyucu kapağı ve eldiven denetimi"
 
                 )
 
@@ -8337,7 +8336,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-04: Ä°Ã§ Cephe Kaba SÄ±va, AlÃ§Ä± SÄ±va & Tavan AlÃ§Ä±pan Asma Tavan (AdÄ±m 3)
+            // S-04: İç Cephe Kaba Sıva, Alçı Sıva & Tavan Alçıpan Asma Tavan (Adım 3)
 
             var s04Start = s02End;
 
@@ -8351,9 +8350,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Ä°Ã§ Cephe Kaba SÄ±va, AlÃ§Ä± SÄ±va & Tavan AlÃ§Ä±pan Asma Tavan",
+                PhaseName = "İç Cephe Kaba Sıva, Alçı Sıva & Tavan Alçıpan Asma Tavan",
 
-                StageCategory = "SÄ±va & AlÃ§Ä±pan",
+                StageCategory = "Sıva & Alçıpan",
 
                 PartIndex = p2Idx,
 
@@ -8367,35 +8366,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Perlitli AlÃ§Ä± SÄ±va, Ano / KÃ¶ÅŸe Profilleri ve Tavan AlÃ§Ä±pan LevhalarÄ±",
+                MaterialTitle = "Perlitli Alçı Sıva, Ano / Köşe Profilleri ve Tavan Alçıpan Levhaları",
 
-                MaterialDescription = "Duvarlarda makineli alÃ§Ä± sÄ±va pÃ¼skÃ¼rtme, ano Ã§ekimi, mastarlama ve tavan alÃ§Ä±pan asma tavan imalatÄ±.",
+                MaterialDescription = "Duvarlarda makineli alçı sıva püskürtme, ano çekimi, mastarlama ve tavan alçıpan asma tavan imalatı.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Kat yÃ¼kseklikleri ve net duvar yÃ¼zey alanlarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Kat yükseklikleri ve net duvar yüzey alanlarından hesaplanacak)",
 
-                SupplierCategory = "YapÄ± KimyasallarÄ± & AlÃ§Ä± ToptancÄ±sÄ±",
+                SupplierCategory = "Yapı Kimyasalları & Alçı Toptancısı",
 
-                LaborTitle = "AlÃ§Ä± SÄ±va & Asma Tavan Ekibi",
+                LaborTitle = "Alçı Sıva & Asma Tavan Ekibi",
 
-                ProfessionName = "AlÃ§Ä± SÄ±va & Asma Tavan UstasÄ±",
+                ProfessionName = "Alçı Sıva & Asma Tavan Ustası",
 
-                CrewComposition = "1 SÄ±va Formeni + 6 AlÃ§Ä±/SÄ±va UstasÄ± + 4 YardÄ±mcÄ±",
+                CrewComposition = "1 Sıva Formeni + 6 Alçı/Sıva Ustası + 4 Yardımcı",
 
                 CrewSize = 11,
 
                 DurationDays = 12,
 
-                EquipmentNeeded = "AlÃ§Ä± SÄ±va PÃ¼skÃ¼rtme Makinesi, AlÃ¼minyum H Mastarlar, Lazer Hizalama",
+                EquipmentNeeded = "Alçı Sıva Püskürtme Makinesi, Alüminyum H Mastarlar, Lazer Hizalama",
 
-                Predecessors = "Elektrik kasalama ve tesisat borulama hatlarÄ±nÄ±n kapatÄ±lmasÄ±",
+                Predecessors = "Elektrik kasalama ve tesisat borulama hatlarının kapatılması",
 
-                CriticalDependency = "Elektrik tesisat testleri tamamlanÄ±p kapak takÄ±lmadan sÄ±va kapatÄ±lamaz!",
+                CriticalDependency = "Elektrik tesisat testleri tamamlanıp kapak takılmadan sıva kapatılamaz!",
 
-                DnaSource = "AdÄ±m 3: SÄ±va & AlÃ§Ä±pan",
+                DnaSource = "Adım 3: Sıva & Alçıpan",
 
                 PlannedStartDate = s04Start,
 
@@ -8403,13 +8402,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Ano Ã§Ä±talarÄ±nÄ±n Ã§ekilmesi ve kapÄ±/pencere kenarlarÄ± fileli kÃ¶ÅŸe profili montajÄ±",
+                    "T-2 Ano çıtalarının çekilmesi ve kapı/pencere kenarları fileli köşe profili montajı",
 
-                    "Makineli alÃ§Ä± sÄ±va pÃ¼skÃ¼rtme, mastarlama ve tavan alÃ§Ä±pan karkas montajÄ±",
+                    "Makineli alçı sıva püskürtme, mastarlama ve tavan alçıpan karkas montajı",
 
-                    "2 metrelik mastar ile yÃ¼zey kaÃ§Ä±klÄ±ÄŸÄ± ve ÅŸakÃ¼l kontrolÃ¼",
+                    "2 metrelik mastar ile yüzey kaçıklığı ve şakül kontrolü",
 
-                    "Hareketli platform iskele emniyet kilitleri ve gÃ¶z yÄ±kama solÃ¼syonu kontrolÃ¼"
+                    "Hareketli platform iskele emniyet kilitleri ve göz yıkama solüsyonu kontrolü"
 
                 )
 
@@ -8417,7 +8416,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-05: Helikopterli ve MastarlÄ± Zemin Tesviye ÅapÄ± (AdÄ±m 3)
+            // S-05: Helikopterli ve Mastarlı Zemin Tesviye Şapı (Adım 3)
 
             var s05Start = s04End;
 
@@ -8431,9 +8430,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Helikopterli ve MastarlÄ± Zemin Tesviye ÅapÄ±",
+                PhaseName = "Helikopterli ve Mastarlı Zemin Tesviye Şapı",
 
-                StageCategory = "Zemin ÅapÄ±",
+                StageCategory = "Zemin Şapı",
 
                 PartIndex = p2Idx,
 
@@ -8447,35 +8446,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Zemin Åap Kumu, Ã‡imento ve YÃ¼zey SertleÅŸtirici KatkÄ±",
+                MaterialTitle = "Zemin Şap Kumu, Çimento ve Yüzey Sertleştirici Katkı",
 
-                MaterialDescription = "Zemindeki tesisat borularÄ±nÄ±n Ã¼zerine mastarlÄ± Ã§imento esaslÄ± tesviye ÅŸapÄ± atÄ±lmasÄ± ve helikopter perdahÄ±.",
+                MaterialDescription = "Zemindeki tesisat borularının üzerine mastarlı çimento esaslı tesviye şapı atılması ve helikopter perdahı.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Net dÃ¶ÅŸeme alanÄ± mimari plandan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Net döşeme alanı mimari plandan hesaplanacak)",
 
-                SupplierCategory = "Åap Kumu & Ã‡imento Bayisi",
+                SupplierCategory = "Şap Kumu & Çimento Bayisi",
 
-                LaborTitle = "Helikopterli Åap Ekibi",
+                LaborTitle = "Helikopterli Şap Ekibi",
 
-                ProfessionName = "Åap UstasÄ±",
+                ProfessionName = "Şap Ustası",
 
-                CrewComposition = "1 Åap Formeni + 4 Åap UstasÄ± + 2 Pompa/Mikser OperatÃ¶rÃ¼",
+                CrewComposition = "1 Şap Formeni + 4 Şap Ustası + 2 Pompa/Mikser Operatörü",
 
                 CrewSize = 7,
 
                 DurationDays = 6,
 
-                EquipmentNeeded = "Åap PompasÄ± (Kara Åap), Helikopter Perdah Makinesi, Lazer Nivo",
+                EquipmentNeeded = "Şap Pompası (Kara Şap), Helikopter Perdah Makinesi, Lazer Nivo",
 
-                Predecessors = "Zeminden geÃ§en tesisat borularÄ±nÄ±n yalÄ±tÄ±mÄ± ve kot referans Ã§izgisi",
+                Predecessors = "Zeminden geçen tesisat borularının yalıtımı ve kot referans çizgisi",
 
-                CriticalDependency = "Zemin ÅŸapÄ± atÄ±lmadan Ã¶nce temiz/pis su borularÄ± basÄ±nÃ§ testinden geÃ§miÅŸ ve sabitlenmiÅŸ olmalÄ±dÄ±r!",
+                CriticalDependency = "Zemin şapı atılmadan önce temiz/pis su boruları basınç testinden geçmiş ve sabitlenmiş olmalıdır!",
 
-                DnaSource = "AdÄ±m 3: Åap Ä°malatlarÄ±",
+                DnaSource = "Adım 3: Şap İmalatları",
 
                 PlannedStartDate = s05Start,
 
@@ -8483,13 +8482,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Lazer nivo ile kat kotlarÄ±nÄ±n iÅŸaretlenmesi ve ÅŸap anolarÄ±nÄ±n oluÅŸturulmasÄ±",
+                    "T-2 Lazer nivo ile kat kotlarının işaretlenmesi ve şap anolarının oluşturulması",
 
-                    "Åap pompasÄ± ile harÃ§ basÄ±mÄ±, mastarlama ve helikopterli yÃ¼zey perdahÄ±",
+                    "Şap pompası ile harç basımı, mastarlama ve helikopterli yüzey perdahı",
 
-                    "Lazer nivo ile eÄŸim kontrolÃ¼, dilatasyon derz kesimi ve Ã§atlama Ã¶nleme sulamasÄ±",
+                    "Lazer nivo ile eğim kontrolü, dilatasyon derz kesimi ve çatlama önleme sulaması",
 
-                    "Helikopterli perdah makinesi acil durdurma mandalÄ± ve Ã§izme kullanÄ±mÄ±"
+                    "Helikopterli perdah makinesi acil durdurma mandalı ve çizme kullanımı"
 
                 )
 
@@ -8497,7 +8496,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-06: DÄ±ÅŸ Cephe GÃ¼venlikli Ä°skele Kurulumu & IsÄ± YalÄ±tÄ±m / Mantolama (AdÄ±m 6)
+            // S-06: Dış Cephe Güvenlikli İskele Kurulumu & Isı Yalıtım / Mantolama (Adım 6)
 
             var s06Start = k10End;
 
@@ -8511,9 +8510,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "DÄ±ÅŸ Cephe GÃ¼venlikli Ä°skele Kurulumu & IsÄ± YalÄ±tÄ±m / Mantolama",
+                PhaseName = "Dış Cephe Güvenlikli İskele Kurulumu & Isı Yalıtım / Mantolama",
 
-                StageCategory = "DÄ±ÅŸ Cephe Mantolama",
+                StageCategory = "Dış Cephe Mantolama",
 
                 PartIndex = p2Idx,
 
@@ -8527,35 +8526,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "TaÅŸyÃ¼nÃ¼ / EPS Mantolama LevhalarÄ±, Fileli SÄ±va ve Dekoratif DÄ±ÅŸ Cephe KaplamasÄ±",
+                MaterialTitle = "Taşyünü / EPS Mantolama Levhaları, Fileli Sıva ve Dekoratif Dış Cephe Kaplaması",
 
-                MaterialDescription = "TS EN 12810 onaylÄ± gÃ¼venlikli flanÅŸlÄ± iskele kurulumu, Ä±sÄ± yalÄ±tÄ±m levhalarÄ±, dÃ¼belleme, fileli sÄ±va ve dekoratif cephe kaplamasÄ±.",
+                MaterialDescription = "TS EN 12810 onaylı güvenlikli flanşlı iskele kurulumu, ısı yalıtım levhaları, dübelleme, fileli sıva ve dekoratif cephe kaplaması.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Bina cephe aÃ§Ä±lÄ±mlarÄ± ve kat yÃ¼ksekliklerinden hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Bina cephe açılımları ve kat yüksekliklerinden hesaplanacak)",
 
-                SupplierCategory = "DÄ±ÅŸ Cephe YalÄ±tÄ±m Bayisi & Ä°skele Kiralama",
+                SupplierCategory = "Dış Cephe Yalıtım Bayisi & İskele Kiralama",
 
-                LaborTitle = "DÄ±ÅŸ Cephe ve Mantolama Ekibi",
+                LaborTitle = "Dış Cephe ve Mantolama Ekibi",
 
-                ProfessionName = "Mantolama & Cephe UstasÄ±",
+                ProfessionName = "Mantolama & Cephe Ustası",
 
-                CrewComposition = "1 Ä°skele SÃ¼pervizÃ¶rÃ¼ + 6 Cephe UstasÄ± + 4 YardÄ±mcÄ±",
+                CrewComposition = "1 İskele Süpervizörü + 6 Cephe Ustası + 4 Yardımcı",
 
                 CrewSize = 11,
 
                 DurationDays = 14,
 
-                EquipmentNeeded = "GÃ¼venlikli Cephe Ä°skelesi, DÃ¼bel MatkaplarÄ±, HarÃ§ KarÄ±ÅŸtÄ±rma Mikseri",
+                EquipmentNeeded = "Güvenlikli Cephe İskelesi, Dübel Matkapları, Harç Karıştırma Mikseri",
 
-                Predecessors = "Kaba inÅŸaat cephe temizliÄŸi ve denizlik montajlarÄ±",
+                Predecessors = "Kaba inşaat cephe temizliği ve denizlik montajları",
 
-                CriticalDependency = "DÄ±ÅŸ cephe gÃ¼venlikli iskelesi yeÅŸil etiket (TS EN 12810 onaylÄ±) almadan cephe Ã§alÄ±ÅŸmasÄ± baÅŸlatÄ±lamaz!",
+                CriticalDependency = "Dış cephe güvenlikli iskelesi yeşil etiket (TS EN 12810 onaylı) almadan cephe çalışması başlatılamaz!",
 
-                DnaSource = "AdÄ±m 6: DÄ±ÅŸ Cephe & Mantolama",
+                DnaSource = "Adım 6: Dış Cephe & Mantolama",
 
                 PlannedStartDate = s06Start,
 
@@ -8563,13 +8562,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 GÃ¼venlikli flanÅŸlÄ± iskele kurulumu, statik ankraj tespiti ve gÃ¼venlik aÄŸlarÄ±",
+                    "T-3 Güvenlikli flanşlı iskele kurulumu, statik ankraj tespiti ve güvenlik ağları",
 
-                    "Levha yapÄ±ÅŸtÄ±rma, mekanik dÃ¼belleme, Ã§ift kat fileli sÄ±va ve dekoratif kaplama",
+                    "Levha yapıştırma, mekanik dübelleme, çift kat fileli sıva ve dekoratif kaplama",
 
-                    "DÃ¼bel Ã§ekme testi, kÃ¶ÅŸe diklik kontrolÃ¼ ve su iticilik incelemesi",
+                    "Dübel çekme testi, köşe diklik kontrolü ve su iticilik incelemesi",
 
-                    "Ä°skele yeÅŸil etiket denetimi, rÃ¼zgar hÄ±z takibi ve paraÅŸÃ¼t tipi Ã§ift kollu emniyet kemeri"
+                    "İskele yeşil etiket denetimi, rüzgar hız takibi ve paraşüt tipi çift kollu emniyet kemeri"
 
                 )
 
@@ -8579,13 +8578,13 @@ namespace GMK360.Web.Controllers
 
             // =========================================================================
 
-            // 3. PARÃ‡A: TERCÄ°HE GÃ–RE Ä°NCE Ä°ÅLER (DAÄ°RE Ä°Ã‡Ä° Ä°MALATLAR)
+            // 3. PARÇA: TERCİHE GÖRE İNCE İŞLER (DAİRE İÇİ İMALATLAR)
 
             // =========================================================================
 
 
 
-            // D-01: Islak Hacimler (Banyo/WC/Balkon) Ã‡ift Kat SÃ¼rme Su YalÄ±tÄ±mÄ± (AdÄ±m 4)
+            // D-01: Islak Hacimler (Banyo/WC/Balkon) Çift Kat Sürme Su Yalıtımı (Adım 4)
 
             var d01Start = s05End.AddDays(2);
 
@@ -8599,9 +8598,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Islak Hacimler (Banyo/WC/Balkon) Ã‡ift Kat SÃ¼rme Su YalÄ±tÄ±mÄ±",
+                PhaseName = "Islak Hacimler (Banyo/WC/Balkon) Çift Kat Sürme Su Yalıtımı",
 
-                StageCategory = "Islak Hacim YalÄ±tÄ±mÄ±",
+                StageCategory = "Islak Hacim Yalıtımı",
 
                 PartIndex = p3Idx,
 
@@ -8615,35 +8614,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Ã‡ift BileÅŸenli Tam Elastik Su YalÄ±tÄ±mÄ± ve Pah BantlarÄ±",
+                MaterialTitle = "Çift Bileşenli Tam Elastik Su Yalıtımı ve Pah Bantları",
 
-                MaterialDescription = "Banyo, tuvalet ve balkon zeminlerine Ã§ift kat elastik sÃ¼rme izolasyon ve sÃ¼zgeÃ§ manÅŸetleri uygulamasÄ±.",
+                MaterialDescription = "Banyo, tuvalet ve balkon zeminlerine çift kat elastik sürme izolasyon ve süzgeç manşetleri uygulaması.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Islak hacim zemin ve duvar yÃ¼zey alanlarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Islak hacim zemin ve duvar yüzey alanlarından hesaplanacak)",
 
-                SupplierCategory = "Su Ä°zolasyonu KimyasallarÄ± Bayisi",
+                SupplierCategory = "Su İzolasyonu Kimyasalları Bayisi",
 
-                LaborTitle = "Islak Hacim Ä°zolasyon Ekibi",
+                LaborTitle = "Islak Hacim İzolasyon Ekibi",
 
-                ProfessionName = "Ä°zolasyon UstasÄ±",
+                ProfessionName = "İzolasyon Ustası",
 
-                CrewComposition = "1 Ä°zolasyon Formeni + 3 Ä°zolasyon UstasÄ±",
+                CrewComposition = "1 İzolasyon Formeni + 3 İzolasyon Ustası",
 
                 CrewSize = 4,
 
                 DurationDays = 5,
 
-                EquipmentNeeded = "Ä°zolasyon KarÄ±ÅŸtÄ±rÄ±cÄ± Mikser, Rulo ve Pah FÄ±rÃ§alarÄ±",
+                EquipmentNeeded = "İzolasyon Karıştırıcı Mikser, Rulo ve Pah Fırçaları",
 
-                Predecessors = "Islak hacim ÅŸapÄ±nÄ±n kurumasÄ± ve sÃ¼zgeÃ§ kasalarÄ±nÄ±n montajÄ±",
+                Predecessors = "Islak hacim şapının kuruması ve süzgeç kasalarının montajı",
 
-                CriticalDependency = "Su yalÄ±tÄ±mÄ± 48 saat su gÃ¶llendirme sÄ±zdÄ±rmazlÄ±k testinden geÃ§meden Ã¼zerine seramik dÃ¶ÅŸenemez!",
+                CriticalDependency = "Su yalıtımı 48 saat su göllendirme sızdırmazlık testinden geçmeden üzerine seramik döşenemez!",
 
-                DnaSource = "AdÄ±m 4: Islak Hacim Su YalÄ±tÄ±mÄ±",
+                DnaSource = "Adım 4: Islak Hacim Su Yalıtımı",
 
                 PlannedStartDate = d01Start,
 
@@ -8651,13 +8650,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Zemin tozunun temizlenmesi, pah bandÄ± ve elastik astar hazÄ±rlÄ±ÄŸÄ±",
+                    "T-2 Zemin tozunun temizlenmesi, pah bandı ve elastik astar hazırlığı",
 
-                    "Duvar-taban birleÅŸim pah bantlarÄ±, ilk kat ve ikinci kat ÅŸaÅŸÄ±rtmalÄ± sÃ¼rme yalÄ±tÄ±m",
+                    "Duvar-taban birleşim pah bantları, ilk kat ve ikinci kat şaşırtmalı sürme yalıtım",
 
-                    "48 saat su gÃ¶llendirme testi ve alt kat tavanÄ±nda Ä±slaklÄ±k/nem kontrolÃ¼",
+                    "48 saat su göllendirme testi ve alt kat tavanında ıslaklık/nem kontrolü",
 
-                    "HavalandÄ±rmasÄ±z banyolarda fanlÄ± hava tahliyesi ve organik buhar maskesi"
+                    "Havalandırmasız banyolarda fanlı hava tahliyesi ve organik buhar maskesi"
 
                 )
 
@@ -8665,7 +8664,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // D-02: Islak Hacim & Mutfak Seramik / Porselen Kaplama (AdÄ±m 4)
+            // D-02: Islak Hacim & Mutfak Seramik / Porselen Kaplama (Adım 4)
 
             var d02Start = d01End;
 
@@ -8695,23 +8694,23 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Porselen Seramik / Fayans, Esnek YapÄ±ÅŸtÄ±rÄ±cÄ± ve Derz Dolgusu",
+                MaterialTitle = "Porselen Seramik / Fayans, Esnek Yapıştırıcı ve Derz Dolgusu",
 
-                MaterialDescription = "Banyo duvar/zemin seramik kaplamalarÄ±, mutfak tezgah arasÄ± ve balkon seramiklerinin dÃ¶ÅŸenmesi.",
+                MaterialDescription = "Banyo duvar/zemin seramik kaplamaları, mutfak tezgah arası ve balkon seramiklerinin döşenmesi.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Islak hacim ve mutfak dÃ¶ÅŸeme/duvar net alanlarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Islak hacim ve mutfak döşeme/duvar net alanlarından hesaplanacak)",
 
-                SupplierCategory = "Seramik MaÄŸazasÄ± & YapÄ±ÅŸtÄ±rÄ±cÄ± Bayisi",
+                SupplierCategory = "Seramik Mağazası & Yapıştırıcı Bayisi",
 
                 LaborTitle = "Seramik ve Fayans Ekibi",
 
-                ProfessionName = "Seramik UstasÄ±",
+                ProfessionName = "Seramik Ustası",
 
-                CrewComposition = "1 Formen + 6 Seramik UstasÄ± + 3 YardÄ±mcÄ±",
+                CrewComposition = "1 Formen + 6 Seramik Ustası + 3 Yardımcı",
 
                 CrewSize = 10,
 
@@ -8719,11 +8718,11 @@ namespace GMK360.Web.Controllers
 
                 EquipmentNeeded = "Lazer Hizalama Nivosu, Sulu Seramik Kesme Makinesi, Tesviye Klipsleri",
 
-                Predecessors = "Islak hacim su yalÄ±tÄ±m sÄ±zdÄ±rmazlÄ±k onay tutanaÄŸÄ±",
+                Predecessors = "Islak hacim su yalıtım sızdırmazlık onay tutanağı",
 
-                CriticalDependency = "Seramik yapÄ±ÅŸtÄ±rÄ±cÄ±sÄ± priz almadan ve derz dolgusu Ã§ekilmeden vitrifiye montajÄ±na baÅŸlanamaz!",
+                CriticalDependency = "Seramik yapıştırıcısı priz almadan ve derz dolgusu çekilmeden vitrifiye montajına başlanamaz!",
 
-                DnaSource = "AdÄ±m 4: Seramik & Zemin",
+                DnaSource = "Adım 4: Seramik & Zemin",
 
                 PlannedStartDate = d02Start,
 
@@ -8731,13 +8730,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Seramik aÃ§Ä±lÄ±m ÅŸemasÄ±, derz artÄ±/takozlarÄ± ve lazer hizalama hazÄ±rlÄ±ÄŸÄ±",
+                    "T-2 Seramik açılım şeması, derz artı/takozları ve lazer hizalama hazırlığı",
 
-                    "TaraklÄ± yapÄ±ÅŸtÄ±rma harcÄ± Ã§ekimi, tesviye klipsleri ile seramik montajÄ± ve derz dolgusu",
+                    "Taraklı yapıştırma harcı çekimi, tesviye klipsleri ile seramik montajı ve derz dolgusu",
 
-                    "Mastar ile yÃ¼zey sÄ±fÄ±rlÄ±ÄŸÄ±, eÄŸim kontrolÃ¼ ve derz dolgusu pÃ¼rÃ¼zsÃ¼zlÃ¼k kontrolÃ¼",
+                    "Mastar ile yüzey sıfırlığı, eğim kontrolü ve derz dolgusu pürüzsüzlük kontrolü",
 
-                    "Islak seramik kesme makinesi korumasÄ±, toz maskesi ve dizlik kullanÄ±mÄ±"
+                    "Islak seramik kesme makinesi koruması, toz maskesi ve dizlik kullanımı"
 
                 )
 
@@ -8745,7 +8744,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // D-03: Daire Ä°Ã§i Duvar & Tavan Su BazlÄ± Silikonlu Boya (AdÄ±m 4)
+            // D-03: Daire İçi Duvar & Tavan Su Bazlı Silikonlu Boya (Adım 4)
 
             var d03Start = s05End.AddDays(7);
 
@@ -8759,7 +8758,7 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Daire Ä°Ã§i Duvar & Tavan Su BazlÄ± Silikonlu Boya",
+                PhaseName = "Daire İçi Duvar & Tavan Su Bazlı Silikonlu Boya",
 
                 StageCategory = "Boya & Badana",
 
@@ -8775,35 +8774,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Ä°peksi Mat Silikonlu Ä°Ã§ Cephe BoyasÄ±, Astar ve Macun",
+                MaterialTitle = "İpeksi Mat Silikonlu İç Cephe Boyası, Astar ve Macun",
 
-                MaterialDescription = "Duvar ve tavan yÃ¼zeylerinde zÄ±mpara, tamirat macunu, astar ve Ã§ift kat silikonlu boya uygulamasÄ±.",
+                MaterialDescription = "Duvar ve tavan yüzeylerinde zımpara, tamirat macunu, astar ve çift kat silikonlu boya uygulaması.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Net duvar/tavan boya alanlarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Net duvar/tavan boya alanlarından hesaplanacak)",
 
-                SupplierCategory = "Boya Bayisi & YapÄ± KimyasÄ±",
+                SupplierCategory = "Boya Bayisi & Yapı Kimyası",
 
-                LaborTitle = "Boya & YÃ¼zey Ä°ÅŸlemleri Ekibi",
+                LaborTitle = "Boya & Yüzey İşlemleri Ekibi",
 
-                ProfessionName = "Boya UstasÄ±",
+                ProfessionName = "Boya Ustası",
 
-                CrewComposition = "1 Boya Formeni + 5 BoyacÄ± UstasÄ±",
+                CrewComposition = "1 Boya Formeni + 5 Boyacı Ustası",
 
                 CrewSize = 6,
 
                 DurationDays = 10,
 
-                EquipmentNeeded = "ZÄ±mpara Makinesi, Boya RulolarÄ±, Kestirme FÄ±rÃ§alarÄ±, Spot ProjektÃ¶r",
+                EquipmentNeeded = "Zımpara Makinesi, Boya Ruloları, Kestirme Fırçaları, Spot Projektör",
 
-                Predecessors = "AlÃ§Ä± sÄ±va zÄ±mparasÄ± ve nem oranÄ±nÄ±n %10 altÄ±na dÃ¼ÅŸmesi",
+                Predecessors = "Alçı sıva zımparası ve nem oranının %10 altına düşmesi",
 
-                CriticalDependency = "AhÅŸap kapÄ±lar ve parkeler dÃ¶ÅŸenmeden Ã¶nce duvarlarÄ±n 1. ve 2. kat astar/boyasÄ± tamamlanmalÄ±dÄ±r!",
+                CriticalDependency = "Ahşap kapılar ve parkeler döşenmeden önce duvarların 1. ve 2. kat astar/boyası tamamlanmalıdır!",
 
-                DnaSource = "AdÄ±m 4: Ä°Ã§ Mekan Boya",
+                DnaSource = "Adım 4: İç Mekan Boya",
 
                 PlannedStartDate = d03Start,
 
@@ -8811,13 +8810,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 AlÃ§Ä± sÄ±va yÃ¼zey zÄ±mparasÄ±, spot lamba ile yÃ¼zey kontrolÃ¼ ve ÅŸeffaf astar Ã§ekimi",
+                    "T-2 Alçı sıva yüzey zımparası, spot lamba ile yüzey kontrolü ve şeffaf astar çekimi",
 
-                    "Rulo ve kestirme fÄ±rÃ§alar ile 2 kat boya uygulamasÄ± ve sÃ¼pÃ¼rgelik altÄ± izolasyonu",
+                    "Rulo ve kestirme fırçalar ile 2 kat boya uygulaması ve süpürgelik altı izolasyonu",
 
-                    "IÅŸÄ±k altÄ±nda fÄ±rÃ§a izi, dalgalanma ve ton farkÄ± kontrolÃ¼",
+                    "Işık altında fırça izi, dalgalanma ve ton farkı kontrolü",
 
-                    "Ä°Ã§ mekan havalandÄ±rmasÄ± ve gÃ¶z koruyucu gÃ¶zlÃ¼k"
+                    "İç mekan havalandırması ve göz koruyucu gözlük"
 
                 )
 
@@ -8825,7 +8824,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // D-04: Daire Ä°Ã§i Parke, SÃ¼pÃ¼rgelik & Zemin KaplamalarÄ± (AdÄ±m 4)
+            // D-04: Daire İçi Parke, Süpürgelik & Zemin Kaplamaları (Adım 4)
 
             var d04Start = d03End;
 
@@ -8839,7 +8838,7 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Daire Ä°Ã§i Parke, SÃ¼pÃ¼rgelik & Zemin KaplamalarÄ±",
+                PhaseName = "Daire İçi Parke, Süpürgelik & Zemin Kaplamaları",
 
                 StageCategory = "Parke & Zemin",
 
@@ -8855,35 +8854,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "32. SÄ±nÄ±f Derzli Laminat Parke, Kapron Åilte ve SÃ¼pÃ¼rgelik",
+                MaterialTitle = "32. Sınıf Derzli Laminat Parke, Kapron Şilte ve Süpürgelik",
 
-                MaterialDescription = "Salon ve odalarda kapron ÅŸilte serimi, kilitli laminat parke montajÄ± ve 8cm lake sÃ¼pÃ¼rgelikler.",
+                MaterialDescription = "Salon ve odalarda kapron şilte serimi, kilitli laminat parke montajı ve 8cm lake süpürgelikler.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Kuru hacim net dÃ¶ÅŸeme alanlarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Kuru hacim net döşeme alanlarından hesaplanacak)",
 
-                SupplierCategory = "Parke & Orman ÃœrÃ¼nleri MaÄŸazasÄ±",
+                SupplierCategory = "Parke & Orman Ürünleri Mağazası",
 
                 LaborTitle = "Laminat Parke Montaj Ekibi",
 
-                ProfessionName = "Parke UstasÄ±",
+                ProfessionName = "Parke Ustası",
 
-                CrewComposition = "1 Formen + 4 Parke UstasÄ±",
+                CrewComposition = "1 Formen + 4 Parke Ustası",
 
                 CrewSize = 5,
 
                 DurationDays = 7,
 
-                EquipmentNeeded = "Giyotin Parke Kesici, GÃ¶nye Kesme Testeresi, Parke Ã‡ektirme Demiri",
+                EquipmentNeeded = "Giyotin Parke Kesici, Gönye Kesme Testeresi, Parke Çektirme Demiri",
 
-                Predecessors = "Zemin ÅŸapÄ±nÄ±n tamamen kurumasÄ± (nem <%2) ve tavan boyalarÄ±nÄ±n bitmesi",
+                Predecessors = "Zemin şapının tamamen kuruması (nem <%2) ve tavan boyalarının bitmesi",
 
-                CriticalDependency = "Zemin nemi %2'nin altÄ±na dÃ¼ÅŸmeden parke serilemez; aksi takdirde kabarma ve deformasyon oluÅŸur!",
+                CriticalDependency = "Zemin nemi %2'nin altına düşmeden parke serilemez; aksi takdirde kabarma ve deformasyon oluşur!",
 
-                DnaSource = "AdÄ±m 4: Parke & Zemin",
+                DnaSource = "Adım 4: Parke & Zemin",
 
                 PlannedStartDate = d04Start,
 
@@ -8891,13 +8890,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Dijital nem Ã¶lÃ§er ile ÅŸap nem kontrolÃ¼ ve kapron ÅŸilte serimi",
+                    "T-2 Dijital nem ölçer ile şap nem kontrolü ve kapron şilte serimi",
 
-                    "Duvar dibi 1.5 cm genleÅŸme boÅŸluÄŸu bÄ±rakarak kilitli parke ve sÃ¼pÃ¼rgelik montajÄ±",
+                    "Duvar dibi 1.5 cm genleşme boşluğu bırakarak kilitli parke ve süpürgelik montajı",
 
-                    "Zemin esneme, kilit oturumu ve sÃ¼pÃ¼rgelik kÃ¶ÅŸe gÃ¶nye kontrolÃ¼",
+                    "Zemin esneme, kilit oturumu ve süpürgelik köşe gönye kontrolü",
 
-                    "Giyotin kesici gÃ¼venliÄŸi ve diz koruyucu pedler"
+                    "Giyotin kesici güvenliği ve diz koruyucu pedler"
 
                 )
 
@@ -8907,13 +8906,13 @@ namespace GMK360.Web.Controllers
 
             // =========================================================================
 
-            // 4. PARÃ‡A: DEMÄ°RBAÅ, MONTAJ & DIÅ Ã‡EVRE (TESLÄ°M AÅAMASI)
+            // 4. PARÇA: DEMİRBAŞ, MONTAJ & DIŞ ÇEVRE (TESLİM AŞAMASI)
 
             // =========================================================================
 
 
 
-            // M-01: Daire GiriÅŸ Ã‡elik KapÄ±larÄ± ve Ä°Ã§ AhÅŸap Oda KapÄ±larÄ± (AdÄ±m 4)
+            // M-01: Daire Giriş Çelik Kapıları ve İç Ahşap Oda Kapıları (Adım 4)
 
             var m01Start = d04End;
 
@@ -8927,9 +8926,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Daire GiriÅŸ Ã‡elik KapÄ±larÄ± ve Ä°Ã§ AhÅŸap Oda KapÄ±larÄ±",
+                PhaseName = "Daire Giriş Çelik Kapıları ve İç Ahşap Oda Kapıları",
 
-                StageCategory = "KapÄ± MontajÄ±",
+                StageCategory = "Kapı Montajı",
 
                 PartIndex = p4Idx,
 
@@ -8943,35 +8942,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Monoblok Ã‡elik Daire GiriÅŸ KapÄ±sÄ± ve Ä°Ã§ AhÅŸap Oda KapÄ±larÄ±",
+                MaterialTitle = "Monoblok Çelik Daire Giriş Kapısı ve İç Ahşap Oda Kapıları",
 
-                MaterialDescription = "Monoblok kilitli Ã§elik kapÄ±lar, ahÅŸap kasa/kanat oda kapÄ±larÄ±, pervazlar, kollar ve kilitler.",
+                MaterialDescription = "Monoblok kilitli çelik kapılar, ahşap kasa/kanat oda kapıları, pervazlar, kollar ve kilitler.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "Adet",
 
-                MaterialFormula = "DXF Bekliyor (Mimari kapÄ± pencere ÅŸemasÄ±ndan adetler netleÅŸecek)",
+                MaterialFormula = "DXF Bekliyor (Mimari kapı pencere şemasından adetler netleşecek)",
 
-                SupplierCategory = "Ã‡elik KapÄ± & AhÅŸap KapÄ± Ä°malatÃ§Ä±sÄ±",
+                SupplierCategory = "Çelik Kapı & Ahşap Kapı İmalatçısı",
 
-                LaborTitle = "KapÄ± Montaj Ekibi",
+                LaborTitle = "Kapı Montaj Ekibi",
 
-                ProfessionName = "KapÄ± Montaj UstasÄ±",
+                ProfessionName = "Kapı Montaj Ustası",
 
-                CrewComposition = "1 Formen + 3 KapÄ± Montaj UstasÄ± + 2 YardÄ±mcÄ±",
+                CrewComposition = "1 Formen + 3 Kapı Montaj Ustası + 2 Yardımcı",
 
                 CrewSize = 6,
 
                 DurationDays = 6,
 
-                EquipmentNeeded = "Lazer Terazi, AkÃ¼lÃ¼ Vidalama, KÃ¶pÃ¼k TabancasÄ±",
+                EquipmentNeeded = "Lazer Terazi, Akülü Vidalama, Köpük Tabancası",
 
-                Predecessors = "Zemin parke ve Ä±slak hacim seramik dÃ¶ÅŸemelerinin tamamlanmasÄ±",
+                Predecessors = "Zemin parke ve ıslak hacim seramik döşemelerinin tamamlanması",
 
-                CriticalDependency = "KapÄ± kasalarÄ± montajÄ±ndan Ã¶nce zemin kaplama kalÄ±nlÄ±klarÄ± netleÅŸmiÅŸ olmalÄ±dÄ±r!",
+                CriticalDependency = "Kapı kasaları montajından önce zemin kaplama kalınlıkları netleşmiş olmalıdır!",
 
-                DnaSource = "AdÄ±m 4: Ã‡elik ve AhÅŸap KapÄ±lar",
+                DnaSource = "Adım 4: Çelik ve Ahşap Kapılar",
 
                 PlannedStartDate = m01Start,
 
@@ -8979,13 +8978,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 Daire bazÄ±nda kapÄ± aÃ§Ä±lÄ±ÅŸ yÃ¶nleri ve net kasa aÃ§Ä±klÄ±klarÄ±nÄ±n kontrolÃ¼",
+                    "T-3 Daire bazında kapı açılış yönleri ve net kasa açıklıklarının kontrolü",
 
-                    "Kasa terazisi, poliÃ¼retan kÃ¶pÃ¼k dolgusu, kanat ayarÄ± ve pervaz montajÄ±",
+                    "Kasa terazisi, poliüretan köpük dolgusu, kanat ayarı ve pervaz montajı",
 
-                    "Kilit, kol ve menteÅŸe sÃ¼rtÃ¼nme testleri ve kanat ayar kontrolÃ¼",
+                    "Kilit, kol ve menteşe sürtünme testleri ve kanat ayar kontrolü",
 
-                    "AÄŸÄ±r Ã§elik kapÄ± taÅŸÄ±malarÄ±nda ergonomik kaldÄ±rma ve eldiven kullanÄ±mÄ±"
+                    "Ağır çelik kapı taşımalarında ergonomik kaldırma ve eldiven kullanımı"
 
                 )
 
@@ -8993,7 +8992,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // M-02: Mutfak DolaplarÄ±, Tezgah & Banyo DolaplarÄ± MontajÄ± (AdÄ±m 4)
+            // M-02: Mutfak Dolapları, Tezgah & Banyo Dolapları Montajı (Adım 4)
 
             var m02Start = m01Start.AddDays(2);
 
@@ -9007,9 +9006,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Mutfak DolaplarÄ±, Tezgah & Banyo DolaplarÄ± MontajÄ±",
+                PhaseName = "Mutfak Dolapları, Tezgah & Banyo Dolapları Montajı",
 
-                StageCategory = "Sabit Mobilya MontajÄ±",
+                StageCategory = "Sabit Mobilya Montajı",
 
                 PartIndex = p4Idx,
 
@@ -9023,35 +9022,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "ModÃ¼ler Mutfak DolaplarÄ±, Granit / Kuvars Tezgah ve Banyo DolaplarÄ±",
+                MaterialTitle = "Modüler Mutfak Dolapları, Granit / Kuvars Tezgah ve Banyo Dolapları",
 
-                MaterialDescription = "MDF gÃ¶vde modÃ¼ler mutfak dolaplarÄ±, kuvars tezgah, banyo aynalÄ± lavabo dolaplarÄ± montajÄ±.",
+                MaterialDescription = "MDF gövde modüler mutfak dolapları, kuvars tezgah, banyo aynalı lavabo dolapları montajı.",
 
                 MaterialQuantity = 0,
 
-                MaterialUnit = "Daire TakÄ±mÄ±",
+                MaterialUnit = "Daire Takımı",
 
-                MaterialFormula = "DXF Bekliyor (Mutfak ve banyo mimari yerleÅŸim detaylarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Mutfak ve banyo mimari yerleşim detaylarından hesaplanacak)",
 
-                SupplierCategory = "Mutfak / Banyo Mobilya Ãœreticisi & Mermer AtÃ¶lyesi",
+                SupplierCategory = "Mutfak / Banyo Mobilya Üreticisi & Mermer Atölyesi",
 
                 LaborTitle = "Mobilya & Tezgah Montaj Ekibi",
 
-                ProfessionName = "Mobilya Montaj UstasÄ±",
+                ProfessionName = "Mobilya Montaj Ustası",
 
-                CrewComposition = "1 Formen + 4 Mobilya UstasÄ± + 2 Mermer/Tezgah UstasÄ±",
+                CrewComposition = "1 Formen + 4 Mobilya Ustası + 2 Mermer/Tezgah Ustası",
 
                 CrewSize = 7,
 
                 DurationDays = 8,
 
-                EquipmentNeeded = "Lazer Hizalama, AkÃ¼lÃ¼ Montaj Setleri, Vakumlu Vantuzlar",
+                EquipmentNeeded = "Lazer Hizalama, Akülü Montaj Setleri, Vakumlu Vantuzlar",
 
-                Predecessors = "Ä°Ã§ boya, zemin kaplamalarÄ± ve elektrik/sÄ±hhi tesisat sortilerinin hazÄ±r olmasÄ±",
+                Predecessors = "İç boya, zemin kaplamaları ve elektrik/sıhhi tesisat sortilerinin hazır olması",
 
-                CriticalDependency = "Dolap arkasÄ± tesisat vanalarÄ± ve priz yerleri milimetrik hizalanmalÄ±dÄ±r!",
+                CriticalDependency = "Dolap arkası tesisat vanaları ve priz yerleri milimetrik hizalanmalıdır!",
 
-                DnaSource = "AdÄ±m 4: Mutfak & Banyo MobilyalarÄ±",
+                DnaSource = "Adım 4: Mutfak & Banyo Mobilyaları",
 
                 PlannedStartDate = m02Start,
 
@@ -9059,13 +9058,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 Ä°malat Ã§izimlerine gÃ¶re mutfak ve banyo duvarlarÄ±nÄ±n gÃ¶nye ve tesisat kontrolÃ¼",
+                    "T-3 İmalat çizimlerine göre mutfak ve banyo duvarlarının gönye ve tesisat kontrolü",
 
-                    "ModÃ¼ler gÃ¶vde asÄ±mÄ±, raylÄ± Ã§ekmece/kapak montajÄ± ve tezgah montajÄ±",
+                    "Modüler gövde asımı, raylı çekmece/kapak montajı ve tezgah montajı",
 
-                    "Kapak boÅŸluklarÄ±, ray amortisÃ¶r testleri ve eviye sÄ±zdÄ±rmazlÄ±k silikonu kontrolÃ¼",
+                    "Kapak boşlukları, ray amortisör testleri ve eviye sızdırmazlık silikonu kontrolü",
 
-                    "Duvar asma raylarÄ±nÄ±n taÅŸÄ±ma kapasitesi ve gÃ¼venli montaj vidalarÄ± denetimi"
+                    "Duvar asma raylarının taşıma kapasitesi ve güvenli montaj vidaları denetimi"
 
                 )
 
@@ -9073,7 +9072,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // M-03: Vitrifiye, ArmatÃ¼r ve Bataryalar MontajÄ± (AdÄ±m 4)
+            // M-03: Vitrifiye, Armatür ve Bataryalar Montajı (Adım 4)
 
             var m03Start = m02End;
 
@@ -9087,9 +9086,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Vitrifiye, ArmatÃ¼r ve Bataryalar MontajÄ±",
+                PhaseName = "Vitrifiye, Armatür ve Bataryalar Montajı",
 
-                StageCategory = "Vitrifiye & ArmatÃ¼r",
+                StageCategory = "Vitrifiye & Armatür",
 
                 PartIndex = p4Idx,
 
@@ -9103,35 +9102,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Asma Klozet, GÃ¶mme Rezervuar, Lavabo, Batarya ve DuÅŸ Setleri",
+                MaterialTitle = "Asma Klozet, Gömme Rezervuar, Lavabo, Batarya ve Duş Setleri",
 
-                MaterialDescription = "GÃ¶mme rezervuar kumanda panelleri, klozet kapaklarÄ±, lavabo bataryalarÄ±, duÅŸ baÅŸlÄ±klarÄ± ve aksesuarlar.",
+                MaterialDescription = "Gömme rezervuar kumanda panelleri, klozet kapakları, lavabo bataryaları, duş başlıkları ve aksesuarlar.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "Daire Seti",
 
-                MaterialFormula = "DXF Bekliyor (Islak hacim vitrifiye yerleÅŸim planÄ±ndan netleÅŸecek)",
+                MaterialFormula = "DXF Bekliyor (Islak hacim vitrifiye yerleşim planından netleşecek)",
 
-                SupplierCategory = "Vitrifiye & Banyo DonanÄ±m Bayisi",
+                SupplierCategory = "Vitrifiye & Banyo Donanım Bayisi",
 
-                LaborTitle = "Ä°nce SÄ±hhi Tesisat Montaj Ekibi",
+                LaborTitle = "İnce Sıhhi Tesisat Montaj Ekibi",
 
-                ProfessionName = "Vitrifiye Montaj UstasÄ±",
+                ProfessionName = "Vitrifiye Montaj Ustası",
 
-                CrewComposition = "1 Formen + 4 Montaj UstasÄ±",
+                CrewComposition = "1 Formen + 4 Montaj Ustası",
 
                 CrewSize = 5,
 
                 DurationDays = 5,
 
-                EquipmentNeeded = "Tork AnahtarlarÄ±, Silikon TabancalarÄ±, Boru AnahtarlarÄ±",
+                EquipmentNeeded = "Tork Anahtarları, Silikon Tabancaları, Boru Anahtarları",
 
-                Predecessors = "Banyo mobilyalarÄ± ve seramik imalatlarÄ±nÄ±n tamamlanmasÄ±",
+                Predecessors = "Banyo mobilyaları ve seramik imalatlarının tamamlanması",
 
-                CriticalDependency = "Batarya ve klozet montajlarÄ± tamamlandÄ±ktan sonra basÄ±nÃ§lÄ± su testi yapÄ±lmadan daire teslim edilemez!",
+                CriticalDependency = "Batarya ve klozet montajları tamamlandıktan sonra basınçlı su testi yapılmadan daire teslim edilemez!",
 
-                DnaSource = "AdÄ±m 4: Vitrifiye & ArmatÃ¼r",
+                DnaSource = "Adım 4: Vitrifiye & Armatür",
 
                 PlannedStartDate = m03Start,
 
@@ -9139,13 +9138,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Daire bazlÄ± vitrifiye kutularÄ±nÄ±n daÄŸÄ±tÄ±mÄ± ve ara musluklarÄ±n temizliÄŸi",
+                    "T-2 Daire bazlı vitrifiye kutularının dağıtımı ve ara muslukların temizliği",
 
-                    "Asma klozet, lavabo montajÄ±, bataryalar ve duÅŸ baÅŸlÄ±ÄŸÄ± montajÄ±",
+                    "Asma klozet, lavabo montajı, bataryalar ve duş başlığı montajı",
 
-                    "TÃ¼m bataryalarÄ±n su akÄ±ÅŸ ve rezervuar su basma testi, kaÃ§ak kontrolÃ¼",
+                    "Tüm bataryaların su akış ve rezervuar su basma testi, kaçak kontrolü",
 
-                    "Porselen montajlarÄ±nda aÅŸÄ±rÄ± sÄ±kma Ã§atlamalarÄ±nÄ± Ã¶nleme ve koruyucu eldiven"
+                    "Porselen montajlarında aşırı sıkma çatlamalarını önleme ve koruyucu eldiven"
 
                 )
 
@@ -9153,7 +9152,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // M-04: AsansÃ¶r MontajÄ±, GÃ¼venlik Testleri ve Tescil RuhsatÄ± (AdÄ±m 8)
+            // M-04: Asansör Montajı, Güvenlik Testleri ve Tescil Ruhsatı (Adım 8)
 
             var m04Start = s05End;
 
@@ -9167,9 +9166,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "AsansÃ¶r MontajÄ±, GÃ¼venlik Testleri ve Tescil RuhsatÄ±",
+                PhaseName = "Asansör Montajı, Güvenlik Testleri ve Tescil Ruhsatı",
 
-                StageCategory = "AsansÃ¶r & SirkÃ¼lasyon",
+                StageCategory = "Asansör & Sirkülasyon",
 
                 PartIndex = p4Idx,
 
@@ -9183,35 +9182,35 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Makine Dairesiz (MRL) AsansÃ¶r Paketi, Raylar ve Kabin DonanÄ±mÄ±",
+                MaterialTitle = "Makine Dairesiz (MRL) Asansör Paketi, Raylar ve Kabin Donanımı",
 
-                MaterialDescription = "KÄ±lavuz raylar, tahrik motoru, kabin, halatlar, karÅŸÄ± aÄŸÄ±rlÄ±k, otomatik kat kapÄ±larÄ± ve kumanda panosu.",
+                MaterialDescription = "Kılavuz raylar, tahrik motoru, kabin, halatlar, karşı ağırlık, otomatik kat kapıları ve kumanda panosu.",
 
                 MaterialQuantity = 0,
 
-                MaterialUnit = "Adet AsansÃ¶r",
+                MaterialUnit = "Adet Asansör",
 
-                MaterialFormula = "DXF Bekliyor (AsansÃ¶r kuyu rÃ¶levesi ve durak sayÄ±sÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Asansör kuyu rölevesi ve durak sayısından hesaplanacak)",
 
-                SupplierCategory = "AsansÃ¶r Ä°malatÃ§Ä± & Montaj FirmasÄ±",
+                SupplierCategory = "Asansör İmalatçı & Montaj Firması",
 
-                LaborTitle = "AsansÃ¶r Ä°malat ve Montaj Ekibi",
+                LaborTitle = "Asansör İmalat ve Montaj Ekibi",
 
-                ProfessionName = "AsansÃ¶r MontajcÄ±sÄ±",
+                ProfessionName = "Asansör Montajcısı",
 
-                CrewComposition = "1 AsansÃ¶r MÃ¼hendisi + 3 Montaj UstasÄ±",
+                CrewComposition = "1 Asansör Mühendisi + 3 Montaj Ustası",
 
                 CrewSize = 4,
 
                 DurationDays = 12,
 
-                EquipmentNeeded = "Kuyu Ä°Ã§i Tirfor / HalatlÄ± Ã‡ektirme, Lazer ÅakÃ¼l, Tork AnahtarlarÄ±",
+                EquipmentNeeded = "Kuyu İçi Tirfor / Halatlı Çektirme, Lazer Şakül, Tork Anahtarları",
 
-                Predecessors = "Kuyu dibi su yalÄ±tÄ±mÄ±, ÅŸaft duvarlarÄ± ve asansÃ¶r makine dairesi / kule betonu",
+                Predecessors = "Kuyu dibi su yalıtımı, şaft duvarları ve asansör makine dairesi / kule betonu",
 
-                CriticalDependency = "A Tipi Muayene KuruluÅŸu yeÅŸil etiket vermeden ve tescil ruhsatÄ± Ã§Ä±kmadan asansÃ¶r Ã§alÄ±ÅŸtÄ±rÄ±lamaz!",
+                CriticalDependency = "A Tipi Muayene Kuruluşu yeşil etiket vermeden ve tescil ruhsatı çıkmadan asansör çalıştırılamaz!",
 
-                DnaSource = "AdÄ±m 8: AsansÃ¶r Sistemleri",
+                DnaSource = "Adım 8: Asansör Sistemleri",
 
                 PlannedStartDate = m04Start,
 
@@ -9219,13 +9218,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-5 Kuyu ÅŸakÃ¼lÃ¼ atÄ±lmasÄ±, kuyu dibi temizliÄŸi ve ray konsollarÄ±nÄ±n kontrolÃ¼",
+                    "T-5 Kuyu şakülü atılması, kuyu dibi temizliği ve ray konsollarının kontrolü",
 
-                    "KÄ±lavuz ray montajÄ±, makine/motor montajÄ±, kabin ve paraÅŸÃ¼t fren sistemi kurulumu",
+                    "Kılavuz ray montajı, makine/motor montajı, kabin ve paraşüt fren sistemi kurulumu",
 
-                    "A Tipi Muayene KuruluÅŸu yeÅŸil etiket kabulÃ¼ ve belediye tescil belgesi",
+                    "A Tipi Muayene Kuruluşu yeşil etiket kabulü ve belediye tescil belgesi",
 
-                    "Kuyu iÃ§i yaÅŸam hattÄ±, kuyu kapÄ±larÄ± koruyucu paravanlarÄ± ve revizyon kumanda denetimi"
+                    "Kuyu içi yaşam hattı, kuyu kapıları koruyucu paravanları ve revizyon kumanda denetimi"
 
                 )
 
@@ -9233,7 +9232,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // M-05: Kat Holleri / YangÄ±n Merdiveni Mermer Kaplama & YangÄ±n DolaplarÄ± (AdÄ±m 8)
+            // M-05: Kat Holleri / Yangın Merdiveni Mermer Kaplama & Yangın Dolapları (Adım 8)
 
             var m05Start = m04Start.AddDays(2);
 
@@ -9247,9 +9246,9 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Kat Holleri / YangÄ±n Merdiveni Mermer Kaplama & YangÄ±n DolaplarÄ±",
+                PhaseName = "Kat Holleri / Yangın Merdiveni Mermer Kaplama & Yangın Dolapları",
 
-                StageCategory = "Ortak Alanlar & YangÄ±n GÃ¼venliÄŸi",
+                StageCategory = "Ortak Alanlar & Yangın Güvenliği",
 
                 PartIndex = p4Idx,
 
@@ -9263,23 +9262,23 @@ namespace GMK360.Web.Controllers
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Kat HolÃ¼ / Merdiven Mermerleri, EI90 YangÄ±n KaÃ§Ä±ÅŸ KapÄ±larÄ± ve YangÄ±n DolaplarÄ±",
+                MaterialTitle = "Kat Holü / Merdiven Mermerleri, EI90 Yangın Kaçış Kapıları ve Yangın Dolapları",
 
-                MaterialDescription = "Basamak ve kat koridorlarÄ± mermer kaplama, panik barlÄ± yangÄ±n merdiven kapÄ±larÄ± ve yangÄ±n dolabÄ± lans setleri.",
+                MaterialDescription = "Basamak ve kat koridorları mermer kaplama, panik barlı yangın merdiven kapıları ve yangın dolabı lans setleri.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "Kat Seti",
 
-                MaterialFormula = "DXF Bekliyor (Merdiven basamak detaylarÄ± ve kat holÃ¼ alanlarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Merdiven basamak detayları ve kat holü alanlarından hesaplanacak)",
 
-                SupplierCategory = "Mermer OcaÄŸÄ± & YangÄ±n GÃ¼venlik FirmasÄ±",
+                SupplierCategory = "Mermer Ocağı & Yangın Güvenlik Firması",
 
-                LaborTitle = "Mermer & YangÄ±n GÃ¼venlik Ekibi",
+                LaborTitle = "Mermer & Yangın Güvenlik Ekibi",
 
-                ProfessionName = "Mermerci & YangÄ±n Ekibi",
+                ProfessionName = "Mermerci & Yangın Ekibi",
 
-                CrewComposition = "1 Formen + 4 Mermerci + 2 YangÄ±n TesisatÃ§Ä±sÄ±",
+                CrewComposition = "1 Formen + 4 Mermerci + 2 Yangın Tesisatçısı",
 
                 CrewSize = 7,
 
@@ -9287,11 +9286,11 @@ namespace GMK360.Web.Controllers
 
                 EquipmentNeeded = "Sulu Mermer Kesici, Lazer Hizalama, Boru Pres Makinesi",
 
-                Predecessors = "Kat koridorlarÄ± ve merdiven kova kaba sÄ±valarÄ±nÄ±n tamamlanmasÄ±",
+                Predecessors = "Kat koridorları ve merdiven kova kaba sıvalarının tamamlanması",
 
-                CriticalDependency = "Ä°tfaiye yangÄ±n uygunluk raporu iÃ§in yangÄ±n kapÄ±larÄ± duman fitilleri ve yaylÄ± menteÅŸeleri eksiksiz olmalÄ±dÄ±r!",
+                CriticalDependency = "İtfaiye yangın uygunluk raporu için yangın kapıları duman fitilleri ve yaylı menteşeleri eksiksiz olmalıdır!",
 
-                DnaSource = "AdÄ±m 8: YangÄ±n GÃ¼venliÄŸi & Ortak Alanlar",
+                DnaSource = "Adım 8: Yangın Güvenliği & Ortak Alanlar",
 
                 PlannedStartDate = m05Start,
 
@@ -9299,13 +9298,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-3 YangÄ±n kaÃ§Ä±ÅŸ kapÄ±larÄ± sertifikalarÄ±, basamak mermerleri ve hortum dolaplarÄ± sevki",
+                    "T-3 Yangın kaçış kapıları sertifikaları, basamak mermerleri ve hortum dolapları sevki",
 
-                    "Merdiven mermer kaplama, yangÄ±n kaÃ§Ä±ÅŸ kapÄ±larÄ± panik bar montajÄ± ve kat dolaplarÄ± montajÄ±",
+                    "Merdiven mermer kaplama, yangın kaçış kapıları panik bar montajı ve kat dolapları montajı",
 
-                    "KapÄ± yaylÄ± otomatik kapanma testi, duman sÄ±zdÄ±rmazlÄ±k fitili ve yangÄ±n hattÄ± su testi",
+                    "Kapı yaylı otomatik kapanma testi, duman sızdırmazlık fitili ve yangın hattı su testi",
 
-                    "YangÄ±n merdiveni geÃ§ici aydÄ±nlatmasÄ± ve basamak kaydÄ±rmaz bant uygulamasÄ±"
+                    "Yangın merdiveni geçici aydınlatması ve basamak kaydırmaz bant uygulaması"
 
                 )
 
@@ -9313,7 +9312,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // M-06: Daire Temizlikleri, Ä°nce Kabul, Tesisat Testleri ve Ä°skan / Teslim HazÄ±rlÄ±ÄŸÄ±
+            // M-06: Daire Temizlikleri, İnce Kabul, Tesisat Testleri ve İskan / Teslim Hazırlığı
 
             var m06Start = m05End.AddDays(2);
 
@@ -9327,7 +9326,7 @@ namespace GMK360.Web.Controllers
 
                 Order = stepOrderSeq++,
 
-                PhaseName = "Daire Temizlikleri, Ä°nce Kabul, Tesisat Testleri ve Ä°skan / Teslim HazÄ±rlÄ±ÄŸÄ±",
+                PhaseName = "Daire Temizlikleri, İnce Kabul, Tesisat Testleri ve İskan / Teslim Hazırlığı",
 
                 StageCategory = "Kabul & Teslim",
 
@@ -9337,41 +9336,41 @@ namespace GMK360.Web.Controllers
 
                 PartBadgeClass = p4Badge,
 
-                TriggerRule = "TÃ¼m daire iÃ§i montajlar tamamlanÄ±nca baÅŸlar",
+                TriggerRule = "Tüm daire içi montajlar tamamlanınca başlar",
 
                 TargetStructureName = targetStructureName,
 
                 TargetBuildingId = targetBuildingId,
 
-                MaterialTitle = "Ä°nÅŸaat SonrasÄ± Temizlik KimyasallarÄ±, Koruma KartonlarÄ± ve Kabul TutanaklarÄ±",
+                MaterialTitle = "İnşaat Sonrası Temizlik Kimyasalları, Koruma Kartonları ve Kabul Tutanakları",
 
-                MaterialDescription = "Cam, zemin ve dolaplarÄ±n endÃ¼striyel temizliÄŸi, boya rÃ¶tuÅŸlarÄ±, tesisat testleri ve baÄŸÄ±msÄ±z bÃ¶lÃ¼m teslim tutanaklarÄ±.",
+                MaterialDescription = "Cam, zemin ve dolapların endüstriyel temizliği, boya rötuşları, tesisat testleri ve bağımsız bölüm teslim tutanakları.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "Daire",
 
-                MaterialFormula = "DXF Bekliyor (Toplam baÄŸÄ±msÄ±z bÃ¶lÃ¼m sayÄ±sÄ±ndan netleÅŸecek)",
+                MaterialFormula = "DXF Bekliyor (Toplam bağımsız bölüm sayısından netleşecek)",
 
-                SupplierCategory = "EndÃ¼striyel Temizlik & Åantiye Sarf Malzemeleri",
+                SupplierCategory = "Endüstriyel Temizlik & Şantiye Sarf Malzemeleri",
 
-                LaborTitle = "Ä°nce Temizlik ve Kalite Kabul Ekibi",
+                LaborTitle = "İnce Temizlik ve Kalite Kabul Ekibi",
 
-                ProfessionName = "Temizlik & Kalite Kontrol UstasÄ±",
+                ProfessionName = "Temizlik & Kalite Kontrol Ustası",
 
-                CrewComposition = "1 Kalite Kontrol Åefi + 6 Temizlik Personeli + 2 RÃ¶tuÅŸ UstasÄ±",
+                CrewComposition = "1 Kalite Kontrol Şefi + 6 Temizlik Personeli + 2 Rötuş Ustası",
 
                 CrewSize = 9,
 
                 DurationDays = 7,
 
-                EquipmentNeeded = "EndÃ¼striyel Vakum Makineleri, BuharlÄ± Temizleyiciler, Lazer Kontrol CihazlarÄ±",
+                EquipmentNeeded = "Endüstriyel Vakum Makineleri, Buharlı Temizleyiciler, Lazer Kontrol Cihazları",
 
-                Predecessors = "TÃ¼m ince iÅŸlerin, vitrifiye, mobilya ve kapÄ± montajlarÄ±nÄ±n bitmesi",
+                Predecessors = "Tüm ince işlerin, vitrifiye, mobilya ve kapı montajlarının bitmesi",
 
-                CriticalDependency = "Eksik ve kusur listesi (punch list) giderilmeden daire anahtarlarÄ± teslim edilemez!",
+                CriticalDependency = "Eksik ve kusur listesi (punch list) giderilmeden daire anahtarları teslim edilemez!",
 
-                DnaSource = "YapÄ± YÃ¶netimi: Teslim ve Ä°skan",
+                DnaSource = "Yapı Yönetimi: Teslim ve İskan",
 
                 PlannedStartDate = m06Start,
 
@@ -9379,13 +9378,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateSubSteps(
 
-                    "T-2 Daire bazlÄ± punch list (kusur tespit tutanaÄŸÄ±) oluÅŸturulmasÄ±",
+                    "T-2 Daire bazlı punch list (kusur tespit tutanağı) oluşturulması",
 
-                    "EndÃ¼striyel ince temizlik, harÃ§/boya lekelerinin Ã§Ä±karÄ±lmasÄ± ve zemin korumasÄ±",
+                    "Endüstriyel ince temizlik, harç/boya lekelerinin çıkarılması ve zemin koruması",
 
-                    "Elektrik sortileri, bataryalar ve pencere kanatlarÄ±nÄ±n tek tek fonksiyon testi",
+                    "Elektrik sortileri, bataryalar ve pencere kanatlarının tek tek fonksiyon testi",
 
-                    "Islak zeminlerde kayma Ã¶nlemleri ve temizlik kimyasallarÄ± gÃ¼venlik bilgi formu (MSDS)"
+                    "Islak zeminlerde kayma önlemleri ve temizlik kimyasalları güvenlik bilgi formu (MSDS)"
 
                 )
 
@@ -9435,35 +9434,35 @@ namespace GMK360.Web.Controllers
 
 
 
-            var ihataMatDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Sac") || d.SelectedItem.Contains("Tel Ã–rgÃ¼") || d.SelectedItem.Contains("Pano") || d.SelectedItem.Contains("OSB"));
+            var ihataMatDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Sac") || d.SelectedItem.Contains("Tel Örgü") || d.SelectedItem.Contains("Pano") || d.SelectedItem.Contains("OSB"));
 
-            string ihataMalzemesi = ihataMatDetail != null ? ihataMatDetail.SelectedItem : "Trapez Sac / OSB Pano Ã‡evre Ä°hatasÄ±";
-
-
-
-            var kapiDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("KapÄ±"));
-
-            string kapiTipi = kapiDetail != null ? kapiDetail.SelectedItem : "SÃ¼rgÃ¼lÃ¼ RaylÄ± Sac KapÄ± (6.00m)";
+            string ihataMalzemesi = ihataMatDetail != null ? ihataMatDetail.SelectedItem : "Trapez Sac / OSB Pano Çevre İhatası";
 
 
 
-            var molozDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("YÄ±kÄ±m") || d.SelectedItem.Contains("Moloz") || d.SelectedItem.Contains("Enkaz") || d.SelectedItem.Contains("BoÅŸ Arsa"));
+            var kapiDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Kapı"));
 
-            bool isCleanPlot = molozDetail != null && (molozDetail.SelectedItem.Contains("BoÅŸ") || molozDetail.SelectedItem.Contains("Gerekmez") || molozDetail.SelectedItem.Contains("Yok"));
+            string kapiTipi = kapiDetail != null ? kapiDetail.SelectedItem : "Sürgülü Raylı Sac Kapı (6.00m)";
 
-            bool molozVar = molozDetail != null && !isCleanPlot && (molozDetail.SelectedItem.Contains("YÄ±kÄ±lacak") || molozDetail.SelectedItem.Contains("Moloz ve Ã‡Ã¶p") || molozDetail.SelectedItem.Contains("Enkaz"));
+
+
+            var molozDetail = details.FirstOrDefault(d => d.SelectedItem.Contains("Yıkım") || d.SelectedItem.Contains("Moloz") || d.SelectedItem.Contains("Enkaz") || d.SelectedItem.Contains("Boş Arsa"));
+
+            bool isCleanPlot = molozDetail != null && (molozDetail.SelectedItem.Contains("Boş") || molozDetail.SelectedItem.Contains("Gerekmez") || molozDetail.SelectedItem.Contains("Yok"));
+
+            bool molozVar = molozDetail != null && !isCleanPlot && (molozDetail.SelectedItem.Contains("Yıkılacak") || molozDetail.SelectedItem.Contains("Moloz ve Çöp") || molozDetail.SelectedItem.Contains("Enkaz"));
 
             bool hasDemolition = !isCleanPlot && (molozVar || (project.EskiToplamMetrekare.HasValue && project.EskiToplamMetrekare.Value > 0) || (project.EskiKatSayisi.HasValue && project.EskiKatSayisi.Value > 0));
 
 
 
-            var elektrikDetail = details.FirstOrDefault(d => (d.Phase.Contains("1") || d.Phase.Contains("Faz 1") || d.Phase.Contains("AdÄ±m 1")) && (d.SelectedItem.Contains("Elektrik") || d.SelectedItem.Contains("Abonelik") || d.SelectedItem.Contains("Trafo") || d.SelectedItem.Contains("JeneratÃ¶r")));
+            var elektrikDetail = details.FirstOrDefault(d => (d.Phase.Contains("1") || d.Phase.Contains("Faz 1") || d.Phase.Contains("Adım 1")) && (d.SelectedItem.Contains("Elektrik") || d.SelectedItem.Contains("Abonelik") || d.SelectedItem.Contains("Trafo") || d.SelectedItem.Contains("Jeneratör")));
 
-            string elektrikTipi = elektrikDetail != null ? elektrikDetail.SelectedItem : "Åantiye Åebeke AboneliÄŸi ve TMÅ DaÄŸÄ±tÄ±m Panosu";
+            string elektrikTipi = elektrikDetail != null ? elektrikDetail.SelectedItem : "Şantiye Şebeke Aboneliği ve TMŞ Dağıtım Panosu";
 
 
 
-            var suDetail = details.FirstOrDefault(d => (d.Phase.Contains("1") || d.Phase.Contains("Faz 1") || d.Phase.Contains("AdÄ±m 1")) && (d.SelectedItem.Contains("Su") || d.SelectedItem.Contains("Depo") || d.SelectedItem.Contains("Hidrofor") || d.SelectedItem.Contains("Kuyu")));
+            var suDetail = details.FirstOrDefault(d => (d.Phase.Contains("1") || d.Phase.Contains("Faz 1") || d.Phase.Contains("Adım 1")) && (d.SelectedItem.Contains("Su") || d.SelectedItem.Contains("Depo") || d.SelectedItem.Contains("Hidrofor") || d.SelectedItem.Contains("Kuyu")));
 
             string suTipi = suDetail != null ? suDetail.SelectedItem : "15 Tonluk Su Deposu ve 3 HP Otomatik Hidrofor";
 
@@ -9473,7 +9472,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-01: Harita, Aplikasyon & Sabit RÃ¶per Kotu
+            // S-01: Harita, Aplikasyon & Sabit Röper Kotu
 
             var s01Start = curDate;
 
@@ -9487,49 +9486,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 1,
 
-                PhaseName = "Harita, Aplikasyon & Sabit RÃ¶per Kotu",
+                PhaseName = "Harita, Aplikasyon & Sabit Röper Kotu",
 
                 StageCategory = "Ortak Saha Kurulumu",
 
                 PartIndex = 0,
 
-                PartName = "Åantiye Ortak Saha Kurulumu (TÃ¼m Arsa)",
+                PartName = "Şantiye Ortak Saha Kurulumu (Tüm Arsa)",
 
                 PartBadgeClass = "dark",
 
-                TriggerRule = "Åantiye iÅŸbaÅŸÄ±nda 1 defa yapÄ±lÄ±r, bloklara tekrarlamaz",
+                TriggerRule = "Şantiye işbaşında 1 defa yapılır, bloklara tekrarlamaz",
 
                 TargetStructureName = "Proje Geneli (Ortak Saha)",
 
-                MaterialTitle = "AhÅŸap KazÄ±klar, KireÃ§ Tozu, Ã‡elik RÃ¶per Ã‡ubuklarÄ± ve Nivo Kot Ä°ÅŸaretleri",
+                MaterialTitle = "Ahşap Kazıklar, Kireç Tozu, Çelik Röper Çubukları ve Nivo Kot İşaretleri",
 
-                MaterialDescription = "Arsa kÃ¶ÅŸe poligonu, kÃ¶ÅŸe kotlarÄ±, sabit rÃ¶per noktasÄ± ve tÃ¼m bloklarÄ±n oturum sÄ±nÄ±rlarÄ±nÄ±n kireÃ§le iÅŸaretlenmesi.",
+                MaterialDescription = "Arsa köşe poligonu, köşe kotları, sabit röper noktası ve tüm blokların oturum sınırlarının kireçle işaretlenmesi.",
 
                 MaterialQuantity = 0,
 
-                MaterialUnit = "TakÄ±m",
+                MaterialUnit = "Takım",
 
-                MaterialFormula = "DXF Bekliyor (Mimari vaziyet ve kÃ¶ÅŸe koordinatlarÄ±ndan belirlenecek)",
+                MaterialFormula = "DXF Bekliyor (Mimari vaziyet ve köşe koordinatlarından belirlenecek)",
 
-                SupplierCategory = "Harita MÃ¼hendislik Ofisi / TopoÄŸraf EkipmanÄ±",
+                SupplierCategory = "Harita Mühendislik Ofisi / Topoğraf Ekipmanı",
 
-                LaborTitle = "Harita MÃ¼hendisi & TopoÄŸraf Ekibi",
+                LaborTitle = "Harita Mühendisi & Topoğraf Ekibi",
 
-                ProfessionName = "Harita MÃ¼hendisi / TopoÄŸraf",
+                ProfessionName = "Harita Mühendisi / Topoğraf",
 
-                CrewComposition = "1 Harita MÃ¼h. + 1 TopoÄŸraf + 2 YardÄ±mcÄ±",
+                CrewComposition = "1 Harita Müh. + 1 Topoğraf + 2 Yardımcı",
 
                 CrewSize = 4,
 
                 DurationDays = 2,
 
-                EquipmentNeeded = "Total Station, Nivo, Lazer Metre, GPS CihazÄ±",
+                EquipmentNeeded = "Total Station, Nivo, Lazer Metre, GPS Cihazı",
 
-                Predecessors = "Ä°mar Ã§apÄ± ve mimari vaziyet planÄ± kabulÃ¼",
+                Predecessors = "İmar çapı ve mimari vaziyet planı kabulü",
 
-                CriticalDependency = "Sabit rÃ¶per kotu alÄ±nmadan ve kÃ¶ÅŸe kazÄ±klarÄ± Ã§akÄ±lmadan Ã§evre ihata yapÄ±lamaz, ÅŸantiye baÅŸlayamaz!",
+                CriticalDependency = "Sabit röper kotu alınmadan ve köşe kazıkları çakılmadan çevre ihata yapılamaz, şantiye başlayamaz!",
 
-                DnaSource = "AdÄ±m 1: Saha Analizi & Aplikasyon",
+                DnaSource = "Adım 1: Saha Analizi & Aplikasyon",
 
                 PlannedStartDate = s01Start,
 
@@ -9537,13 +9536,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Belediye imar Ã§apÄ±, aplikasyon krokisi ve kÃ¶ÅŸe koordinat listesi temini",
+                    "T-2 Belediye imar çapı, aplikasyon krokisi ve köşe koordinat listesi temini",
 
-                    "Total Station ve GPS ile parsel kÃ¶ÅŸe kazÄ±klarÄ±nÄ±n Ã§akÄ±lmasÄ± ve sabit rÃ¶per noktasÄ±nÄ±n betona Ã§akÄ±lmasÄ±",
+                    "Total Station ve GPS ile parsel köşe kazıklarının çakılması ve sabit röper noktasının betona çakılması",
 
-                    "Ä°mar Ã§ekme mesafelerinin ve sabit rÃ¶per kotunun doÄŸrulanmasÄ±",
+                    "İmar çekme mesafelerinin ve sabit röper kotunun doğrulanması",
 
-                    "Saha Ã§evre gÃ¼venlik hattÄ± ve komÅŸu parsel sÄ±nÄ±r reflektÃ¶rlÃ¼ ÅŸeritlerinin Ã§ekilmesi"
+                    "Saha çevre güvenlik hattı ve komşu parsel sınır reflektörlü şeritlerinin çekilmesi"
 
                 )
 
@@ -9551,7 +9550,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-02: Parsel Ã‡evre Ä°hatasÄ± & RaylÄ± AraÃ§ GiriÅŸ KapÄ±sÄ± (OSB Pano / Tel Ã‡it)
+            // S-02: Parsel Çevre İhatası & Raylı Araç Giriş Kapısı (OSB Pano / Tel Çit)
 
             var s02Start = s01End;
 
@@ -9565,49 +9564,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 2,
 
-                PhaseName = "Parsel Ã‡evre Ä°hatasÄ± & RaylÄ± AraÃ§ GiriÅŸ KapÄ±sÄ± (OSB Pano / Tel Ã‡it)",
+                PhaseName = "Parsel Çevre İhatası & Raylı Araç Giriş Kapısı (OSB Pano / Tel Çit)",
 
                 StageCategory = "Ortak Saha Kurulumu",
 
                 PartIndex = 0,
 
-                PartName = "Åantiye Ortak Saha Kurulumu (TÃ¼m Arsa)",
+                PartName = "Şantiye Ortak Saha Kurulumu (Tüm Arsa)",
 
                 PartBadgeClass = "dark",
 
-                TriggerRule = "Aplikasyon sÄ±nÄ±rlarÄ± Ã§akÄ±lÄ±nca kurulur",
+                TriggerRule = "Aplikasyon sınırları çakılınca kurulur",
 
                 TargetStructureName = "Proje Geneli (Ortak Saha)",
 
                 MaterialTitle = $"{ihataMalzemesi} ve {kapiTipi}",
 
-                MaterialDescription = "Åantiye parsel Ã§evresinin kapatÄ±lmasÄ±, dikme direkleri, rÃ¼zgar payandalarÄ± ve ana araÃ§ giriÅŸ kapÄ±sÄ±.",
+                MaterialDescription = "Şantiye parsel çevresinin kapatılması, dikme direkleri, rüzgar payandaları ve ana araç giriş kapısı.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mt",
 
-                MaterialFormula = "DXF Bekliyor (Parsel Ã§evre sÄ±nÄ±r Ã¶lÃ§Ã¼sÃ¼nden hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Parsel çevre sınır ölçüsünden hesaplanacak)",
 
-                SupplierCategory = "Demir Ã‡elik / Ã‡it & Sac Bayisi",
+                SupplierCategory = "Demir Çelik / Çit & Sac Bayisi",
 
-                LaborTitle = "Demir DoÄŸrama ve Ã‡it Montaj Ekibi",
+                LaborTitle = "Demir Doğrama ve Çit Montaj Ekibi",
 
-                ProfessionName = "Demir / Ã‡it UstasÄ±",
+                ProfessionName = "Demir / Çit Ustası",
 
-                CrewComposition = "1 Demir DoÄŸrama Formeni + 2 KaynakÃ§Ä± + 2 Montaj Ä°ÅŸÃ§isi",
+                CrewComposition = "1 Demir Doğrama Formeni + 2 Kaynakçı + 2 Montaj İşçisi",
 
                 CrewSize = 5,
 
                 DurationDays = 3,
 
-                EquipmentNeeded = "Kaynak Makinesi, Profil Kesme, Matkap TakÄ±mlarÄ±",
+                EquipmentNeeded = "Kaynak Makinesi, Profil Kesme, Matkap Takımları",
 
-                Predecessors = "Harita aplikasyon sÄ±nÄ±r tespiti",
+                Predecessors = "Harita aplikasyon sınır tespiti",
 
-                CriticalDependency = "Ä°ÅŸyeri ve belediye denetimi gereÄŸi Ã§evre ihatasÄ± ve kapÄ± olmadan ÅŸantiyeye makine sokulamaz!",
+                CriticalDependency = "İşyeri ve belediye denetimi gereği çevre ihatası ve kapı olmadan şantiyeye makine sokulamaz!",
 
-                DnaSource = "AdÄ±m 1: Åantiye Ã‡evre Ä°hatasÄ±",
+                DnaSource = "Adım 1: Şantiye Çevre İhatası",
 
                 PlannedStartDate = s02Start,
 
@@ -9615,13 +9614,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Ä°hata panolarÄ±, ankraj profilleri ve raylÄ± kapÄ± mekanizmasÄ±nÄ±n ÅŸantiyeye sevki",
+                    "T-2 İhata panoları, ankraj profilleri ve raylı kapı mekanizmasının şantiyeye sevki",
 
-                    "Direk ankrajlarÄ±nÄ±n sabitlenmesi, Ã§evre panolarÄ±nÄ±n montajÄ± ve raylÄ± giriÅŸ kapÄ±sÄ± montajÄ±",
+                    "Direk ankrajlarının sabitlenmesi, çevre panolarının montajı ve raylı giriş kapısı montajı",
 
-                    "RÃ¼zgar fÄ±rtÄ±na yÃ¼kÃ¼ne karÅŸÄ± payanda rijitliÄŸi ve kilit sistemi kontrolÃ¼",
+                    "Rüzgar fırtına yüküne karşı payanda rijitliği ve kilit sistemi kontrolü",
 
-                    "Åantiye tanÄ±tÄ±m tabelasÄ±, 'Yetkisiz Girilmez' levhalarÄ± ve acil toplanma noktasÄ± tabelasÄ±"
+                    "Şantiye tanıtım tabelası, 'Yetkisiz Girilmez' levhaları ve acil toplanma noktası tabelası"
 
                 )
 
@@ -9629,7 +9628,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-03: Saha YÃ¼zey TemizliÄŸi / Varsa Eski YapÄ± YÄ±kÄ±mÄ± & Moloz BertarafÄ±
+            // S-03: Saha Yüzey Temizliği / Varsa Eski Yapı Yıkımı & Moloz Bertarafı
 
             var s03Start = s02End;
 
@@ -9643,49 +9642,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 3,
 
-                PhaseName = hasDemolition ? "Eski YapÄ± YÄ±kÄ±mÄ±, Enkaz SÃ¶kÃ¼mÃ¼ & Moloz BertarafÄ±" : "Saha YÃ¼zey TemizliÄŸi, Moloz & Ã‡Ã¶p TemizliÄŸi",
+                PhaseName = hasDemolition ? "Eski Yapı Yıkımı, Enkaz Sökümü & Moloz Bertarafı" : "Saha Yüzey Temizliği, Moloz & Çöp Temizliği",
 
                 StageCategory = "Ortak Saha Kurulumu",
 
                 PartIndex = 0,
 
-                PartName = "Åantiye Ortak Saha Kurulumu (TÃ¼m Arsa)",
+                PartName = "Şantiye Ortak Saha Kurulumu (Tüm Arsa)",
 
                 PartBadgeClass = "dark",
 
-                TriggerRule = "Ã‡evre ihata tamamlanÄ±nca temizlik/yÄ±kÄ±m yapÄ±lÄ±r",
+                TriggerRule = "Çevre ihata tamamlanınca temizlik/yıkım yapılır",
 
                 TargetStructureName = "Proje Geneli (Ortak Saha)",
 
-                MaterialTitle = hasDemolition ? "YÄ±kÄ±m KÄ±rÄ±cÄ± UÃ§larÄ±, Toz BastÄ±rma TesisatÄ± ve Moloz Nakliye KamyonlarÄ±" : "YÃ¼zey Temizlik KepÃ§esi ve Moloz TaÅŸÄ±ma KamyonlarÄ±",
+                MaterialTitle = hasDemolition ? "Yıkım Kırıcı Uçları, Toz Bastırma Tesisatı ve Moloz Nakliye Kamyonları" : "Yüzey Temizlik Kepçesi ve Moloz Taşıma Kamyonları",
 
-                MaterialDescription = hasDemolition ? "Mevcut yapÄ±nÄ±n kontrollÃ¼ yÄ±kÄ±mÄ±, hurda ayrÄ±ÅŸtÄ±rma ve molozun dÃ¶kÃ¼m sahasÄ±na nakliyesi." : "BoÅŸ arsa yÃ¼zeyindeki bitki, Ã§Ã¶p, yÃ¼zey atÄ±klarÄ± ve molozlarÄ±n temizlenmesi.",
+                MaterialDescription = hasDemolition ? "Mevcut yapının kontrollü yıkımı, hurda ayrıştırma ve molozun döküm sahasına nakliyesi." : "Boş arsa yüzeyindeki bitki, çöp, yüzey atıkları ve molozların temizlenmesi.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Arsa yÃ¼zey alanÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Arsa yüzey alanından hesaplanacak)",
 
-                SupplierCategory = "Hafriyat & YÄ±kÄ±m FirmasÄ±",
+                SupplierCategory = "Hafriyat & Yıkım Firması",
 
-                LaborTitle = "Saha Temizlik & YÄ±kÄ±m Ekibi",
+                LaborTitle = "Saha Temizlik & Yıkım Ekibi",
 
-                ProfessionName = "YÄ±kÄ±m / Hafriyat Ekibi",
+                ProfessionName = "Yıkım / Hafriyat Ekibi",
 
-                CrewComposition = "1 Formen + 1 EkskavatÃ¶r Op. + 1 Loder Op. + 4 Kamyon ÅofÃ¶rÃ¼",
+                CrewComposition = "1 Formen + 1 Ekskavatör Op. + 1 Loder Op. + 4 Kamyon Şoförü",
 
                 CrewSize = 7,
 
                 DurationDays = hasDemolition ? 5 : 2,
 
-                EquipmentNeeded = "Paletli EkskavatÃ¶r, Loder, 4 Kamyon, Toz BastÄ±rma Su ArazÃ¶zÃ¼",
+                EquipmentNeeded = "Paletli Ekskavatör, Loder, 4 Kamyon, Toz Bastırma Su Arazözü",
 
-                Predecessors = "Ã‡evre ihatasÄ± ve kapÄ± gÃ¼venliÄŸinin saÄŸlanmasÄ±",
+                Predecessors = "Çevre ihatası ve kapı güvenliğinin sağlanması",
 
-                CriticalDependency = "YÄ±kÄ±m varsa elektrik/su/doÄŸalgaz kesme tutanaklarÄ± olmadan iÅŸe baÅŸlanamaz!",
+                CriticalDependency = "Yıkım varsa elektrik/su/doğalgaz kesme tutanakları olmadan işe başlanamaz!",
 
-                DnaSource = "AdÄ±m 1: YÄ±kÄ±m & Temizlik",
+                DnaSource = "Adım 1: Yıkım & Temizlik",
 
                 PlannedStartDate = s03Start,
 
@@ -9693,13 +9692,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Belediye yÄ±kÄ±m/temizlik izinleri ve nakliye fiÅŸleri kontrolÃ¼",
+                    "T-2 Belediye yıkım/temizlik izinleri ve nakliye fişleri kontrolü",
 
-                    "YÃ¼zey temizliÄŸi / kontrollÃ¼ yÄ±kÄ±m ve malzemenin kamyonlara yÃ¼klenmesi",
+                    "Yüzey temizliği / kontrollü yıkım ve malzemenin kamyonlara yüklenmesi",
 
-                    "Arsa kot seviyesinin temizlenmesi ve komÅŸu parsel sÄ±nÄ±r kontrolÃ¼",
+                    "Arsa kot seviyesinin temizlenmesi ve komşu parsel sınır kontrolü",
 
-                    "Toz bastÄ±rma sulamasÄ± ve Ã§evre gÃ¼venlik ÅŸeridi denetimi"
+                    "Toz bastırma sulaması ve çevre güvenlik şeridi denetimi"
 
                 )
 
@@ -9707,7 +9706,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-04: Åantiye GeÃ§ici Elektrik AboneliÄŸi & TMÅ DaÄŸÄ±tÄ±m Panosu
+            // S-04: Şantiye Geçici Elektrik Aboneliği & TMŞ Dağıtım Panosu
 
             var s04Start = s03End;
 
@@ -9721,49 +9720,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 4,
 
-                PhaseName = "Åantiye GeÃ§ici Elektrik AboneliÄŸi & TMÅ DaÄŸÄ±tÄ±m Panosu",
+                PhaseName = "Şantiye Geçici Elektrik Aboneliği & TMŞ Dağıtım Panosu",
 
                 StageCategory = "Ortak Saha Kurulumu",
 
                 PartIndex = 0,
 
-                PartName = "Åantiye Ortak Saha Kurulumu (TÃ¼m Arsa)",
+                PartName = "Şantiye Ortak Saha Kurulumu (Tüm Arsa)",
 
                 PartBadgeClass = "dark",
 
-                TriggerRule = "Saha temizlenince altyapÄ± panosu kurulur",
+                TriggerRule = "Saha temizlenince altyapı panosu kurulur",
 
                 TargetStructureName = "Proje Geneli (Ortak Saha)",
 
-                MaterialTitle = $"{elektrikTipi}, Ana TMÅ DaÄŸÄ±tÄ±m Panosu, KaÃ§ak AkÄ±m RÃ¶leleri ve BakÄ±r Topraklama Ã‡ubuklarÄ±",
+                MaterialTitle = $"{elektrikTipi}, Ana TMŞ Dağıtım Panosu, Kaçak Akım Röleleri ve Bakır Topraklama Çubukları",
 
-                MaterialDescription = "Elektrik daÄŸÄ±tÄ±m kurumundan geÃ§ici inÅŸaat elektriÄŸi baÄŸlantÄ±sÄ±, kilitli sayaÃ§ panosu ve saha daÄŸÄ±tÄ±m kutularÄ±.",
+                MaterialDescription = "Elektrik dağıtım kurumundan geçici inşaat elektriği bağlantısı, kilitli sayaç panosu ve saha dağıtım kutuları.",
 
                 MaterialQuantity = 1,
 
-                MaterialUnit = "TakÄ±m",
+                MaterialUnit = "Takım",
 
-                MaterialFormula = "1 Adet Åantiye Ana Elektrik AltyapÄ± Paketi",
+                MaterialFormula = "1 Adet Şantiye Ana Elektrik Altyapı Paketi",
 
-                SupplierCategory = "Elektrik Tesisat & Pano Ä°malatÃ§Ä±sÄ±",
+                SupplierCategory = "Elektrik Tesisat & Pano İmalatçısı",
 
-                LaborTitle = "Åantiye Elektrik Ekibi",
+                LaborTitle = "Şantiye Elektrik Ekibi",
 
-                ProfessionName = "Elektrik MÃ¼hendisi / TesisatÃ§Ä±sÄ±",
+                ProfessionName = "Elektrik Mühendisi / Tesisatçısı",
 
-                CrewComposition = "1 Elektrik MÃ¼hendisi + 2 Elektrik UstasÄ±",
+                CrewComposition = "1 Elektrik Mühendisi + 2 Elektrik Ustası",
 
                 CrewSize = 3,
 
                 DurationDays = 3,
 
-                EquipmentNeeded = "Topraklama Meger Ã–lÃ§Ã¼m CihazÄ±, Pano Montaj TakÄ±mlarÄ±",
+                EquipmentNeeded = "Topraklama Meger Ölçüm Cihazı, Pano Montaj Takımları",
 
-                Predecessors = "DaÄŸÄ±tÄ±m ÅŸirketi proje onayÄ± ve sayaÃ§ kabulÃ¼",
+                Predecessors = "Dağıtım şirketi proje onayı ve sayaç kabulü",
 
-                CriticalDependency = "300mA ana ve 30mA tali kaÃ§ak akÄ±m rÃ¶leleri olmadan ve topraklama Ã¶lÃ§Ã¼mÃ¼ yapÄ±lmadan ÅŸantiyeye enerji verilemez!",
+                CriticalDependency = "300mA ana ve 30mA tali kaçak akım röleleri olmadan ve topraklama ölçümü yapılmadan şantiyeye enerji verilemez!",
 
-                DnaSource = "AdÄ±m 1: GeÃ§ici Elektrik",
+                DnaSource = "Adım 1: Geçici Elektrik",
 
                 PlannedStartDate = s04Start,
 
@@ -9771,13 +9770,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-3 DaÄŸÄ±tÄ±m ÅŸirketi onaylÄ± proje, geÃ§ici inÅŸaat tarifesi ve sayaÃ§ temini",
+                    "T-3 Dağıtım şirketi onaylı proje, geçici inşaat tarifesi ve sayaç temini",
 
-                    "Kilitli ana TMÅ daÄŸÄ±tÄ±m panosu montajÄ±, bakÄ±r topraklama Ã§ubuklarÄ± Ã§akÄ±mÄ± ve kablolama",
+                    "Kilitli ana TMŞ dağıtım panosu montajı, bakır topraklama çubukları çakımı ve kablolama",
 
-                    "Topraklama meger direnÃ§ testi (maksimum 2 Ohm) ve kaÃ§ak akÄ±m rÃ¶le testi",
+                    "Topraklama meger direnç testi (maksimum 2 Ohm) ve kaçak akım röle testi",
 
-                    "Pano kilit altÄ±na alma, yÃ¼ksek gerilim uyarÄ± levhasÄ± ve 6 kg CO2 yangÄ±n sÃ¶ndÃ¼rme tÃ¼pÃ¼"
+                    "Pano kilit altına alma, yüksek gerilim uyarı levhası ve 6 kg CO2 yangın söndürme tüpü"
 
                 )
 
@@ -9785,7 +9784,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-05: Ä°nÅŸaat ve KullanÄ±m Suyu Temini & Su Deposu / Hidrofor TesisatÄ±
+            // S-05: İnşaat ve Kullanım Suyu Temini & Su Deposu / Hidrofor Tesisatı
 
             var s05Start = s04Start;
 
@@ -9799,49 +9798,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 5,
 
-                PhaseName = "Ä°nÅŸaat ve KullanÄ±m Suyu Temini & Su Deposu / Hidrofor TesisatÄ±",
+                PhaseName = "İnşaat ve Kullanım Suyu Temini & Su Deposu / Hidrofor Tesisatı",
 
                 StageCategory = "Ortak Saha Kurulumu",
 
                 PartIndex = 0,
 
-                PartName = "Åantiye Ortak Saha Kurulumu (TÃ¼m Arsa)",
+                PartName = "Şantiye Ortak Saha Kurulumu (Tüm Arsa)",
 
                 PartBadgeClass = "dark",
 
-                TriggerRule = "Elektrik panosuyla eÅŸ zamanlÄ± kurulur",
+                TriggerRule = "Elektrik panosuyla eş zamanlı kurulur",
 
                 TargetStructureName = "Proje Geneli (Ortak Saha)",
 
-                MaterialTitle = $"{suTipi}, Åantiye Su SayaÃ§ Grubu, DaÄŸÄ±tÄ±m VanalarÄ± ve Don KorumalÄ± Borulama",
+                MaterialTitle = $"{suTipi}, Şantiye Su Sayaç Grubu, Dağıtım Vanaları ve Don Korumalı Borulama",
 
-                MaterialDescription = "Åebeke inÅŸaat suyu aboneliÄŸi, 15 tonluk polietilen/Ã§elik su deposu, otomatik frekans kontrollÃ¼ hidrofor ve ana daÄŸÄ±tÄ±m hattÄ±.",
+                MaterialDescription = "Şebeke inşaat suyu aboneliği, 15 tonluk polietilen/çelik su deposu, otomatik frekans kontrollü hidrofor ve ana dağıtım hattı.",
 
                 MaterialQuantity = 1,
 
-                MaterialUnit = "TakÄ±m",
+                MaterialUnit = "Takım",
 
-                MaterialFormula = "1 Adet Åantiye Su Depolama & Hidrofor Paketi",
+                MaterialFormula = "1 Adet Şantiye Su Depolama & Hidrofor Paketi",
 
-                SupplierCategory = "Su Ä°daresi & SÄ±hhi Tesisat / Pompa Bayisi",
+                SupplierCategory = "Su İdaresi & Sıhhi Tesisat / Pompa Bayisi",
 
-                LaborTitle = "Åantiye Mekanik Tesisat Ekibi",
+                LaborTitle = "Şantiye Mekanik Tesisat Ekibi",
 
-                ProfessionName = "SÄ±hhi Tesisat UstasÄ±",
+                ProfessionName = "Sıhhi Tesisat Ustası",
 
-                CrewComposition = "1 Tesisat Formeni + 2 Tesisat UstasÄ±",
+                CrewComposition = "1 Tesisat Formeni + 2 Tesisat Ustası",
 
                 CrewSize = 3,
 
                 DurationDays = 2,
 
-                EquipmentNeeded = "Boru Kaynak Makinesi, BasÄ±nÃ§ Test PompasÄ±",
+                EquipmentNeeded = "Boru Kaynak Makinesi, Basınç Test Pompası",
 
-                Predecessors = "Su idaresi geÃ§ici inÅŸaat suyu abonelik sÃ¶zleÅŸmesi",
+                Predecessors = "Su idaresi geçici inşaat suyu abonelik sözleşmesi",
 
-                CriticalDependency = "ÅANTÄ°YE ALTIN KURALI: Ä°nÅŸaat suyu ve deposu hazÄ±r olmadan beton dÃ¶kÃ¼lemez ve ÅŸantiye Ã§alÄ±ÅŸamaz!",
+                CriticalDependency = "ŞANTİYE ALTIN KURALI: İnşaat suyu ve deposu hazır olmadan beton dökülemez ve şantiye çalışamaz!",
 
-                DnaSource = "AdÄ±m 1: Åantiye Suyu",
+                DnaSource = "Adım 1: Şantiye Suyu",
 
                 PlannedStartDate = s05Start,
 
@@ -9849,13 +9848,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Su idaresi sayaÃ§ montajÄ± ve ÅŸantiye su deposu nakliyesi",
+                    "T-2 Su idaresi sayaç montajı ve şantiye su deposu nakliyesi",
 
-                    "Su deposu terazileme, hidrofor montajÄ±, ÅŸantiye daÄŸÄ±tÄ±m vanalarÄ± ve test baÄŸlantÄ±sÄ±",
+                    "Su deposu terazileme, hidrofor montajı, şantiye dağıtım vanaları ve test bağlantısı",
 
-                    "Hidrofor basÄ±nÃ§ ayarÄ± (4-6 bar) ve su sÄ±zdÄ±rmazlÄ±k testi",
+                    "Hidrofor basınç ayarı (4-6 bar) ve su sızdırmazlık testi",
 
-                    "Depo taÅŸma drenaj hattÄ± ve kÄ±ÅŸ dÃ¶nemi don koruma izolasyonu"
+                    "Depo taşma drenaj hattı ve kış dönemi don koruma izolasyonu"
 
                 )
 
@@ -9863,7 +9862,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-06: Kanalizasyon BaÄŸlantÄ±sÄ± & Mobil Kimyasal Ä°ÅŸÃ§i WC Kabinleri (Aranan madde 1!)
+            // S-06: Kanalizasyon Bağlantısı & Mobil Kimyasal İşçi WC Kabinleri (Aranan madde 1!)
 
             var s06Start = s05Start;
 
@@ -9877,49 +9876,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 6,
 
-                PhaseName = "Kanalizasyon BaÄŸlantÄ±sÄ± & Mobil Kimyasal Ä°ÅŸÃ§i WC Kabinleri",
+                PhaseName = "Kanalizasyon Bağlantısı & Mobil Kimyasal İşçi WC Kabinleri",
 
                 StageCategory = "Ortak Saha Kurulumu",
 
                 PartIndex = 0,
 
-                PartName = "Åantiye Ortak Saha Kurulumu (TÃ¼m Arsa)",
+                PartName = "Şantiye Ortak Saha Kurulumu (Tüm Arsa)",
 
                 PartBadgeClass = "dark",
 
-                TriggerRule = "Su hattÄ± ile birlikte kurulur",
+                TriggerRule = "Su hattı ile birlikte kurulur",
 
                 TargetStructureName = "Proje Geneli (Ortak Saha)",
 
-                MaterialTitle = "Mobil Foseptik / Kimyasal WC Kabinleri, 110-150mm PVC Kanalizasyon BorularÄ±, Menhol ve Ã‡ekvalf",
+                MaterialTitle = "Mobil Foseptik / Kimyasal WC Kabinleri, 110-150mm PVC Kanalizasyon Boruları, Menhol ve Çekvalf",
 
-                MaterialDescription = "Åantiye personeli iÃ§in hijyenik kimyasal mobil tuvalet kabinleri veya belediye kanalizasyon ana hattÄ±na Ã§ekvalfli deÅŸarj baÄŸlantÄ±sÄ±.",
+                MaterialDescription = "Şantiye personeli için hijyenik kimyasal mobil tuvalet kabinleri veya belediye kanalizasyon ana hattına çekvalfli deşarj bağlantısı.",
 
                 MaterialQuantity = 2,
 
                 MaterialUnit = "Kabin / Hat",
 
-                MaterialFormula = "2 Adet Mobil WC Kabini + Ana Åebeke AtÄ±k Su BaÄŸlantÄ±sÄ±",
+                MaterialFormula = "2 Adet Mobil WC Kabini + Ana Şebeke Atık Su Bağlantısı",
 
-                SupplierCategory = "Mobil WC Kiralama / SÄ±hhi Tesisat & AltyapÄ± TedarikÃ§isi",
+                SupplierCategory = "Mobil WC Kiralama / Sıhhi Tesisat & Altyapı Tedarikçisi",
 
-                LaborTitle = "AltyapÄ± & Kanalizasyon Ekibi",
+                LaborTitle = "Altyapı & Kanalizasyon Ekibi",
 
-                ProfessionName = "AltyapÄ± / SÄ±hhi Tesisat UstasÄ±",
+                ProfessionName = "Altyapı / Sıhhi Tesisat Ustası",
 
-                CrewComposition = "1 Tesisat UstasÄ± + 2 AltyapÄ± Ä°ÅŸÃ§isi",
+                CrewComposition = "1 Tesisat Ustası + 2 Altyapı İşçisi",
 
                 CrewSize = 3,
 
                 DurationDays = 2,
 
-                EquipmentNeeded = "Kanal AÃ§ma / Mini KepÃ§e, Boru Kaynak AparatlarÄ±",
+                EquipmentNeeded = "Kanal Açma / Mini Kepçe, Boru Kaynak Aparatları",
 
-                Predecessors = "Belediye kanalizasyon kotu ve deÅŸarj izni",
+                Predecessors = "Belediye kanalizasyon kotu ve deşarj izni",
 
-                CriticalDependency = "Ä°ÅŸ saÄŸlÄ±ÄŸÄ± ve gÃ¼venliÄŸi kanunu uyarÄ±nca ÅŸantiye personeli iÃ§in hijyenik WC ve atÄ±k su baÄŸlantÄ±sÄ± kurulmadan Ã§alÄ±ÅŸma baÅŸlatÄ±lamaz!",
+                CriticalDependency = "İş sağlığı ve güvenliği kanunu uyarınca şantiye personeli için hijyenik WC ve atık su bağlantısı kurulmadan çalışma başlatılamaz!",
 
-                DnaSource = "Ä°SG ve Åantiye Tesisat StandartlarÄ± (AdÄ±m 1)",
+                DnaSource = "İSG ve Şantiye Tesisat Standartları (Adım 1)",
 
                 PlannedStartDate = s06Start,
 
@@ -9927,13 +9926,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Belediye atÄ±k su baÄŸlantÄ± izinleri ve kimyasal WC kabinlerinin ÅŸantiyeye sevki",
+                    "T-2 Belediye atık su bağlantı izinleri ve kimyasal WC kabinlerinin şantiyeye sevki",
 
-                    "Kanalizasyon menhol baÄŸlantÄ±sÄ±, Ã§ekvalf montajÄ± ve mobil WC kabinlerinin kurulumu",
+                    "Kanalizasyon menhol bağlantısı, çekvalf montajı ve mobil WC kabinlerinin kurulumu",
 
-                    "Su akÄ±ÅŸ eÄŸimi ve geri tepme Ã¶nleyici Ã§ekvalf sÄ±zdÄ±rmazlÄ±k kontrolÃ¼",
+                    "Su akış eğimi ve geri tepme önleyici çekvalf sızdırmazlık kontrolü",
 
-                    "Hijyen dezenfeksiyon malzemeleri, sÄ±vÄ± sabunluklar ve dÃ¼zenli vidanjÃ¶r temizlik protokolÃ¼"
+                    "Hijyen dezenfeksiyon malzemeleri, sıvı sabunluklar ve düzenli vidanjör temizlik protokolü"
 
                 )
 
@@ -9941,7 +9940,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-07: Åantiye KampÄ± & Mobilizasyon: Ofis, Yatakhane, Yemekhane & Soyunma Konteynerleri (Aranan madde 2!)
+            // S-07: Şantiye Kampı & Mobilizasyon: Ofis, Yatakhane, Yemekhane & Soyunma Konteynerleri (Aranan madde 2!)
 
             var s07Start = s06End;
 
@@ -9955,49 +9954,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 7,
 
-                PhaseName = "Åantiye KampÄ± & Mobilizasyon: Ofis, Yatakhane, Yemekhane & Soyunma Konteynerleri",
+                PhaseName = "Şantiye Kampı & Mobilizasyon: Ofis, Yatakhane, Yemekhane & Soyunma Konteynerleri",
 
                 StageCategory = "Ortak Saha Kurulumu",
 
                 PartIndex = 0,
 
-                PartName = "Åantiye Ortak Saha Kurulumu (TÃ¼m Arsa)",
+                PartName = "Şantiye Ortak Saha Kurulumu (Tüm Arsa)",
 
                 PartBadgeClass = "dark",
 
-                TriggerRule = "Saha altyapÄ±sÄ± hazÄ±r olunca konteynerler yerleÅŸtirilir",
+                TriggerRule = "Saha altyapısı hazır olunca konteynerler yerleştirilir",
 
                 TargetStructureName = "Proje Geneli (Ortak Saha)",
 
-                MaterialTitle = "SandviÃ§ Panel Åantiye Konteynerleri (Ofis, Yatakhane, Yemekhane, DuÅŸ/Soyunma)",
+                MaterialTitle = "Sandviç Panel Şantiye Konteynerleri (Ofis, Yatakhane, Yemekhane, Duş/Soyunma)",
 
-                MaterialDescription = "YÃ¶netim ofisi, teknik ofis, iÅŸÃ§i yatakhane ve dinlenme Ã¼niteleri, yemekhane masalarÄ± ve ranzalar.",
+                MaterialDescription = "Yönetim ofisi, teknik ofis, işçi yatakhane ve dinlenme üniteleri, yemekhane masaları ve ranzalar.",
 
                 MaterialQuantity = 3,
 
-                MaterialUnit = "Ãœnite",
+                MaterialUnit = "Ünite",
 
-                MaterialFormula = "3 Adet SandviÃ§ Panel YaÅŸam ve YÃ¶netim Konteyneri",
+                MaterialFormula = "3 Adet Sandviç Panel Yaşam ve Yönetim Konteyneri",
 
-                SupplierCategory = "Prefabrik YapÄ± & Åantiye Konteyner Ãœreticisi",
+                SupplierCategory = "Prefabrik Yapı & Şantiye Konteyner Üreticisi",
 
                 LaborTitle = "Mobilizasyon Kurulum Ekibi",
 
-                ProfessionName = "Prefabrik / Konteyner Montaj UstasÄ±",
+                ProfessionName = "Prefabrik / Konteyner Montaj Ustası",
 
-                CrewComposition = "1 Mobil VinÃ§ OperatÃ¶rÃ¼ + 3 Montaj UstasÄ±",
+                CrewComposition = "1 Mobil Vinç Operatörü + 3 Montaj Ustası",
 
                 CrewSize = 4,
 
                 DurationDays = 3,
 
-                EquipmentNeeded = "Mobil VinÃ§, Lazer Terazi, Ã‡elik BaÄŸlantÄ± ElemanlarÄ±",
+                EquipmentNeeded = "Mobil Vinç, Lazer Terazi, Çelik Bağlantı Elemanları",
 
-                Predecessors = "Konteyner altÄ± mÄ±cÄ±r/grobeton zemin platformunun hazÄ±rlanmasÄ±",
+                Predecessors = "Konteyner altı mıcır/grobeton zemin platformunun hazırlanması",
 
-                CriticalDependency = "KadrolarÄ±n yatma, yemek ve barÄ±nma alanlarÄ± kurulmadan ÅŸantiyeye usta ve iÅŸÃ§i kabul edilemez!",
+                CriticalDependency = "Kadroların yatma, yemek ve barınma alanları kurulmadan şantiyeye usta ve işçi kabul edilemez!",
 
-                DnaSource = "Åantiye Mobilizasyon StandartlarÄ± (AdÄ±m 1)",
+                DnaSource = "Şantiye Mobilizasyon Standartları (Adım 1)",
 
                 PlannedStartDate = s07Start,
 
@@ -10005,13 +10004,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-3 Konteyner zemin takozlarÄ±, elektrik/su sortileri ve vinÃ§ sahasÄ± hazÄ±rlÄ±ÄŸÄ±",
+                    "T-3 Konteyner zemin takozları, elektrik/su sortileri ve vinç sahası hazırlığı",
 
-                    "Konteynerlerin vinÃ§ ile indirilmesi, terazilenmesi, elektrik ve temiz su baÄŸlantÄ±larÄ±nÄ±n yapÄ±lmasÄ±",
+                    "Konteynerlerin vinç ile indirilmesi, terazilenmesi, elektrik ve temiz su bağlantılarının yapılması",
 
-                    "Pencere/kapÄ± yalÄ±tÄ±mlarÄ±, klimalar ve aydÄ±nlatma linye kontrolleri",
+                    "Pencere/kapı yalıtımları, klimalar ve aydınlatma linye kontrolleri",
 
-                    "Acil toplanma alanÄ± krokisi, ilk yardÄ±m ecza dolabÄ± ve yangÄ±n sÃ¶ndÃ¼rme tÃ¼pleri yerleÅŸimi"
+                    "Acil toplanma alanı krokisi, ilk yardım ecza dolabı ve yangın söndürme tüpleri yerleşimi"
 
                 )
 
@@ -10019,7 +10018,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // S-08: Åantiye Ã‡evre AydÄ±nlatmasÄ±, GÃ¼venlik KulÃ¼besi & 7/24 Mobil IP Kamera Sistemi
+            // S-08: Şantiye Çevre Aydınlatması, Güvenlik Kulübesi & 7/24 Mobil IP Kamera Sistemi
 
             var s08Start = s07End;
 
@@ -10033,49 +10032,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 8,
 
-                PhaseName = "Åantiye Ã‡evre AydÄ±nlatmasÄ±, GÃ¼venlik KulÃ¼besi & 7/24 Mobil IP Kamera Sistemi",
+                PhaseName = "Şantiye Çevre Aydınlatması, Güvenlik Kulübesi & 7/24 Mobil IP Kamera Sistemi",
 
                 StageCategory = "Ortak Saha Kurulumu",
 
                 PartIndex = 0,
 
-                PartName = "Åantiye Ortak Saha Kurulumu (TÃ¼m Arsa)",
+                PartName = "Şantiye Ortak Saha Kurulumu (Tüm Arsa)",
 
                 PartBadgeClass = "dark",
 
-                TriggerRule = "Mobilizasyon tamamlanÄ±nca gÃ¼venlik devreye alÄ±nÄ±r",
+                TriggerRule = "Mobilizasyon tamamlanınca güvenlik devreye alınır",
 
                 TargetStructureName = "Proje Geneli (Ortak Saha)",
 
-                MaterialTitle = "LED Saha ProjektÃ¶rleri, GÃ¼venlik BekÃ§i KulÃ¼besi, Gece GÃ¶rÃ¼ÅŸlÃ¼ 4K IP Kameralar ve 4G NVR KayÄ±t Ãœnitesi",
+                MaterialTitle = "LED Saha Projektörleri, Güvenlik Bekçi Kulübesi, Gece Görüşlü 4K IP Kameralar ve 4G NVR Kayıt Ünitesi",
 
-                MaterialDescription = "GiriÅŸ kapÄ±sÄ± gÃ¼venlik kabini, Ã§evre ihata Ã¼zeri LED aydÄ±nlatmalar, ÅŸantiye alanÄ±nÄ± izleyen yÃ¼ksek Ã§Ã¶zÃ¼nÃ¼rlÃ¼klÃ¼ IP gÃ¼venlik kameralarÄ±.",
+                MaterialDescription = "Giriş kapısı güvenlik kabini, çevre ihata üzeri LED aydınlatmalar, şantiye alanını izleyen yüksek çözünürlüklü IP güvenlik kameraları.",
 
                 MaterialQuantity = 1,
 
                 MaterialUnit = "Sistem",
 
-                MaterialFormula = "1 TakÄ±m 7/24 Åantiye Kamera & GÃ¼venlik AydÄ±nlatma Paketi",
+                MaterialFormula = "1 Takım 7/24 Şantiye Kamera & Güvenlik Aydınlatma Paketi",
 
-                SupplierCategory = "GÃ¼venlik Sistemleri & Elektrik ToptancÄ±sÄ±",
+                SupplierCategory = "Güvenlik Sistemleri & Elektrik Toptancısı",
 
-                LaborTitle = "GÃ¼venlik & Kamera Montaj Ekibi",
+                LaborTitle = "Güvenlik & Kamera Montaj Ekibi",
 
-                ProfessionName = "ZayÄ±f AkÄ±m & Kamera Teknisyeni",
+                ProfessionName = "Zayıf Akım & Kamera Teknisyeni",
 
-                CrewComposition = "1 GÃ¼venlik Sistemleri Teknisyeni + 2 ElektrikÃ§i",
+                CrewComposition = "1 Güvenlik Sistemleri Teknisyeni + 2 Elektrikçi",
 
                 CrewSize = 3,
 
                 DurationDays = 2,
 
-                EquipmentNeeded = "Merdiven / Platform, UTP Test CihazÄ±, Lazer Hizalama",
+                EquipmentNeeded = "Merdiven / Platform, UTP Test Cihazı, Lazer Hizalama",
 
-                Predecessors = "Ã‡evre ihatasÄ± ve ÅŸantiye ana elektrik panosu kurulumu",
+                Predecessors = "Çevre ihatası ve şantiye ana elektrik panosu kurulumu",
 
-                CriticalDependency = "Gece aydÄ±nlatmasÄ± ve kameralar aktif olmadan ÅŸantiye sahasÄ±na deÄŸerli demir, kablo ve inÅŸaat malzemesi indirilemez!",
+                CriticalDependency = "Gece aydınlatması ve kameralar aktif olmadan şantiye sahasına değerli demir, kablo ve inşaat malzemesi indirilemez!",
 
-                DnaSource = "Åantiye GÃ¼venlik StandartlarÄ± (AdÄ±m 1)",
+                DnaSource = "Şantiye Güvenlik Standartları (Adım 1)",
 
                 PlannedStartDate = s08Start,
 
@@ -10083,13 +10082,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Kamera kÃ¶r nokta analizi, projektÃ¶r direkleri ve kablo kanallarÄ±nÄ±n Ã§ekilmesi",
+                    "T-2 Kamera kör nokta analizi, projektör direkleri ve kablo kanallarının çekilmesi",
 
-                    "IP kameralarÄ±n direklere montajÄ±, NVR kayÄ±t cihazÄ± kurulumu ve 4G uzaktan izleme aktivasyonu",
+                    "IP kameraların direklere montajı, NVR kayıt cihazı kurulumu ve 4G uzaktan izleme aktivasyonu",
 
-                    "Gece gÃ¶rÃ¼ÅŸ testi, projektÃ¶r aydÄ±nlatma lÃ¼ks seviyesi ve hareket algÄ±lama uyarÄ± testi",
+                    "Gece görüş testi, projektör aydınlatma lüks seviyesi ve hareket algılama uyarı testi",
 
-                    "'7/24 GÃ¼venlik KamerasÄ±yla Ä°zlenmektedir' uyarÄ± levhalarÄ± ve gece vardiya gÃ¼venlik nÃ¶bet defteri"
+                    "'7/24 Güvenlik Kamerasıyla İzlenmektedir' uyarı levhaları ve gece vardiya güvenlik nöbet defteri"
 
                 )
 
@@ -10117,7 +10116,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // P-01: BahÃ§e AltyapÄ±sÄ±, Otomatik Sulama TesisatÄ± & Toprak Dolgusu
+            // P-01: Bahçe Altyapısı, Otomatik Sulama Tesisatı & Toprak Dolgusu
 
             var p01Start = curDate;
 
@@ -10131,49 +10130,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 1,
 
-                PhaseName = "BahÃ§e AltyapÄ±sÄ±, Otomatik Sulama TesisatÄ± & Toprak Dolgusu",
+                PhaseName = "Bahçe Altyapısı, Otomatik Sulama Tesisatı & Toprak Dolgusu",
 
-                StageCategory = "Site Ã‡evre & DÄ±ÅŸ Saha",
+                StageCategory = "Site Çevre & Dış Saha",
 
                 PartIndex = 5,
 
-                PartName = "Proje Teslimi & Ortak DÄ±ÅŸ Alanlar",
+                PartName = "Proje Teslimi & Ortak Dış Alanlar",
 
                 PartBadgeClass = "secondary",
 
-                TriggerRule = "Kule vinÃ§ sÃ¶kÃ¼lÃ¼p aÄŸÄ±r makineler sahadan Ã§Ä±kÄ±nca baÅŸlar",
+                TriggerRule = "Kule vinç sökülüp ağır makineler sahadan çıkınca başlar",
 
-                TargetStructureName = "Proje Geneli (DÄ±ÅŸ Saha)",
+                TargetStructureName = "Proje Geneli (Dış Saha)",
 
-                MaterialTitle = "BahÃ§e Drenaj BorularÄ±, Otomatik Sulama Solenoid VanalarÄ±, Damlama HatlarÄ± ve ElenmiÅŸ Bitkisel Toprak",
+                MaterialTitle = "Bahçe Drenaj Boruları, Otomatik Sulama Solenoid Vanaları, Damlama Hatları ve Elenmiş Bitkisel Toprak",
 
-                MaterialDescription = "Saha Ã§evre drenajÄ±, otomatik zaman ayarlÄ± sulama borulamasÄ±, gÃ¼breli bitkisel toprak serimi ve tesviyesi.",
+                MaterialDescription = "Saha çevre drenajı, otomatik zaman ayarlı sulama borulaması, gübreli bitkisel toprak serimi ve tesviyesi.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Vaziyet planÄ± peyzaj alanÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Vaziyet planı peyzaj alanından hesaplanacak)",
 
-                SupplierCategory = "Peyzaj FidanlÄ±ÄŸÄ± & Sulama Sistemleri Bayisi",
+                SupplierCategory = "Peyzaj Fidanlığı & Sulama Sistemleri Bayisi",
 
-                LaborTitle = "BahÃ§e AltyapÄ± ve Toprak DÃ¼zenleme Ekibi",
+                LaborTitle = "Bahçe Altyapı ve Toprak Düzenleme Ekibi",
 
-                ProfessionName = "Peyzaj & Sulama UstasÄ±",
+                ProfessionName = "Peyzaj & Sulama Ustası",
 
-                CrewComposition = "1 Peyzaj MÃ¼hendisi + 4 BahÃ§Ä±van / AltyapÄ± Ä°ÅŸÃ§isi",
+                CrewComposition = "1 Peyzaj Mühendisi + 4 Bahçıvan / Altyapı İşçisi",
 
                 CrewSize = 5,
 
                 DurationDays = 7,
 
-                EquipmentNeeded = "Mini KepÃ§e, KompaktÃ¶r, Toprak TÄ±rmÄ±ÄŸÄ±",
+                EquipmentNeeded = "Mini Kepçe, Kompaktör, Toprak Tırmığı",
 
-                Predecessors = "Bina dÄ±ÅŸ cephe iskelelerinin sÃ¶kÃ¼lmesi ve ÅŸantiye sahasÄ±nÄ±n molozlardan arÄ±ndÄ±rÄ±lmasÄ±",
+                Predecessors = "Bina dış cephe iskelelerinin sökülmesi ve şantiye sahasının molozlardan arındırılması",
 
-                CriticalDependency = "AÄŸÄ±r iÅŸ makineleri ve kule vinÃ§ sahadan ayrÄ±lmadan toprak dolgusu ve sulama borularÄ± dÃ¶ÅŸenemez!",
+                CriticalDependency = "Ağır iş makineleri ve kule vinç sahadan ayrılmadan toprak dolgusu ve sulama boruları döşenemez!",
 
-                DnaSource = "AdÄ±m 9: DÄ±ÅŸ Ã‡evre & Peyzaj",
+                DnaSource = "Adım 9: Dış Çevre & Peyzaj",
 
                 PlannedStartDate = p01Start,
 
@@ -10181,13 +10180,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-3 Vaziyet kot planÄ±, drenaj gÃ¼zergahÄ± ve bitkisel toprak sevki",
+                    "T-3 Vaziyet kot planı, drenaj güzergahı ve bitkisel toprak sevki",
 
-                    "Drenaj borularÄ±nÄ±n dÃ¶ÅŸenmesi, otomatik sulama borulamasÄ± ve toprak tesviyesi",
+                    "Drenaj borularının döşenmesi, otomatik sulama borulaması ve toprak tesviyesi",
 
-                    "Sulama hatlarÄ± basÄ±nÃ§ testi ve drenaj su tahliye eÄŸimi kontrolÃ¼",
+                    "Sulama hatları basınç testi ve drenaj su tahliye eğimi kontrolü",
 
-                    "Hendek kenarlarÄ± gÃ¼venlik ÅŸeridi ve toz bastÄ±rma sulamasÄ±"
+                    "Hendek kenarları güvenlik şeridi ve toz bastırma sulaması"
 
                 )
 
@@ -10195,7 +10194,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // P-02: Peyzaj DÃ¼zenlemesi, Ã‡im Alanlar, AÄŸaÃ§landÄ±rma & Ã‡iÃ§eklendirme
+            // P-02: Peyzaj Düzenlemesi, Çim Alanlar, Ağaçlandırma & Çiçeklendirme
 
             var p02Start = p01End;
 
@@ -10209,49 +10208,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 2,
 
-                PhaseName = "Peyzaj DÃ¼zenlemesi, Ã‡im Alanlar, AÄŸaÃ§landÄ±rma & Ã‡iÃ§eklendirme",
+                PhaseName = "Peyzaj Düzenlemesi, Çim Alanlar, Ağaçlandırma & Çiçeklendirme",
 
-                StageCategory = "Site Ã‡evre & DÄ±ÅŸ Saha",
+                StageCategory = "Site Çevre & Dış Saha",
 
                 PartIndex = 5,
 
-                PartName = "Proje Teslimi & Ortak DÄ±ÅŸ Alanlar",
+                PartName = "Proje Teslimi & Ortak Dış Alanlar",
 
                 PartBadgeClass = "secondary",
 
-                TriggerRule = "Toprak dolgusu ve sulama hazÄ±r olunca uygulanÄ±r",
+                TriggerRule = "Toprak dolgusu ve sulama hazır olunca uygulanır",
 
-                TargetStructureName = "Proje Geneli (DÄ±ÅŸ Saha)",
+                TargetStructureName = "Proje Geneli (Dış Saha)",
 
-                MaterialTitle = "Rulo Ã‡im (HazÄ±r Ã‡im KalÄ±plarÄ±), YetiÅŸkin Ä°breli/YapraklÄ± AÄŸaÃ§lar, Ã‡alÄ± GruplarÄ± ve Mevsimlik Ã‡iÃ§ekler",
+                MaterialTitle = "Rulo Çim (Hazır Çim Kalıpları), Yetişkin İbreli/Yapraklı Ağaçlar, Çalı Grupları ve Mevsimlik Çiçekler",
 
-                MaterialDescription = "Peyzaj projesine uygun yetiÅŸkin aÄŸaÃ§ dikimi, Ã§alÄ± Ã§itleri, Ã§iÃ§ek tarhlarÄ± ve preslenmiÅŸ rulo Ã§im serimi.",
+                MaterialDescription = "Peyzaj projesine uygun yetişkin ağaç dikimi, çalı çitleri, çiçek tarhları ve preslenmiş rulo çim serimi.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (YeÅŸil alan metrajlarÄ±ndan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Yeşil alan metrajlarından hesaplanacak)",
 
-                SupplierCategory = "FidanlÄ±k & Peyzaj Botanik Merkezi",
+                SupplierCategory = "Fidanlık & Peyzaj Botanik Merkezi",
 
-                LaborTitle = "Botanik & BahÃ§Ä±vanlÄ±k Ekibi",
+                LaborTitle = "Botanik & Bahçıvanlık Ekibi",
 
-                ProfessionName = "Peyzaj MimarÄ± / BahÃ§Ä±van",
+                ProfessionName = "Peyzaj Mimarı / Bahçıvan",
 
-                CrewComposition = "1 Peyzaj MimarÄ± + 6 BahÃ§Ä±van",
+                CrewComposition = "1 Peyzaj Mimarı + 6 Bahçıvan",
 
                 CrewSize = 7,
 
                 DurationDays = 8,
 
-                EquipmentNeeded = "Ã‡im Silindiri, Fidan Dikme AparatlarÄ±, Ã‡im HavalandÄ±rma",
+                EquipmentNeeded = "Çim Silindiri, Fidan Dikme Aparatları, Çim Havalandırma",
 
-                Predecessors = "Otomatik sulama tesisatÄ±nÄ±n aktif Ã§alÄ±ÅŸÄ±r durumda olmasÄ±",
+                Predecessors = "Otomatik sulama tesisatının aktif çalışır durumda olması",
 
-                CriticalDependency = "Rulo Ã§im serildiÄŸi ilk 10 gÃ¼n boyunca sabah ve akÅŸam otomatik sulama aksatÄ±lmamalÄ±dÄ±r!",
+                CriticalDependency = "Rulo çim serildiği ilk 10 gün boyunca sabah ve akşam otomatik sulama aksatılmamalıdır!",
 
-                DnaSource = "AdÄ±m 9: DÄ±ÅŸ Ã‡evre & Peyzaj",
+                DnaSource = "Adım 9: Dış Çevre & Peyzaj",
 
                 PlannedStartDate = p02Start,
 
@@ -10259,13 +10258,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Fidan kÃ¶k kontrolÃ¼, rulo Ã§im tazelik kontrolÃ¼ ve gÃ¼bre hazÄ±rlÄ±ÄŸÄ±",
+                    "T-2 Fidan kök kontrolü, rulo çim tazelik kontrolü ve gübre hazırlığı",
 
-                    "AÄŸaÃ§ Ã§ukurlarÄ±nÄ±n aÃ§Ä±lmasÄ±, kazÄ±klama/baÄŸlama, Ã§alÄ± dikimi ve rulo Ã§im serme",
+                    "Ağaç çukurlarının açılması, kazıklama/bağlama, çalı dikimi ve rulo çim serme",
 
-                    "Ã‡im silindirleme dÃ¼zgÃ¼nlÃ¼ÄŸÃ¼ ve ilk can suyu sulama kontrolÃ¼",
+                    "Çim silindirleme düzgünlüğü ve ilk can suyu sulama kontrolü",
 
-                    "AÄŸÄ±r aÄŸaÃ§ indirmelerinde halat gÃ¼venliÄŸi ve ergonomik taÅŸÄ±ma"
+                    "Ağır ağaç indirmelerinde halat güvenliği ve ergonomik taşıma"
 
                 )
 
@@ -10273,7 +10272,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // P-03: Ã‡ocuk Oyun ParkÄ± & KauÃ§uk Zemin Ä°malatÄ±
+            // P-03: Çocuk Oyun Parkı & Kauçuk Zemin İmalatı
 
             var p03Start = p02Start.AddDays(2);
 
@@ -10287,49 +10286,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 3,
 
-                PhaseName = "Ã‡ocuk Oyun ParkÄ± & KauÃ§uk Zemin Ä°malatÄ±",
+                PhaseName = "Çocuk Oyun Parkı & Kauçuk Zemin İmalatı",
 
-                StageCategory = "Site Ã‡evre & DÄ±ÅŸ Saha",
+                StageCategory = "Site Çevre & Dış Saha",
 
                 PartIndex = 5,
 
-                PartName = "Proje Teslimi & Ortak DÄ±ÅŸ Alanlar",
+                PartName = "Proje Teslimi & Ortak Dış Alanlar",
 
                 PartBadgeClass = "secondary",
 
-                TriggerRule = "Peyzaj zemin betonlarÄ± dÃ¶kÃ¼lÃ¼nce kurulur",
+                TriggerRule = "Peyzaj zemin betonları dökülünce kurulur",
 
-                TargetStructureName = "Proje Geneli (DÄ±ÅŸ Saha)",
+                TargetStructureName = "Proje Geneli (Dış Saha)",
 
-                MaterialTitle = "TSE EN 1176 SertifikalÄ± ModÃ¼ler Ã‡ocuk Oyun Grubu, SalÄ±ncak, KaydÄ±rak ve 40mm EPDM KauÃ§uk Zemin Karo",
+                MaterialTitle = "TSE EN 1176 Sertifikalı Modüler Çocuk Oyun Grubu, Salıncak, Kaydırak ve 40mm EPDM Kauçuk Zemin Karo",
 
-                MaterialDescription = "Darbe emici kauÃ§uk zemin kaplamasÄ±, statik ankrajlÄ± kaydÄ±raklÄ± oyun kulesi, salÄ±ncaklar ve zÄ±pzÄ±plar.",
+                MaterialDescription = "Darbe emici kauçuk zemin kaplaması, statik ankrajlı kaydıraklı oyun kulesi, salıncaklar ve zıpzıplar.",
 
                 MaterialQuantity = 1,
 
-                MaterialUnit = "TakÄ±m",
+                MaterialUnit = "Takım",
 
-                MaterialFormula = "1 TakÄ±m Ã‡ocuk Oyun ParkÄ± ve GÃ¼venlikli KauÃ§uk Zemin",
+                MaterialFormula = "1 Takım Çocuk Oyun Parkı ve Güvenlikli Kauçuk Zemin",
 
-                SupplierCategory = "Ã‡ocuk ParkÄ± & Kent MobilyalarÄ± Ãœreticisi",
+                SupplierCategory = "Çocuk Parkı & Kent Mobilyaları Üreticisi",
 
-                LaborTitle = "Oyun ParkÄ± Montaj Ekibi",
+                LaborTitle = "Oyun Parkı Montaj Ekibi",
 
-                ProfessionName = "Kent MobilyalarÄ± Montaj UstasÄ±",
+                ProfessionName = "Kent Mobilyaları Montaj Ustası",
 
-                CrewComposition = "1 Montaj Formeni + 3 Montaj UstasÄ±",
+                CrewComposition = "1 Montaj Formeni + 3 Montaj Ustası",
 
                 CrewSize = 4,
 
                 DurationDays = 5,
 
-                EquipmentNeeded = "Ankraj MatkaplarÄ±, PoliÃ¼retan YapÄ±ÅŸtÄ±rÄ±cÄ± RulolarÄ±",
+                EquipmentNeeded = "Ankraj Matkapları, Poliüretan Yapıştırıcı Ruloları",
 
-                Predecessors = "Oyun alanÄ± alt beton plaÄŸÄ±nÄ±n dÃ¶kÃ¼lmesi ve kurumasÄ±",
+                Predecessors = "Oyun alanı alt beton plağının dökülmesi ve kuruması",
 
-                CriticalDependency = "TSE EN 1176-1177 Ã§ocuk gÃ¼venlik ve dÃ¼ÅŸme yÃ¼ksekliÄŸi standartlarÄ±na uygun olmayan ekipman kabul edilemez!",
+                CriticalDependency = "TSE EN 1176-1177 çocuk güvenlik ve düşme yüksekliği standartlarına uygun olmayan ekipman kabul edilemez!",
 
-                DnaSource = "AdÄ±m 9: Sosyal DonatÄ±lar (Ã‡ocuk ParkÄ±)",
+                DnaSource = "Adım 9: Sosyal Donatılar (Çocuk Parkı)",
 
                 PlannedStartDate = p03Start,
 
@@ -10337,13 +10336,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 TSE gÃ¼venlik sertifikasÄ± kontrolÃ¼, oyun elemanlarÄ± ve kauÃ§uk karolarÄ±n sevki",
+                    "T-2 TSE güvenlik sertifikası kontrolü, oyun elemanları ve kauçuk karoların sevki",
 
-                    "Zemin alt betonu Ã¼zerine kauÃ§uk yapÄ±ÅŸtÄ±rma ve oyun kulesi ankraj montajÄ±",
+                    "Zemin alt betonu üzerine kauçuk yapıştırma ve oyun kulesi ankraj montajı",
 
-                    "Darbe emicilik testi, cÄ±vata baÅŸÄ± plastik kapaklarÄ± ve salÄ±ncak zincir kontrolÃ¼",
+                    "Darbe emicilik testi, cıvata başı plastik kapakları ve salıncak zincir kontrolü",
 
-                    "Ã‡ocuk gÃ¼venlik uyarÄ± tabelalarÄ± ve yaÅŸ grubu etiketleri montajÄ±"
+                    "Çocuk güvenlik uyarı tabelaları ve yaş grubu etiketleri montajı"
 
                 )
 
@@ -10351,7 +10350,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // P-04: AhÅŸap Kamelyalar, Banklar & Dinlenme AlanlarÄ±
+            // P-04: Ahşap Kamelyalar, Banklar & Dinlenme Alanları
 
             var p04Start = p03Start.AddDays(1);
 
@@ -10365,49 +10364,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 4,
 
-                PhaseName = "AhÅŸap Kamelyalar, Banklar & Dinlenme AlanlarÄ±",
+                PhaseName = "Ahşap Kamelyalar, Banklar & Dinlenme Alanları",
 
-                StageCategory = "Site Ã‡evre & DÄ±ÅŸ Saha",
+                StageCategory = "Site Çevre & Dış Saha",
 
                 PartIndex = 5,
 
-                PartName = "Proje Teslimi & Ortak DÄ±ÅŸ Alanlar",
+                PartName = "Proje Teslimi & Ortak Dış Alanlar",
 
                 PartBadgeClass = "secondary",
 
-                TriggerRule = "Peyzaj sert zeminleri tamamlanÄ±nca monte edilir",
+                TriggerRule = "Peyzaj sert zeminleri tamamlanınca monte edilir",
 
-                TargetStructureName = "Proje Geneli (DÄ±ÅŸ Saha)",
+                TargetStructureName = "Proje Geneli (Dış Saha)",
 
-                MaterialTitle = "Emprenyeli Ã‡am AhÅŸap Kamelya (Ã‡ardak), DÃ¶kÃ¼m AyaklÄ± AhÅŸap Park BanklarÄ± ve Ã‡Ã¶p KovalarÄ±",
+                MaterialTitle = "Emprenyeli Çam Ahşap Kamelya (Çardak), Döküm Ayaklı Ahşap Park Bankları ve Çöp Kovaları",
 
-                MaterialDescription = "Site sakinleri dinlenme Ã§ardaklarÄ±, gÃ¶lgelikler, bahÃ§e oturma banklarÄ± ve Ã§evre Ã§Ã¶p kutularÄ± montajÄ±.",
+                MaterialDescription = "Site sakinleri dinlenme çardakları, gölgelikler, bahçe oturma bankları ve çevre çöp kutuları montajı.",
 
                 MaterialQuantity = 2,
 
-                MaterialUnit = "TakÄ±m",
+                MaterialUnit = "Takım",
 
-                MaterialFormula = "2 Adet Kamelya + 8 Adet Park BankÄ± + Ã‡Ã¶p KovalarÄ±",
+                MaterialFormula = "2 Adet Kamelya + 8 Adet Park Bankı + Çöp Kovaları",
 
-                SupplierCategory = "AhÅŸap Kent MobilyalarÄ± Ä°malatÃ§Ä±sÄ±",
+                SupplierCategory = "Ahşap Kent Mobilyaları İmalatçısı",
 
-                LaborTitle = "AhÅŸap Montaj Ekibi",
+                LaborTitle = "Ahşap Montaj Ekibi",
 
-                ProfessionName = "Marangoz / AhÅŸap Montaj UstasÄ±",
+                ProfessionName = "Marangoz / Ahşap Montaj Ustası",
 
-                CrewComposition = "1 Formen + 3 AhÅŸap UstasÄ±",
+                CrewComposition = "1 Formen + 3 Ahşap Ustası",
 
                 CrewSize = 4,
 
                 DurationDays = 4,
 
-                EquipmentNeeded = "AkÃ¼lÃ¼ Vidalama Setleri, Lazer Terazi, Ankraj DÃ¼belleri",
+                EquipmentNeeded = "Akülü Vidalama Setleri, Lazer Terazi, Ankraj Dübelleri",
 
-                Predecessors = "Kamelya taban taÅŸ veya beton zemin kaplamalarÄ±nÄ±n bitmesi",
+                Predecessors = "Kamelya taban taş veya beton zemin kaplamalarının bitmesi",
 
-                CriticalDependency = "AÃ§Ä±k hava koÅŸullarÄ±na dayanÄ±klÄ± olmasÄ± iÃ§in tÃ¼m ahÅŸap elemanlar vakum basÄ±nÃ§ emprenyeli olmalÄ±dÄ±r!",
+                CriticalDependency = "Açık hava koşullarına dayanıklı olması için tüm ahşap elemanlar vakum basınç emprenyeli olmalıdır!",
 
-                DnaSource = "AdÄ±m 9: Sosyal DonatÄ±lar (Kamelya & Bank)",
+                DnaSource = "Adım 9: Sosyal Donatılar (Kamelya & Bank)",
 
                 PlannedStartDate = p04Start,
 
@@ -10415,11 +10414,11 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Emprenye sertifikasÄ± ve demonte kamelya parÃ§alarÄ±nÄ±n kontrolÃ¼",
+                    "T-2 Emprenye sertifikası ve demonte kamelya parçalarının kontrolü",
 
-                    "Kamelya taÅŸÄ±yÄ±cÄ± dikmelerinin zemine Ã§elik flanÅŸla ankrajÄ± ve Ã§atÄ± montajÄ±",
+                    "Kamelya taşıyıcı dikmelerinin zemine çelik flanşla ankrajı ve çatı montajı",
 
-                    "AhÅŸap yÃ¼zey kÄ±ymÄ±k kontrolÃ¼, vernik/cila dÃ¼zgÃ¼nlÃ¼ÄŸÃ¼ ve rÃ¼zgar rijitliÄŸi",
+                    "Ahşap yüzey kıymık kontrolü, vernik/cila düzgünlüğü ve rüzgar rijitliği",
 
                     "Elektrikli vidalama ve montaj emniyeti"
 
@@ -10429,7 +10428,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // P-05: AÃ§Ä±k / KapalÄ± Otopark Zemin Epoksi KaplamasÄ± & Åerit Ã‡izgileri
+            // P-05: Açık / Kapalı Otopark Zemin Epoksi Kaplaması & Şerit Çizgileri
 
             var p05Start = p02End;
 
@@ -10443,49 +10442,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 5,
 
-                PhaseName = "AÃ§Ä±k / KapalÄ± Otopark Zemin Epoksi KaplamasÄ± & Åerit Ã‡izgileri",
+                PhaseName = "Açık / Kapalı Otopark Zemin Epoksi Kaplaması & Şerit Çizgileri",
 
-                StageCategory = "Site Ã‡evre & DÄ±ÅŸ Saha",
+                StageCategory = "Site Çevre & Dış Saha",
 
                 PartIndex = 5,
 
-                PartName = "Proje Teslimi & Ortak DÄ±ÅŸ Alanlar",
+                PartName = "Proje Teslimi & Ortak Dış Alanlar",
 
                 PartBadgeClass = "secondary",
 
-                TriggerRule = "Otopark kaba inÅŸaatÄ± ve tavan tesisatlarÄ± tamamlanÄ±nca yapÄ±lÄ±r",
+                TriggerRule = "Otopark kaba inşaatı ve tavan tesisatları tamamlanınca yapılır",
 
-                TargetStructureName = "Proje Geneli (DÄ±ÅŸ Saha)",
+                TargetStructureName = "Proje Geneli (Dış Saha)",
 
-                MaterialTitle = "Solventsiz Epoksi Zemin KaplamasÄ±, KauÃ§uk Kolon KÃ¶ÅŸe KoruyucularÄ±, AraÃ§ Stoperleri ve Trafik BoyasÄ±",
+                MaterialTitle = "Solventsiz Epoksi Zemin Kaplaması, Kauçuk Kolon Köşe Koruyucuları, Araç Stoperleri ve Trafik Boyası",
 
-                MaterialDescription = "Otopark zemininde silim, astar, portakal kabuÄŸu epoksi kaplama, numaralÄ± park ÅŸeritleri ve yÃ¶nlendirme oklarÄ±.",
+                MaterialDescription = "Otopark zemininde silim, astar, portakal kabuğu epoksi kaplama, numaralı park şeritleri ve yönlendirme okları.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mÂ²",
 
-                MaterialFormula = "DXF Bekliyor (Otopark planÄ± ve araÃ§ park yeri adedinden hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Otopark planı ve araç park yeri adedinden hesaplanacak)",
 
-                SupplierCategory = "Epoksi Zemin KimyasallarÄ± & Trafik DonanÄ±mlarÄ±",
+                SupplierCategory = "Epoksi Zemin Kimyasalları & Trafik Donanımları",
 
-                LaborTitle = "Epoksi Zemin ve Yol Ã‡izgi Ekibi",
+                LaborTitle = "Epoksi Zemin ve Yol Çizgi Ekibi",
 
-                ProfessionName = "Epoksi Zemin UstasÄ±",
+                ProfessionName = "Epoksi Zemin Ustası",
 
-                CrewComposition = "1 Formen + 4 Epoksi UstasÄ± + 2 Ã‡izgi UstasÄ±",
+                CrewComposition = "1 Formen + 4 Epoksi Ustası + 2 Çizgi Ustası",
 
                 CrewSize = 7,
 
                 DurationDays = 6,
 
-                EquipmentNeeded = "Elmas Zemin Silim Makinesi, Vakumlu EndÃ¼striyel SÃ¼pÃ¼rge, Rulo ve Ã‡izgi Makinesi",
+                EquipmentNeeded = "Elmas Zemin Silim Makinesi, Vakumlu Endüstriyel Süpürge, Rulo ve Çizgi Makinesi",
 
-                Predecessors = "Otopark tavan yangÄ±n tesisatÄ± ve aydÄ±nlatmalarÄ±nÄ±n bitmesi",
+                Predecessors = "Otopark tavan yangın tesisatı ve aydınlatmalarının bitmesi",
 
-                CriticalDependency = "Epoksi uygulanacak zemin nemi <%4 olmalÄ± ve yÃ¼zey tozu tamamen emilmiÅŸ olmalÄ±dÄ±r!",
+                CriticalDependency = "Epoksi uygulanacak zemin nemi <%4 olmalı ve yüzey tozu tamamen emilmiş olmalıdır!",
 
-                DnaSource = "AdÄ±m 8 & 9: Otopark Ä°malatlarÄ±",
+                DnaSource = "Adım 8 & 9: Otopark İmalatları",
 
                 PlannedStartDate = p05Start,
 
@@ -10493,13 +10492,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 Zemin nem Ã¶lÃ§Ã¼mÃ¼, elmas uÃ§lu silim makinesiyle beton pÃ¼rÃ¼zlendirme",
+                    "T-2 Zemin nem ölçümü, elmas uçlu silim makinesiyle beton pürüzlendirme",
 
-                    "Epoksi astar, ara kat ve tekstÃ¼rlÃ¼ son kat kaplama, park yeri Ã§izgileri ve araÃ§ stoperi montajÄ±",
+                    "Epoksi astar, ara kat ve tekstürlü son kat kaplama, park yeri çizgileri ve araç stoperi montajı",
 
-                    "Kaplama kalÄ±nlÄ±ÄŸÄ±, yapÄ±ÅŸma testi ve ÅŸerit reflektif gÃ¶rÃ¼nÃ¼rlÃ¼k kontrolÃ¼",
+                    "Kaplama kalınlığı, yapışma testi ve şerit reflektif görünürlük kontrolü",
 
-                    "KapalÄ± alanda havalandÄ±rma fanÄ± kullanÄ±mÄ± ve organik buhar maskesi"
+                    "Kapalı alanda havalandırma fanı kullanımı ve organik buhar maskesi"
 
                 )
 
@@ -10507,7 +10506,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // P-06: Ã‡evre AydÄ±nlatma Direkleri, BahÃ§e ProjektÃ¶rleri & GÃ¼neÅŸ Enerjisi (GES)
+            // P-06: Çevre Aydınlatma Direkleri, Bahçe Projektörleri & Güneş Enerjisi (GES)
 
             var p06Start = p04End;
 
@@ -10521,49 +10520,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 6,
 
-                PhaseName = "Ã‡evre AydÄ±nlatma Direkleri, BahÃ§e ProjektÃ¶rleri & GÃ¼neÅŸ Enerjisi (GES)",
+                PhaseName = "Çevre Aydınlatma Direkleri, Bahçe Projektörleri & Güneş Enerjisi (GES)",
 
-                StageCategory = "Site Ã‡evre & DÄ±ÅŸ Saha",
+                StageCategory = "Site Çevre & Dış Saha",
 
                 PartIndex = 5,
 
-                PartName = "Proje Teslimi & Ortak DÄ±ÅŸ Alanlar",
+                PartName = "Proje Teslimi & Ortak Dış Alanlar",
 
                 PartBadgeClass = "secondary",
 
-                TriggerRule = "Peyzaj bitki dikimi bitiminde devreye alÄ±nÄ±r",
+                TriggerRule = "Peyzaj bitki dikimi bitiminde devreye alınır",
 
-                TargetStructureName = "Proje Geneli (DÄ±ÅŸ Saha)",
+                TargetStructureName = "Proje Geneli (Dış Saha)",
 
-                MaterialTitle = "Dekoratif LED BahÃ§e AydÄ±nlatma Direkleri, Ã‡im ÃœstÃ¼ Bollard Lambalar, Fotoselli ProjektÃ¶rler ve Zaman Saati",
+                MaterialTitle = "Dekoratif LED Bahçe Aydınlatma Direkleri, Çim Üstü Bollard Lambalar, Fotoselli Projektörler ve Zaman Saati",
 
-                MaterialDescription = "YÃ¼rÃ¼yÃ¼ÅŸ yollarÄ± 3m dekoratif aydÄ±nlatma direkleri, Ã§im Ã¼stÃ¼ yÃ¶nlendirme spotlarÄ±, fotoselli gece aydÄ±nlatma otomasyonu.",
+                MaterialDescription = "Yürüyüş yolları 3m dekoratif aydınlatma direkleri, çim üstü yönlendirme spotları, fotoselli gece aydınlatma otomasyonu.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "Adet",
 
-                MaterialFormula = "DXF Bekliyor (Peyzaj elektrik aydÄ±nlatma projesinden netleÅŸecek)",
+                MaterialFormula = "DXF Bekliyor (Peyzaj elektrik aydınlatma projesinden netleşecek)",
 
-                SupplierCategory = "DÄ±ÅŸ AydÄ±nlatma & Elektrik ToptancÄ±sÄ±",
+                SupplierCategory = "Dış Aydınlatma & Elektrik Toptancısı",
 
-                LaborTitle = "DÄ±ÅŸ Saha Elektrik & Otomasyon Ekibi",
+                LaborTitle = "Dış Saha Elektrik & Otomasyon Ekibi",
 
-                ProfessionName = "Elektrik UstasÄ±",
+                ProfessionName = "Elektrik Ustası",
 
-                CrewComposition = "1 Formen + 3 Elektrik UstasÄ±",
+                CrewComposition = "1 Formen + 3 Elektrik Ustası",
 
                 CrewSize = 4,
 
                 DurationDays = 4,
 
-                EquipmentNeeded = "Lazer Hizalama, Kablo Ã‡ekici Sustalar, Meger Test CihazÄ±",
+                EquipmentNeeded = "Lazer Hizalama, Kablo Çekici Sustalar, Meger Test Cihazı",
 
-                Predecessors = "Peyzaj toprak altÄ± elektrik koruge borularÄ±nÄ±n hazÄ±r olmasÄ±",
+                Predecessors = "Peyzaj toprak altı elektrik koruge borularının hazır olması",
 
-                CriticalDependency = "IP65/IP67 dÄ±ÅŸ ortam su geÃ§irmezlik sertifikasÄ± olmayan armatÃ¼rler bahÃ§ede kullanÄ±lamaz!",
+                CriticalDependency = "IP65/IP67 dış ortam su geçirmezlik sertifikası olmayan armatürler bahçede kullanılamaz!",
 
-                DnaSource = "AdÄ±m 9: Ã‡evre AydÄ±nlatma",
+                DnaSource = "Adım 9: Çevre Aydınlatma",
 
                 PlannedStartDate = p06Start,
 
@@ -10571,11 +10570,11 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-2 AydÄ±nlatma direk ankraj betonlarÄ±, IP67 kablo ek muflarÄ± ve direk sevki",
+                    "T-2 Aydınlatma direk ankraj betonları, IP67 kablo ek mufları ve direk sevki",
 
-                    "Direklerin dikilmesi, armatÃ¼r montajlarÄ±, linye baÄŸlantÄ±larÄ± ve zaman saati panosu",
+                    "Direklerin dikilmesi, armatür montajları, linye bağlantıları ve zaman saati panosu",
 
-                    "Gece Ä±ÅŸÄ±k seviyesi kontrolÃ¼, fotosel devreye girme testi ve kaÃ§ak akÄ±m kontrolÃ¼",
+                    "Gece ışık seviyesi kontrolü, fotosel devreye girme testi ve kaçak akım kontrolü",
 
                     "Elektrik izolasyon eldivenleri ve direkte emniyetli montaj"
 
@@ -10585,7 +10584,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // P-07: DÄ±ÅŸ Ã‡evre BahÃ§e DuvarÄ±, Ferforje Korkuluklar & Otomatik Site BahÃ§e KapÄ±sÄ±
+            // P-07: Dış Çevre Bahçe Duvarı, Ferforje Korkuluklar & Otomatik Site Bahçe Kapısı
 
             var p07Start = p05End;
 
@@ -10599,49 +10598,49 @@ namespace GMK360.Web.Controllers
 
                 Order = 7,
 
-                PhaseName = "DÄ±ÅŸ Ã‡evre BahÃ§e DuvarÄ±, Ferforje Korkuluklar & Otomatik Site BahÃ§e KapÄ±sÄ±",
+                PhaseName = "Dış Çevre Bahçe Duvarı, Ferforje Korkuluklar & Otomatik Site Bahçe Kapısı",
 
-                StageCategory = "Site Ã‡evre & DÄ±ÅŸ Saha",
+                StageCategory = "Site Çevre & Dış Saha",
 
                 PartIndex = 5,
 
-                PartName = "Proje Teslimi & Ortak DÄ±ÅŸ Alanlar",
+                PartName = "Proje Teslimi & Ortak Dış Alanlar",
 
                 PartBadgeClass = "secondary",
 
-                TriggerRule = "Åantiye ihata telleri kaldÄ±rÄ±lÄ±nca kalÄ±cÄ± bahÃ§e duvarÄ± yapÄ±lÄ±r",
+                TriggerRule = "Şantiye ihata telleri kaldırılınca kalıcı bahçe duvarı yapılır",
 
-                TargetStructureName = "Proje Geneli (DÄ±ÅŸ Saha)",
+                TargetStructureName = "Proje Geneli (Dış Saha)",
 
-                MaterialTitle = "Betonarme / TaÅŸ BahÃ§e DuvarÄ±, Elektrostatik BoyalÄ± Ferforje Korkuluklar, Motorlu Otomatik Yana Kayar Site KapÄ±sÄ± ve OGS/Plaka TanÄ±ma",
+                MaterialTitle = "Betonarme / Taş Bahçe Duvarı, Elektrostatik Boyalı Ferforje Korkuluklar, Motorlu Otomatik Yana Kayar Site Kapısı ve OGS/Plaka Tanıma",
 
-                MaterialDescription = "KalÄ±cÄ± parsel Ã§evre bahÃ§e duvarÄ±, harpuÅŸtasÄ±, Ã¼zerine ferforje panel Ã§it, motorlu ana site giriÅŸ kapÄ±sÄ± ve plaka tanÄ±ma sistemi.",
+                MaterialDescription = "Kalıcı parsel çevre bahçe duvarı, harpuştası, üzerine ferforje panel çit, motorlu ana site giriş kapısı ve plaka tanıma sistemi.",
 
                 MaterialQuantity = 0,
 
                 MaterialUnit = "mt",
 
-                MaterialFormula = "DXF Bekliyor (Parsel Ã§evre net uzunluÄŸundan hesaplanacak)",
+                MaterialFormula = "DXF Bekliyor (Parsel çevre net uzunluğundan hesaplanacak)",
 
-                SupplierCategory = "Demir DoÄŸrama & Otomatik KapÄ± / TaÅŸ OcaÄŸÄ±",
+                SupplierCategory = "Demir Doğrama & Otomatik Kapı / Taş Ocağı",
 
-                LaborTitle = "BahÃ§e DuvarÄ± ve Otomatik KapÄ± Ekibi",
+                LaborTitle = "Bahçe Duvarı ve Otomatik Kapı Ekibi",
 
-                ProfessionName = "TaÅŸ UstasÄ± & Metal / Otomasyon UstasÄ±",
+                ProfessionName = "Taş Ustası & Metal / Otomasyon Ustası",
 
-                CrewComposition = "1 Formen + 4 TaÅŸ/Duvar UstasÄ± + 2 Demirci + 1 Otomasyoncu",
+                CrewComposition = "1 Formen + 4 Taş/Duvar Ustası + 2 Demirci + 1 Otomasyoncu",
 
                 CrewSize = 8,
 
                 DurationDays = 8,
 
-                EquipmentNeeded = "Betoniyer / Pompa, Kaynak Makineleri, KapÄ± Motoru Montaj Seti",
+                EquipmentNeeded = "Betoniyer / Pompa, Kaynak Makineleri, Kapı Motoru Montaj Seti",
 
-                Predecessors = "Åantiye geÃ§ici Ã§evre tel ve konteynerlerinin sahadan kaldÄ±rÄ±lmasÄ±",
+                Predecessors = "Şantiye geçici çevre tel ve konteynerlerinin sahadan kaldırılması",
 
-                CriticalDependency = "Site araÃ§ giriÅŸ kapÄ±sÄ±nda fotoselli sÄ±kÄ±ÅŸma Ã¶nleyici emniyet sensÃ¶rÃ¼ ve flaÅŸÃ¶r lamba zorunludur!",
+                CriticalDependency = "Site araç giriş kapısında fotoselli sıkışma önleyici emniyet sensörü ve flaşör lamba zorunludur!",
 
-                DnaSource = "AdÄ±m 9: Ã‡evre Ä°hata ve GÃ¼venlik",
+                DnaSource = "Adım 9: Çevre İhata ve Güvenlik",
 
                 PlannedStartDate = p07Start,
 
@@ -10649,13 +10648,13 @@ namespace GMK360.Web.Controllers
 
                 SubSteps = CreateWorkflowSubSteps(
 
-                    "T-3 Parsel sÄ±nÄ±r kadastro tespiti, ferforje korkuluk imalatÄ± ve kapÄ± motoru hazÄ±rlÄ±ÄŸÄ±",
+                    "T-3 Parsel sınır kadastro tespiti, ferforje korkuluk imalatı ve kapı motoru hazırlığı",
 
-                    "BahÃ§e duvarÄ± betonu/taÅŸÄ±, ferforje korkuluk montajÄ± ve otomatik motorlu sÃ¼rgÃ¼lÃ¼ kapÄ± montajÄ±",
+                    "Bahçe duvarı betonu/taşı, ferforje korkuluk montajı ve otomatik motorlu sürgülü kapı montajı",
 
-                    "KapÄ± motoru tork ve fotosel gÃ¼venlik testi, plaka tanÄ±ma kamerasÄ± aÃ§Ä±sÄ±",
+                    "Kapı motoru tork ve fotosel güvenlik testi, plaka tanıma kamerası açısı",
 
-                    "Yol tarafÄ± Ã§alÄ±ÅŸma gÃ¼venlik bariyerleri ve reflektÃ¶rlÃ¼ yelekler"
+                    "Yol tarafı çalışma güvenlik bariyerleri ve reflektörlü yelekler"
 
                 )
 
@@ -10691,7 +10690,7 @@ namespace GMK360.Web.Controllers
 
             public string DnaSource { get; set; }
 
-            public string Status { get; set; } = "Parametrik HesaplandÄ±";
+            public string Status { get; set; } = "Parametrik Hesaplandı";
 
         }
 
@@ -10725,15 +10724,15 @@ namespace GMK360.Web.Controllers
 
 
 
-            // 4 ParÃ§alÄ± HiyerarÅŸi & YapÄ± BaÄŸÄ±
+            // 4 Parçalı Hiyerarşi & Yapı Bağı
 
-            public int PartIndex { get; set; } = 1; // 1: Kaba Ä°nÅŸaat, 2: Statik Ä°nce, 3: Tercihe GÃ¶re Ä°nce, 4: DemirbaÅŸ & Montaj
+            public int PartIndex { get; set; } = 1; // 1: Kaba İnşaat, 2: Statik İnce, 3: Tercihe Göre İnce, 4: Demirbaş & Montaj
 
-            public string PartName { get; set; } = "1. ParÃ§a: Kaba Ä°nÅŸaat (Temel & TaÅŸÄ±yÄ±cÄ± Ä°skelet)";
+            public string PartName { get; set; } = "1. Parça: Kaba İnşaat (Temel & Taşıyıcı İskelet)";
 
             public string PartBadgeClass { get; set; } = "primary";
 
-            public string TriggerRule { get; set; } = "Ä°ÅŸbaÅŸÄ± Tarihine GÃ¶re Kat Kat BaÅŸlar";
+            public string TriggerRule { get; set; } = "İşbaşı Tarihine Göre Kat Kat Başlar";
 
             public string TargetStructureName { get; set; } = "";
 
@@ -10741,7 +10740,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Malzeme BacaÄŸÄ±
+            // Malzeme Bacağı
 
             public string MaterialTitle { get; set; }
 
@@ -10757,7 +10756,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Ä°ÅŸ GÃ¼cÃ¼ & TaÅŸeron BacaÄŸÄ±
+            // İş Gücü & Taşeron Bacağı
 
             public string LaborTitle { get; set; }
 
@@ -10775,7 +10774,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // Ä°ÅŸ AkÄ±ÅŸÄ± & BaÄŸÄ±mlÄ±lÄ±k
+            // İş Akışı & Bağımlılık
 
             public string Predecessors { get; set; }
 
@@ -10797,7 +10796,7 @@ namespace GMK360.Web.Controllers
 
 
 
-            // 4 Hayati Alt AÅŸama & Belgelendirme (Ã–n HazÄ±rlÄ±k, Ä°malat, Kalite/KÃ¼r, Ä°SG)
+            // 4 Hayati Alt Aşama & Belgelendirme (Ön Hazırlık, İmalat, Kalite/Kür, İSG)
 
             public List<WorkflowSubStepDto> SubSteps { get; set; } = new List<WorkflowSubStepDto>();
 
@@ -10815,7 +10814,7 @@ namespace GMK360.Web.Controllers
 
             public bool IsCompleted { get; set; }
 
-            public string? TestResultValue { get; set; } // Ã–rn: "Slump: 18 cm", "28G KÄ±rÄ±m: 34.6 MPa"
+            public string? TestResultValue { get; set; } // Örn: "Slump: 18 cm", "28G Kırım: 34.6 MPa"
 
             public string? PhotoUrl { get; set; }
 
