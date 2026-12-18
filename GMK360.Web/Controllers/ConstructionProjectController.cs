@@ -4258,7 +4258,8 @@ namespace GMK360.Web.Controllers
 
             string? description,
 
-            int? kotOffset = null)
+            int? kotOffset = null,
+            bool returnToManageBlock = false)
 
         {
 
@@ -4321,6 +4322,13 @@ namespace GMK360.Web.Controllers
 
                 LayoutPattern = parent.LayoutPattern,
 
+                ManagerUserId = parent.ManagerUserId,
+                CityId = parent.CityId,
+                DistrictId = parent.DistrictId,
+                NeighborhoodId = parent.NeighborhoodId,
+                StreetName = parent.StreetName ?? "-",
+                BuildingNumber = "-",
+                CreatedAt = DateTime.UtcNow,
                 AttachedToBlock = (kotOffset.HasValue && kotOffset.Value != 0) ? $"KotOffset:{kotOffset.Value}" : null
 
             };
@@ -4334,6 +4342,7 @@ namespace GMK360.Web.Controllers
 
 
             TempData["SuccessMessage"] = $"{blockName} kulesi/bloğu başarıyla eklendi!";
+            if (returnToManageBlock) return RedirectToAction(nameof(ManageBlock), new { id = parentBuildingId });
 
             return RedirectToAction(nameof(Details), new { id = projectId });
 
@@ -6713,7 +6722,7 @@ namespace GMK360.Web.Controllers
 
 
 
-        public async Task<IActionResult> AddBlock(int projectId, string blockName, int totalFloors, int basementFloors)
+        public async Task<IActionResult> AddBlock(int projectId, string blockName, int totalFloors, int basementFloors, double? baseArea = null, bool hasGroundFloor = true, bool hasRoof = true, bool returnToManageBlock = false)
 
 
 
@@ -6771,7 +6780,12 @@ namespace GMK360.Web.Controllers
 
 
 
-                ManagerUserId = _userManager.GetUserId(User), // Yetkili atamas (imdilik ekleyen kii)
+                BasementFloors = basementFloors,
+                BaseArea = baseArea,
+                HasGroundFloor = hasGroundFloor,
+                HasRoof = hasRoof,
+                IsExistingBuilding = false,
+                ManagerUserId = _userManager.GetUserId(User) ?? "system",
 
 
 
@@ -6819,7 +6833,8 @@ namespace GMK360.Web.Controllers
 
 
 
-            TempData["SuccessMessage"] = $"{blockName} baaryla eklendi.";
+            TempData["SuccessMessage"] = $"{blockName} başarıyla eklendi.";
+            if (returnToManageBlock) return RedirectToAction(nameof(ManageBlock), new { id = building.Id });
 
 
 

@@ -250,14 +250,43 @@
 
 {
 
-    <div class="alert alert-success alert-dismissible fade show rounded-4 border-0 shadow-sm mb-4" role="alert">
-
+    <div class="alert alert-success alert-dismissible fade show rounded-4 border-0 shadow-sm mb-3" role="alert">
         <i class="bi bi-check-circle-fill me-2"></i> @TempData["SuccessMessage"]
-
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-
     </div>
+}
 
+@if (!Model.IsExistingBuilding)
+{
+    var projectRootBlocks = Model.ConstructionProject?.Blocks?
+        .Where(b => !b.IsExistingBuilding && b.ParentBuildingId == null)
+        .OrderBy(b => b.Id)
+        .ToList() ?? new List<GMK360.Core.Entities.Building>();
+    if (!projectRootBlocks.Any()) projectRootBlocks.Add(Model);
+
+    <div class="card border rounded-3 bg-white mb-3 shadow-2xs">
+        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="fw-bold text-dark small" style="font-size:0.78rem;">
+                    <i class="bi bi-buildings-fill text-primary me-1"></i>Proje Binaları / Bloklar (@projectRootBlocks.Count):
+                </span>
+                @foreach (var blk in projectRootBlocks)
+                {
+                    bool isBlkActive = blk.Id == Model.Id;
+                    int blkChildCount = blk.ChildBuildings?.Count ?? 0;
+                    <a href="/ConstructionProject/ManageBlock/@blk.Id"
+                       class="btn btn-sm rounded-pill px-3 py-1 fw-bold @(isBlkActive ? "btn-primary text-white shadow-xs" : "btn-outline-secondary bg-light text-dark")"
+                       style="font-size:0.75rem;">
+                        <i class="bi bi-building me-1"></i>@(blk.BlockName ?? blk.Name)
+                        <span class="opacity-75 fw-normal ms-1">(@(blk.TotalFloors ?? 0) Kat + @blk.BasementFloors Bodrum@(blkChildCount > 0 ? $" • +{blkChildCount} Kule" : ""))</span>
+                    </a>
+                }
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fw-bold" style="font-size:0.75rem;" data-bs-toggle="modal" data-bs-target="#addBlockOrTowerModal">
+                <i class="bi bi-plus-circle-fill me-1"></i>Yeni Bina / Blok Ekle
+            </button>
+        </div>
+    </div>
 }
 
 
@@ -3468,6 +3497,117 @@
 </div>
 
 
+
+<!-- MODAL: PROJEYE YENİ BİNA / BLOK VEYA ORTAK BAZA KULESİ EKLE -->
+<div class="modal fade" id="addBlockOrTowerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white border-0 rounded-top-4">
+                <h5 class="modal-title fw-bold"><i class="bi bi-buildings-fill me-2"></i>Projeye Yeni Bina veya Blok Ekle</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body p-4">
+                <ul class="nav nav-pills nav-fill bg-light p-1 rounded-pill mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active rounded-pill fw-bold small py-1.5" data-bs-toggle="pill" data-bs-target="#paneSeparateBlock" type="button" role="tab">
+                            🏢 Ayrı Müstakil Bina
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link rounded-pill fw-bold small py-1.5" data-bs-toggle="pill" data-bs-target="#paneChildTower" type="button" role="tab">
+                            🏗️ Ortak Baza Üstü Kule
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- TAB 1: AYRI MÜSTAKİL BİNA -->
+                    <div class="tab-pane fade show active" id="paneSeparateBlock" role="tabpanel">
+                        <form asp-action="AddBlock" asp-controller="ConstructionProject" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="projectId" value="@Model.ConstructionProjectId" />
+                            <input type="hidden" name="returnToManageBlock" value="true" />
+                            <p class="small text-muted mb-3">Aynı arsa içinde kendi temeli, bodrumu ve kat sayısı ayrı olan ikinci bir bina ekleyin (örn. B Blok).</p>
+                            <div class="mb-2">
+                                <label class="form-label fw-bold small mb-1">Blok / Bina Adı</label>
+                                <input type="text" name="blockName" class="form-control form-control-sm" placeholder="Örn: B Blok" required />
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-4">
+                                    <label class="form-label fw-bold small mb-1">Normal Kat</label>
+                                    <input type="number" name="totalFloors" class="form-control form-control-sm" value="@(Model.TotalFloors ?? 5)" min="0" required />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label fw-bold small mb-1">Bodrum Kat</label>
+                                    <input type="number" name="basementFloors" class="form-control form-control-sm" value="@Model.BasementFloors" min="0" required />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label fw-bold small mb-1">Taban (m²)</label>
+                                    <input type="number" step="0.1" name="baseArea" class="form-control form-control-sm" placeholder="Opsiyonel" />
+                                </div>
+                            </div>
+                            <div class="d-flex gap-3 mb-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="hasGroundFloor" id="addBlkGround" value="true" checked>
+                                    <label class="form-check-label small fw-semibold" for="addBlkGround">Zemin Kat Var</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="hasRoof" id="addBlkRoof" value="true" checked>
+                                    <label class="form-check-label small fw-semibold" for="addBlkRoof">Çatı Katı Var</label>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100 rounded-pill fw-bold">
+                                <i class="bi bi-check-lg me-1"></i>Ayrı Bina Olarak Ekle ve Aç
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- TAB 2: ORTAK BAZA ÜSTÜ KULE -->
+                    <div class="tab-pane fade" id="paneChildTower" role="tabpanel">
+                        <form asp-action="AddChildBlock" asp-controller="ConstructionProject" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="projectId" value="@Model.ConstructionProjectId" />
+                            <input type="hidden" name="parentBuildingId" value="@Model.Id" />
+                            <input type="hidden" name="returnToManageBlock" value="true" />
+                            <p class="small text-muted mb-3">Mevcut <b>@(Model.BlockName ?? Model.Name)</b> ortak bodrum/bazasının üzerine yan yana yükselen yeni bir kule ekleyin.</p>
+                            <div class="mb-2">
+                                <label class="form-label fw-bold small mb-1">Kule / Blok Adı</label>
+                                <input type="text" name="blockName" class="form-control form-control-sm" placeholder="Örn: B Blok Kule" required />
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-4">
+                                    <label class="form-label fw-bold small mb-1">Normal Kat</label>
+                                    <input type="number" name="totalFloors" class="form-control form-control-sm" value="@(Model.TotalFloors ?? 5)" min="1" required />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label fw-bold small mb-1">İlave Bodrum</label>
+                                    <input type="number" name="basementFloors" class="form-control form-control-sm" value="0" min="0" required />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label fw-bold small mb-1">Oturum (m²)</label>
+                                    <input type="number" step="0.1" name="baseArea" class="form-control form-control-sm" placeholder="Opsiyonel" />
+                                </div>
+                            </div>
+                            <div class="d-flex gap-3 mb-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="hasGroundFloor" id="addTwrGround" value="true" checked>
+                                    <label class="form-check-label small fw-semibold" for="addTwrGround">Zemin Kat Var</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="hasRoof" id="addTwrRoof" value="true" checked>
+                                    <label class="form-check-label small fw-semibold" for="addTwrRoof">Çatı Katı Var</label>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-success w-100 rounded-pill fw-bold">
+                                <i class="bi bi-check-lg me-1"></i>Ortak Baza Üstüne Ekle
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 @section Scripts {
 
