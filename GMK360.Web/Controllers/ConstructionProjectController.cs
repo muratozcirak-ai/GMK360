@@ -3085,6 +3085,52 @@ namespace GMK360.Web.Controllers
 
 
 
+        public async Task<IActionResult> ManageProjectBlocks(int id)
+        {
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+
+            var project = await _context.ConstructionProjects
+                .Include(p => p.Blocks)
+                .FirstOrDefaultAsync(p => p.Id == id && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            var targetBlock = project.Blocks
+                .Where(b => !b.IsExistingBuilding && b.ParentBuildingId == null)
+                .OrderBy(b => b.Id)
+                .FirstOrDefault()
+                ?? project.Blocks.Where(b => !b.IsExistingBuilding).OrderBy(b => b.Id).FirstOrDefault();
+
+            if (targetBlock == null)
+            {
+                var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "system";
+                var policy = project.RentAndRontgenPolicy;
+                targetBlock = new GMK360.Core.Entities.Building
+                {
+                    ConstructionProjectId = project.Id,
+                    Name = $"{project.Name} - A Blok",
+                    BlockName = "A Blok",
+                    BuildingNumber = "1",
+                    StreetName = "-",
+                    IsExistingBuilding = false,
+                    TotalFloors = project.TotalFloors ?? 5,
+                    BasementFloors = policy.BasementFloors > 0 ? policy.BasementFloors : 1,
+                    HasGroundFloor = true,
+                    HasRoof = true,
+                    BaseArea = project.EskiBinaOturumAlani,
+                    ManagerUserId = currentUserId,
+                    CityId = project.CityId ?? 34,
+                    DistrictId = project.DistrictId ?? 1,
+                    NeighborhoodId = project.NeighborhoodId ?? 1,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.Buildings.Add(targetBlock);
+                await _context.SaveChangesAsync();
+            }
+
+            return RedirectToAction(nameof(ManageBlock), new { id = targetBlock.Id });
+        }
+
         public async Task<IActionResult> ManageBlock(int id)
 
 
@@ -3224,6 +3270,10 @@ namespace GMK360.Web.Controllers
                 .ToListAsync();
 
 
+
+            ViewData["ProjectId"] = block.ConstructionProjectId;
+            ViewData["ProjectName"] = block.ConstructionProject?.Name;
+            ViewData["ProjectStatus"] = block.ConstructionProject?.Status;
 
             return View(block);
 
