@@ -5153,81 +5153,51 @@ namespace GMK360.Web.Controllers
 
 
             var baseDate = startDate ?? DateTime.Today;
-
             var steps = GenerateParametricWorkflow(project, profile, baseDate, buildingId);
-
             var siteSetupSteps = GenerateSiteSetupSteps(project, profile);
-
             var siteHandoverSteps = GenerateSiteHandoverSteps(project, profile);
 
-
+            var learnedInfo = await ApplyLearnedCompanyHistoryAsync(project, steps, baseDate, buildingId);
 
             int totalManDays = steps.Sum(s => s.TotalManDays);
-
             int maxCrew = steps.Any() ? steps.Max(s => s.CrewSize) : 0;
-
-            int totalDurationDays = steps.Any() ? (int)(steps.Max(s => s.PlannedEndDate.Value) - steps.Min(s => s.PlannedStartDate.Value)).TotalDays + 1 : 0;
-
-            var estimatedCompletion = steps.Any() ? steps.Max(s => s.PlannedEndDate.Value).ToString("dd.MM.yyyy") : "";
-
-
+            var datedSteps = steps.Where(s => s.PlannedStartDate.HasValue && s.PlannedEndDate.HasValue).ToList();
+            int totalDurationDays = datedSteps.Any() ? (int)(datedSteps.Max(s => s.PlannedEndDate!.Value) - datedSteps.Min(s => s.PlannedStartDate!.Value)).TotalDays + 1 : 0;
+            var estimatedCompletion = datedSteps.Any() ? datedSteps.Max(s => s.PlannedEndDate!.Value).ToString("dd.MM.yyyy") : "-";
 
             var allBlocks = project.Blocks?.Where(b => !b.IsExistingBuilding).ToList() ?? new List<GMK360.Core.Entities.Building>();
-
             var targetStructure = buildingId.HasValue ? allBlocks.FirstOrDefault(b => b.Id == buildingId.Value) : allBlocks.FirstOrDefault(b => b.ParentBuildingId == null);
 
-
-
             return Json(new
-
             {
-
                 success = true,
-
                 steps = steps,
-
                 siteSetupSteps = siteSetupSteps,
-
                 siteHandoverSteps = siteHandoverSteps,
-
-                staticSummary = new
-
+                learnedHistory = new
                 {
-
-                    concreteClass = "C30/37 Taşıyıcı Hazır Beton",
-
-                    rebarClass = "B420C Nervürlü Donatı Çeliği",
-
-                    foundationType = "Radye Genel Temel",
-
-                    structureType = "Betonarme Karkas (Kolon/Perde/Döşeme)",
-
-                    totalStructures = allBlocks.Count(b => b.ParentBuildingId == null),
-
-                    landArea = project.TotalLandArea ?? 0,
-
-                    baseArea = targetStructure?.BaseArea ?? 0,
-
-                    totalFloors = targetStructure != null ? (targetStructure.TotalFloors ?? 0) + targetStructure.BasementFloors : (project.TotalFloors ?? 5)
-
+                    referenceProjectCount = learnedInfo.RefProjectCount,
+                    matchedStepCount = learnedInfo.MatchedStepCount
                 },
-
-                summary = new
-
+                staticSummary = new
                 {
-
+                    concreteClass = "C30/37 Taşıyıcı Hazır Beton",
+                    rebarClass = "B420C Nervürlü Donatı Çeliği",
+                    foundationType = "Radye Genel Temel",
+                    structureType = "Betonarme Karkas (Kolon/Perde/Döşeme)",
+                    totalStructures = allBlocks.Count(b => b.ParentBuildingId == null),
+                    landArea = project.TotalLandArea ?? 0,
+                    baseArea = targetStructure?.BaseArea ?? 0,
+                    totalFloors = targetStructure != null ? (targetStructure.TotalFloors ?? 0) + targetStructure.BasementFloors : (project.TotalFloors ?? 5)
+                },
+                summary = new
+                {
                     totalManDays = totalManDays,
-
                     maxCrew = maxCrew,
-
                     totalDurationDays = totalDurationDays,
-
                     estimatedCompletion = estimatedCompletion,
-
-                    startDateStr = baseDate.ToString("dd.MM.yyyy")
-
+                    startDateStr = datedSteps.Any() ? baseDate.ToString("dd.MM.yyyy") : "-"
                 }
-
             });
 
         }
@@ -5529,13 +5499,36 @@ namespace GMK360.Web.Controllers
 
 
             var baseDate = dto.StartDate > DateTime.MinValue ? dto.StartDate : DateTime.Today;
-
             var allSteps = GenerateParametricWorkflow(project, profile, baseDate, dto.BuildingId);
+            await ApplyLearnedCompanyHistoryAsync(project, allSteps, baseDate, dto.BuildingId);
+
+            if (dto.StepOverrides != null && dto.StepOverrides.Any())
+            {
+                DateTime seqCursor = baseDate.Date;
+                foreach (var st in allSteps)
+                {
+                    var ov = dto.StepOverrides.FirstOrDefault(o => string.Equals(o.StepCode, st.StepCode, StringComparison.OrdinalIgnoreCase));
+                    if (ov != null)
+                    {
+                        if (ov.CrewSize >= 0) st.CrewSize = ov.CrewSize;
+                        if (ov.DurationDays >= 0) st.DurationDays = ov.DurationDays;
+                    }
+                    if (st.DurationDays > 0)
+                    {
+                        st.PlannedStartDate = seqCursor;
+                        st.PlannedEndDate = seqCursor.AddDays(st.DurationDays);
+                        seqCursor = st.PlannedEndDate.Value;
+                    }
+                    else
+                    {
+                        st.PlannedStartDate = null;
+                        st.PlannedEndDate = null;
+                    }
+                }
+            }
 
             var selectedSteps = (dto.SelectedStepCodes != null && dto.SelectedStepCodes.Any())
-
                 ? allSteps.Where(s => dto.SelectedStepCodes.Contains(s.StepCode)).ToList()
-
                 : allSteps;
 
 
@@ -5559,113 +5552,59 @@ namespace GMK360.Web.Controllers
 
 
             foreach (var step in selectedSteps)
-
             {
-
-                if (!step.PlannedStartDate.HasValue) continue;
-
-
+                var effectiveStartDate = step.PlannedStartDate ?? baseDate;
 
                 // 1. Ana İmalat Görevi (T 0)
-
                 var mainTitle = $"🏗️ [{step.StepCode}] {step.PhaseName} İmalat Başlangıcı";
-
                 bool existsMain = await _context.AgendaRecords.AnyAsync(a =>
-
                     a.AgencyId == agencyId &&
-
                     a.ProjectId == project.Id &&
-
-                    a.EventDate.Date == step.PlannedStartDate.Value.Date &&
-
+                    a.EventDate.Date == effectiveStartDate.Date &&
                     a.Title == mainTitle &&
-
                     !a.IsDeleted);
-
-
 
                 if (!existsMain)
-
                 {
-
                     _context.AgendaRecords.Add(new AgendaRecord
-
                     {
-
                         AgencyId = agencyId,
-
                         ProjectId = project.Id,
-
                         Title = mainTitle,
-
-                        EventDate = step.PlannedStartDate.Value,
-
+                        EventDate = effectiveStartDate,
                         RecordTypeId = AgendaConstants.TypeSantiyeDenetimi,
-
                         StatusId = AgendaConstants.StatusPlanlandi,
-
-                        Notes = $"Kadro: {step.CrewComposition} ({step.CrewSize} Kişi)\nSüre: {step.DurationDays} İş Günü ({step.TotalManDays} Adam-Gün)\nÖnkoşul: {step.Predecessors}\nKritik Kural: {step.CriticalDependency}\nMalzeme: {step.MaterialTitle} ({step.MaterialQuantity:N0} {step.MaterialUnit})"
-
+                        Notes = $"Kadro: {(step.CrewSize > 0 ? $"{step.CrewComposition} ({step.CrewSize} Kişi)" : "Şef / Saha Girişi Bekleniyor")}\nSüre: {(step.DurationDays > 0 ? $"{step.DurationDays} İş Günü ({step.TotalManDays} Adam-Gün)" : "Süre Girilmedi")}\nÖnkoşul: {step.Predecessors}\nKritik Kural: {step.CriticalDependency}\nMalzeme: {step.MaterialTitle} ({step.MaterialQuantity:N0} {step.MaterialUnit})"
                     });
-
                     createdCount++;
-
                 }
-
-
 
                 // 2. T- Ön Hazırlık Hatırlatması (2 veya 3 gün önce)
-
                 int reminderDays = step.DurationDays >= 5 ? 3 : 2;
-
-                var reminderDate = step.PlannedStartDate.Value.AddDays(-reminderDays);
-
+                var reminderDate = effectiveStartDate.AddDays(-reminderDays);
                 var reminderTitle = $"⚠️ [T-{reminderDays} Hazırlık - {step.StepCode}] {step.PhaseName} Ön Kontrolleri";
 
-
-
                 bool existsReminder = await _context.AgendaRecords.AnyAsync(a =>
-
                     a.AgencyId == agencyId &&
-
                     a.ProjectId == project.Id &&
-
                     a.EventDate.Date == reminderDate.Date &&
-
                     a.Title == reminderTitle &&
-
                     !a.IsDeleted);
 
-
-
                 if (!existsReminder)
-
                 {
-
                     _context.AgendaRecords.Add(new AgendaRecord
-
                     {
-
                         AgencyId = agencyId,
-
                         ProjectId = project.Id,
-
                         Title = reminderTitle,
-
                         EventDate = reminderDate,
-
                         RecordTypeId = AgendaConstants.TypeTaseronToplantisi,
-
                         StatusId = AgendaConstants.StatusPlanlandi,
-
-                        Notes = $"⚠️ DİKKAT: {step.PlannedStartDate.Value:dd.MM.yyyy} tarihinde başlayacak {step.PhaseName} için;\n1) {step.MaterialTitle} depoya sevk edildi mi?\n2) {step.ProfessionName} ekibi teyit edildi mi?\n3) {step.CriticalDependency}"
-
+                        Notes = $"⚠️ DİKKAT: {effectiveStartDate:dd.MM.yyyy} tarihinde başlayacak {step.PhaseName} için;\n1) {step.MaterialTitle} depoya sevk edildi mi?\n2) {step.ProfessionName} ekibi teyit edildi mi?\n3) {step.CriticalDependency}"
                     });
-
                     createdCount++;
-
                 }
-
             }
 
 
@@ -9392,8 +9331,121 @@ namespace GMK360.Web.Controllers
 
 
 
+            ClearMockupScheduleDefaults(list);
             return list;
 
+        }
+
+
+
+        private static void ClearMockupScheduleDefaults(List<WorkflowStepItemDto> steps)
+        {
+            foreach (var s in steps)
+            {
+                s.CrewSize = 0;
+                s.DurationDays = 0;
+                s.PlannedStartDate = null;
+                s.PlannedEndDate = null;
+                s.EstimateSource = "";
+                s.ReferenceProjectCount = 0;
+            }
+        }
+
+        private async Task<(int RefProjectCount, int MatchedStepCount)> ApplyLearnedCompanyHistoryAsync(
+            ConstructionProject project,
+            List<WorkflowStepItemDto> steps,
+            DateTime baseDate,
+            int? buildingId = null)
+        {
+            if (project == null || steps == null || !steps.Any()) return (0, 0);
+
+            var refLogs = await _context.DailyTimesheets
+                .AsNoTracking()
+                .Include(t => t.AgencyWorker)
+                .Include(t => t.ConstructionProject)
+                .Where(t => t.AgencyId == project.AgencyId
+                    && !t.IsDeleted
+                    && t.ConstructionProjectId.HasValue
+                    && t.ConstructionProjectId.Value != project.Id
+                    && t.ConstructionProject != null
+                    && !t.ConstructionProject.IsDeleted
+                    && (t.ConstructionProject.Status == GMK360.Core.Entities.Construction.ProjectStatus.Aktif_Santiye
+                        || t.ConstructionProject.Status == GMK360.Core.Entities.Construction.ProjectStatus.Tamamlandi_Teslim)
+                    && (t.IsMorningPresent || t.IsAfternoonPresent
+                        || t.AttendanceStatus == "Tam Gün"
+                        || t.AttendanceStatus == "Yarım Gün"
+                        || t.AttendanceStatus == "Mesaili"))
+                .Select(t => new
+                {
+                    ProjectId = t.ConstructionProjectId!.Value,
+                    RefFloors = t.ConstructionProject!.TotalFloors ?? 5,
+                    Profession = t.AgencyWorker != null ? (t.AgencyWorker.Profession ?? "") : "",
+                    WorkDate = t.WorkDate.Date,
+                    WorkerId = t.AgencyWorkerId
+                })
+                .ToListAsync();
+
+            var distinctRefProjects = refLogs.Select(x => x.ProjectId).Distinct().ToList();
+            if (!distinctRefProjects.Any()) return (0, 0);
+
+            int targetFloors = project.TotalFloors ?? 5;
+            if (buildingId.HasValue && project.Blocks != null)
+            {
+                var blk = project.Blocks.FirstOrDefault(b => b.Id == buildingId.Value && !b.IsExistingBuilding);
+                if (blk != null && (blk.TotalFloors ?? 0) > 0)
+                    targetFloors = blk.TotalFloors!.Value + blk.BasementFloors;
+            }
+            if (targetFloors <= 0) targetFloors = 5;
+
+            int matchedSteps = 0;
+            DateTime cursorDate = baseDate.Date;
+
+            foreach (var step in steps)
+            {
+                string stepProf = (step.ProfessionName ?? "").Trim();
+                if (string.IsNullOrWhiteSpace(stepProf)) continue;
+
+                var tokens = stepProf
+                    .Split(new[] { ' ', '/', '&', '-', ',' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Where(tk => tk.Length >= 4 && !tk.Equals("Ustası", StringComparison.OrdinalIgnoreCase) && !tk.Equals("Ekibi", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (!tokens.Any()) tokens.Add(stepProf);
+
+                var profLogs = refLogs
+                    .Where(r => !string.IsNullOrWhiteSpace(r.Profession)
+                        && tokens.Any(tk => r.Profession.Contains(tk, StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+
+                if (!profLogs.Any()) continue;
+
+                var perProj = profLogs
+                    .GroupBy(r => r.ProjectId)
+                    .Select(g =>
+                    {
+                        var byDay = g.GroupBy(x => x.WorkDate).ToList();
+                        int daysCount = byDay.Count;
+                        double avgDailyWorkers = byDay.Average(d => (double)d.Select(w => w.WorkerId).Distinct().Count());
+                        int refF = Math.Max(1, g.First().RefFloors);
+                        double scaledDays = daysCount * ((double)targetFloors / refF);
+                        return new { AvgCrew = avgDailyWorkers, ScaledDays = scaledDays };
+                    })
+                    .ToList();
+
+                int projCnt = perProj.Count;
+                int estCrew = Math.Max(1, (int)Math.Round(perProj.Average(x => x.AvgCrew)));
+                int estDays = Math.Max(1, (int)Math.Round(perProj.Average(x => x.ScaledDays)));
+
+                step.CrewSize = estCrew;
+                step.DurationDays = estDays;
+                step.ReferenceProjectCount = projCnt;
+                step.EstimateSource = $"Geçmiş {projCnt} Şantiye Puantajı Ort.";
+                step.PlannedStartDate = cursorDate;
+                step.PlannedEndDate = cursorDate.AddDays(estDays);
+                cursorDate = step.PlannedEndDate.Value;
+                matchedSteps++;
+            }
+
+            return (distinctRefProjects.Count, matchedSteps);
         }
 
 
@@ -10096,6 +10148,7 @@ namespace GMK360.Web.Controllers
 
 
 
+            ClearMockupScheduleDefaults(list);
             return list;
 
         }
@@ -10662,6 +10715,7 @@ namespace GMK360.Web.Controllers
 
 
 
+            ClearMockupScheduleDefaults(list);
             return list;
 
         }
@@ -10763,13 +10817,11 @@ namespace GMK360.Web.Controllers
             public string ProfessionName { get; set; }
 
             public string CrewComposition { get; set; }
-
             public int CrewSize { get; set; }
-
             public int DurationDays { get; set; }
-
             public int TotalManDays => CrewSize * DurationDays;
-
+            public string EstimateSource { get; set; } = "";
+            public int ReferenceProjectCount { get; set; } = 0;
             public string EquipmentNeeded { get; set; }
 
 
@@ -10845,21 +10897,21 @@ namespace GMK360.Web.Controllers
 
 
         public class TriggerWorkflowAgendaDto
-
         {
-
             public int ProjectId { get; set; }
-
             public int? ProfileId { get; set; }
-
             public int? BuildingId { get; set; }
-
             public string? TargetTrack { get; set; }
-
             public DateTime StartDate { get; set; }
-
             public List<string> SelectedStepCodes { get; set; }
+            public List<WorkflowStepOverrideDto>? StepOverrides { get; set; }
+        }
 
+        public class WorkflowStepOverrideDto
+        {
+            public string StepCode { get; set; } = "";
+            public int CrewSize { get; set; }
+            public int DurationDays { get; set; }
         }
 
     }

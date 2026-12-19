@@ -38,7 +38,7 @@
                 </div>
                 <h4 class="fw-bold text-dark mb-0">Şantiye Ön Planlama: İş Sırası, Ekip &amp; Süre Takvimi</h4>
                 <p class="text-muted small mb-0" style="font-size:0.80rem;">
-                    Çivi çakılmadan önce işlerin başlama sırasını, her aşamada kaç kişi çalışacağını ve kaç gün süreceğini planlayın. (Satın alma merkezden yönetilir.)
+                    İsteğe bağlı ön hazırlık: İş sırası ve malzeme listesi hazırdır. Kişi/gün girmeden veya ön anlaşma yapmadan da şantiyeyi başlatabilirsiniz; firma puantajları biriktikçe süre tahminleri otomatik oluşur.
                 </p>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -591,7 +591,7 @@
                             <i class="fas fa-clipboard-list text-danger"></i>
                             <span>Saha Gerçeği Müdahale, Günlük Ara İş, Prosedür Kilidi & "Bu İş / Ödeme Nereden Çıktı?" Kayıtları (Patron & Muhasebe Özeti)</span>
                         </div>
-                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger rounded-pill small" id="fieldInterventionCountBadge">3 Aktif Saha Kaydı</span>
+                        <span class="badge bg-secondary bg-opacity-10 text-secondary border rounded-pill small" id="fieldInterventionCountBadge">0 Aktif Saha Kaydı</span>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.78rem;">
@@ -605,26 +605,8 @@
                                 </tr>
                             </thead>
                             <tbody id="fieldInterventionsTableBody">
-                                <tr>
-                                    <td class="ps-3"><span class="badge bg-info text-dark">Çapraz Ekip Aynası</span></td>
-                                    <td class="fw-bold text-dark">Demir Döşeme (T-2) -> Tesisat Rezervasyon Kovan & Buat Yerleştirme</td>
-                                    <td><span class="badge bg-light text-dark border">👷 Mekanik & Elektrik Ekibi (Olay Anı T=0)</span></td>
-                                    <td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary">📐 DNA Çapraz Tetikleme (Planlı)</span></td>
-                                    <td class="text-muted">Demirci T-2 uyarısı tesisatçının T=0 Olay Anı görevini otomatik açtı.</td>
-                                </tr>
-                                <tr>
-                                    <td class="ps-3"><span class="badge bg-warning text-dark">Günlük Ara İş / Erteleme</span></td>
-                                    <td class="fw-bold text-dark">Sağanak Yağmur Sonrası Temel Su Tahliyesi (Dalgıç Pompa) & 1 Gün Kaydırma</td>
-                                    <td><span class="badge bg-light text-dark border">🦺 Düz İşçi (2 Yevmiye) + Pompa</span></td>
-                                    <td><span class="badge bg-info bg-opacity-10 text-dark border border-info">🌧️ 1. Doğal Olay / Mücbir Sebep (Yağmur/Su)</span></td>
-                                    <td class="text-primary fw-semibold">Tüm takvim +1 gün kaydırıldı; şefe kusur yazılmaz, muhasebede "Doğa/Su Tahliyesi" görünür.</td>
-                                </tr>
-                                <tr>
-                                    <td class="ps-3"><span class="badge bg-danger text-white">Plan Dışı Vinç & Tadilat</span></td>
-                                    <td class="fw-bold text-dark">Perde Kalıp Şişmesi Kırımı & Ekstra 4 Saat Mobil Vinç Çağrısı</td>
-                                    <td><span class="badge bg-light text-dark border">🏗️ Kiralık Mobil Vinç + Kırım İşçisi</span></td>
-                                    <td><span class="badge bg-danger bg-opacity-10 text-danger border border-danger">🚨 2. Önceki Ekip Hatası (Kalıpçı Kusuru - RÜCU!)</span></td>
-                                    <td class="text-danger fw-bold"><i class="fas fa-exclamation-circle me-1"></i>Muhasebe Uyarısı: 6.500 ₺ ekstra vinç + yevmiye Kalıpçı Hakedişinden Kesilecek!</td>
+                                <tr id="fieldInterventionsEmptyRow">
+                                    <td colspan="5" class="text-center text-muted py-3 small fst-italic">Henüz kayıtlı ara iş, erteleme veya prosedür kilidi girilmedi.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -693,7 +675,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold small">6. Ekstra Maliyet / Yevmiye / Fatura (₺)</label>
-                            <input type="number" id="fiExtraCost" class="form-control fw-bold" value="4500" placeholder="0" />
+                            <input type="number" id="fiExtraCost" class="form-control fw-bold" value="" placeholder="0" />
                         </div>
                         <div class="col-md-12" id="fiBlameRow">
                             <div class="p-2.5 rounded-3 bg-danger bg-opacity-10 border border-danger d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -825,9 +807,14 @@
             </div>
 
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <div class="small text-muted">
-                    <i class="fas fa-info-circle text-primary me-1"></i>
-                    Tüm imalatlar sırasıyla tek tabloda toplanmıştır: <strong>toptan malzeme ön anlaşmasını</strong>, <strong>çalışacak ekip kişi/gün sayısını</strong> ve <strong>iş takvimini</strong> aynı satırdan yönetebilirsiniz.
+                <div class="d-flex flex-column gap-1">
+                    <div class="small text-muted">
+                        <i class="fas fa-info-circle text-primary me-1"></i>
+                        Tüm imalatlar tek tabloda toplanmıştır. Kişi ve gün girişi <strong>isteğe bağlıdır</strong>; doldurmasanız da şantiyeyi başlatabilirsiniz.
+                    </div>
+                    <div id="learnedHistoryBanner" class="small text-muted">
+                        <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5"><i class="fas fa-database me-1"></i>Firma Saha Hafızası kontrol ediliyor...</span>
+                    </div>
                 </div>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" onclick="toggleAllSteps(true)">Tümünü Seç</button>
@@ -1160,6 +1147,7 @@
                     cachedSiteSetupSteps = data.siteSetupSteps || [];
                     cachedSiteHandoverSteps = data.siteHandoverSteps || [];
                     cachedStaticSummary = data.staticSummary || {};
+                    renderLearnedHistoryBanner(data.learnedHistory);
                     renderTier1SiteSetup(cachedSiteSetupSteps, cachedStaticSummary);
                     renderTier3SiteHandover(cachedSiteHandoverSteps);
                     renderAllWorkflowTables(cachedWorkflowSteps, data.summary);
@@ -1185,7 +1173,7 @@
             var sEl = document.getElementById("tier1StructureType");
             if(sEl) sEl.innerText = staticSummary.structureType || "Betonarme Karkas";
             var cntEl = document.getElementById("tier1StructureCount");
-            if(cntEl) cntEl.innerText = (staticSummary.totalStructures || 3) + " Bağımsız Yapı / Temel";
+            if(cntEl) cntEl.innerText = (staticSummary.totalStructures || 1) + " Bağımsız Yapı / Temel";
         }
 
         var tbody = document.getElementById("tier1SetupTableBody");
@@ -1240,8 +1228,8 @@
         var matTitle = (s.materialTitle || "").replace(/'/g, "\\'");
         var supCat = (s.supplierCategory || "Tedarikçi").replace(/'/g, "\\'");
         var crew = s.crewComposition || s.professionName || "Saha Ekibi";
-        var days = s.durationDays || 1;
-        var manDays = s.totalManDays || (days * (s.crewSize || 2));
+        var days = s.durationDays || 0;
+        var manDays = s.totalManDays || (days * (s.crewSize || 0));
         var isgRule = s.criticalDependency || s.triggerRule || "İSG ve çevre güvenlik kurallarına tam uyulmalıdır.";
 
         // DNA ve Çözüm Yolu Yönlendirmeleri
@@ -1571,6 +1559,18 @@
         });
     }
 
+    function renderLearnedHistoryBanner(learned) {
+        var el = document.getElementById("learnedHistoryBanner");
+        if (!el) return;
+        var refCount = learned && learned.referenceProjectCount ? learned.referenceProjectCount : 0;
+        var matched = learned && learned.matchedStepCount ? learned.matchedStepCount : 0;
+        if (refCount > 0 && matched > 0) {
+            el.innerHTML = `<span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2.5 py-1"><i class="fas fa-brain me-1"></i>Firma Saha Hafızası: Geçmiş ${refCount} şantiye puantajından ${matched} branş için gerçekçi tahmin üretildi.</span>`;
+        } else {
+            el.innerHTML = `<span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1"><i class="fas fa-info-circle me-1"></i>Firma Saha Hafızası: Henüz geçmiş puantajlı şantiye yok — sahte rakam üretilmedi, kutular boş bırakıldı.</span>`;
+        }
+    }
+
     function renderAllWorkflowTables(steps, summary) {
         var totalSteps = steps.length;
         var badgeStep = document.getElementById("badgeStepCount");
@@ -1655,10 +1655,16 @@
                                                             <span>${s.phaseName}</span>
                                                         </div>
                                                         <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
-                                                            <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-0.5 rounded-pill" style="font-size: 0.70rem;">
-                                                                <i class="far fa-calendar-alt me-1"></i>${s.plannedDateRange || 'Takvim Hesaplanıyor'}
-                                                            </span>
-                                                            <span class="badge bg-light text-danger border px-1.5 py-0.5" style="font-size: 0.68rem;">T-${s.durationDays >= 5 ? 3 : 2} Teyit</span>
+                                                            ${s.plannedDateRange ? `
+                                                                <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-0.5 rounded-pill" style="font-size: 0.70rem;">
+                                                                    <i class="far fa-calendar-alt me-1"></i>${s.plannedDateRange}
+                                                                </span>
+                                                                <span class="badge bg-light text-danger border px-1.5 py-0.5" style="font-size: 0.68rem;">T-${s.durationDays >= 5 ? 3 : 2} Teyit</span>
+                                                            ` : `
+                                                                <span class="badge bg-light text-muted border px-2 py-0.5 rounded-pill" style="font-size: 0.70rem;">
+                                                                    <i class="far fa-clock me-1"></i>Şef / Ekip Bekleniyor
+                                                                </span>
+                                                            `}
                                                         </div>
                                                     </td>
                                                     <td>
@@ -1683,17 +1689,19 @@
                                                         <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.74rem;">
                                                             <i class="fas fa-hard-hat me-1"></i>${s.professionName}
                                                         </span>
-                                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">${s.crewComposition || ''}</div>
+                                                        <div class="text-muted mt-1" style="font-size: 0.71rem;">
+                                                            ${s.estimateSource ? `<span class="text-success fw-semibold"><i class="fas fa-brain me-1"></i>${s.estimateSource}</span>` : (s.crewSize > 0 ? (s.crewComposition || '') : 'İsteğe bağlı — şef belirler')}
+                                                        </div>
                                                     </td>
                                                     <td class="text-center">
                                                         <div class="d-flex align-items-center justify-content-center gap-1 mb-1">
-                                                            <input type="number" min="1" class="form-control form-control-sm text-center fw-bold text-dark px-1" style="width: 54px;" value="${s.crewSize}" oninput="updateStepCrew('${s.stepCode}', this.value)" title="Kişi Sayısı">
+                                                            <input type="number" min="0" class="form-control form-control-sm text-center fw-bold text-dark px-1" style="width: 54px;" value="${s.crewSize > 0 ? s.crewSize : ''}" placeholder="0" oninput="updateStepCrew('${s.stepCode}', this.value)" title="Kişi Sayısı (İsteğe bağlı)">
                                                             <span class="small text-muted">Kişi</span>
-                                                            <input type="number" min="1" class="form-control form-control-sm text-center fw-bold text-dark px-1" style="width: 54px;" value="${s.durationDays}" oninput="updateStepDuration('${s.stepCode}', this.value)" title="Gün Sayısı">
+                                                            <input type="number" min="0" class="form-control form-control-sm text-center fw-bold text-dark px-1" style="width: 54px;" value="${s.durationDays > 0 ? s.durationDays : ''}" placeholder="0" oninput="updateStepDuration('${s.stepCode}', this.value)" title="Gün Sayısı (İsteğe bağlı)">
                                                             <span class="small text-muted">Gün</span>
                                                         </div>
-                                                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning px-2 py-0.5 rounded-pill fw-bold badge-mandays-${s.stepCode}" style="font-size: 0.72rem;">
-                                                            ${s.crewSize * s.durationDays} Adam-Gün
+                                                        <span class="badge ${(s.crewSize * s.durationDays) > 0 ? 'bg-warning bg-opacity-25 text-dark border-warning' : 'bg-light text-muted'} border px-2 py-0.5 rounded-pill fw-bold badge-mandays-${s.stepCode}" style="font-size: 0.72rem;">
+                                                            ${(s.crewSize * s.durationDays) > 0 ? (s.crewSize * s.durationDays) + ' Adam-Gün' : 'Belirlenmedi'}
                                                         </span>
                                                     </td>
                                                     <td class="text-center">
@@ -1872,7 +1880,8 @@
     function updateStepDuration(stepCode, val) {
         var step = cachedWorkflowSteps.find(s => s.stepCode === stepCode);
         if(step) {
-            step.durationDays = parseInt(val) || 1;
+            var parsed = parseInt(val, 10);
+            step.durationDays = (!isNaN(parsed) && parsed >= 0) ? parsed : 0;
             recalculateSummaryAndBadges(stepCode);
         }
     }
@@ -1880,7 +1889,8 @@
     function updateStepCrew(stepCode, val) {
         var step = cachedWorkflowSteps.find(s => s.stepCode === stepCode);
         if(step) {
-            step.crewSize = parseInt(val) || 1;
+            var parsed = parseInt(val, 10);
+            step.crewSize = (!isNaN(parsed) && parsed >= 0) ? parsed : 0;
             recalculateSummaryAndBadges(stepCode);
         }
     }
@@ -1888,15 +1898,18 @@
     function recalculateSummaryAndBadges(stepCode) {
         var step = cachedWorkflowSteps.find(s => s.stepCode === stepCode);
         if(step) {
-            var manDays = step.durationDays * step.crewSize;
+            var manDays = (step.durationDays || 0) * (step.crewSize || 0);
             step.totalManDays = manDays;
-            
-            // Tüm sekmelerdeki bu kalemin Adam-Gün rozetlerini anında güncelle
             document.querySelectorAll(`.badge-mandays-${stepCode}`).forEach(el => {
-                el.innerText = manDays + " Adam-Gün";
+                if (manDays > 0) {
+                    el.className = `badge bg-warning bg-opacity-25 text-dark border border-warning px-2 py-0.5 rounded-pill fw-bold badge-mandays-${stepCode}`;
+                    el.innerText = manDays + " Adam-Gün";
+                } else {
+                    el.className = `badge bg-light text-muted border px-2 py-0.5 rounded-pill fw-bold badge-mandays-${stepCode}`;
+                    el.innerText = "Belirlenmedi";
+                }
             });
         }
-        
         recalculateGlobalSummary();
     }
 
@@ -1906,11 +1919,11 @@
         var maxCrew = cachedWorkflowSteps.reduce((max, s) => Math.max(max, (parseInt(s.crewSize) || 0)), 0);
         
         var elDays = document.getElementById("wfTotalDays");
-        if(elDays) elDays.innerText = "~" + totalDays + " İş Günü";
+        if(elDays) elDays.innerText = totalDays > 0 ? ("~" + totalDays + " İş Günü") : "Planlanmadı";
         var elMan = document.getElementById("wfTotalManDays");
-        if(elMan) elMan.innerText = "~" + totalMan + " Adam-Gün";
+        if(elMan) elMan.innerText = totalMan > 0 ? ("~" + totalMan + " Adam-Gün") : "-";
         var elCrew = document.getElementById("wfMaxCrew");
-        if(elCrew) elCrew.innerText = maxCrew + " Kişi";
+        if(elCrew) elCrew.innerText = maxCrew > 0 ? (maxCrew + " Kişi") : "-";
 
         var elComp = document.getElementById("wfEstCompletion");
         if(elComp) {
@@ -2172,6 +2185,8 @@
 
         var tbody = document.getElementById("fieldInterventionsTableBody");
         if (tbody) {
+            var emptyRow = document.getElementById("fieldInterventionsEmptyRow");
+            if (emptyRow) emptyRow.remove();
             var tr = document.createElement("tr");
             tr.className = "table-warning";
             tr.innerHTML = `
@@ -2211,6 +2226,8 @@
         if (!lockTitle) return;
         var tbody = document.getElementById("fieldInterventionsTableBody");
         if (tbody) {
+            var emptyRow = document.getElementById("fieldInterventionsEmptyRow");
+            if (emptyRow) emptyRow.remove();
             var tr = document.createElement("tr");
             tr.className = "table-danger";
             tr.innerHTML = `
@@ -2289,7 +2306,8 @@
                 ProfileId: currentActiveProfileId,
                 BuildingId: currentActiveBuildingId,
                 StartDate: startDateVal,
-                SelectedStepCodes: selectedCodes
+                SelectedStepCodes: selectedCodes,
+                StepOverrides: cachedWorkflowSteps.map(s => ({ StepCode: s.stepCode, CrewSize: s.crewSize || 0, DurationDays: s.durationDays || 0 }))
             })
         })
         .then(res => res.json())
