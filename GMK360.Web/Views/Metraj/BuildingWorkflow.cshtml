@@ -792,163 +792,77 @@
             </div>
         </div>
 
-        <!-- 3'LÜ ÇALIŞMA MASASI SEKMELERİ -->
-        <ul class="nav nav-tabs nav-fill bg-light border-bottom px-3 pt-2" id="workflowMasterTabs" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link active fw-bold py-3 text-primary border-bottom-0" id="tab-materials-btn" data-bs-toggle="tab" data-bs-target="#tab-materials-pane" type="button" role="tab">
-                    <i class="fas fa-boxes me-2"></i> 1. İş Sırası &amp; Malzeme İhtiyacı
-                    <span class="badge bg-primary text-white ms-1 rounded-pill" id="badgeTotalMaterials">...</span>
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link fw-bold py-3 text-dark border-bottom-0" id="tab-crews-btn" data-bs-toggle="tab" data-bs-target="#tab-crews-pane" type="button" role="tab">
-                    <i class="fas fa-hard-hat text-warning me-2"></i> 2. Ekip, Kişi Sayısı &amp; Süre Planı
-                    <span class="badge bg-warning text-dark ms-1 rounded-pill" id="badgeTotalCrews">...</span>
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link fw-bold py-3 text-success border-bottom-0" id="tab-timeline-btn" data-bs-toggle="tab" data-bs-target="#tab-timeline-pane" type="button" role="tab">
-                    <i class="fas fa-calendar-check me-2"></i> 3. İş Takvimi &amp; Tahmini Süre
-                    <span class="badge bg-success text-white ms-1 rounded-pill">Takvim</span>
-                </button>
-            </li>
-        </ul>
-
-        <div class="card-body p-0">
-            <div class="tab-content" id="workflowMasterTabContent">
-
-                <!-- ============================================================= -->
-                <!-- SEKME 1: MALZEME SIRALAMASI & ALIM PLANI -->
-                <!-- ============================================================= -->
-                <div class="tab-pane fade show active p-4" id="tab-materials-pane" role="tabpanel">
-                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                        <div class="small text-muted">
-                            <i class="fas fa-info-circle text-primary me-1"></i>
-                            Malzemeler inşaat imalat sıralamasına göre 4 parçada dizilmiştir. Firma satın alma masası ne zaman ne alacağını buradan görür. Miktarları doğrudan düzenleyebilirsiniz.
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" onclick="toggleAllMaterials(true)">Tümünü Seç</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="toggleAllMaterials(false)">Temizle</button>
+        <!-- BİRLEŞİK ÇALIŞMA MASASI (MALZEME + EKİP + TAKVİM TEK TABLODA) -->
+        <div class="card-body p-3 p-md-4">
+            <!-- ÖZET TAKVİM & İŞ GÜCÜ KARTI -->
+            <div class="card border bg-success bg-opacity-10 border-success border-opacity-25 rounded-4 p-2 px-3 mb-3">
+                <div class="row g-2 text-center align-items-center">
+                    <div class="col-6 col-md-3">
+                        <div class="bg-white p-2 rounded-3 border shadow-xs">
+                            <div class="text-muted small" style="font-size: 0.72rem;">Tahmini Toplam Süre</div>
+                            <div class="fw-bold text-dark fs-6" id="wfTotalDays">...</div>
                         </div>
                     </div>
-
-                    <!-- 4 PARÇA MALZEME AKORDEON KONTEYNERİ -->
-                    <div id="materialAccordionsContainer">
-                        <div class="text-center p-5 text-muted">
-                            <div class="spinner-border text-primary me-2"></div>
-                            Malzeme alım planı yükleniyor...
+                    <div class="col-6 col-md-3">
+                        <div class="bg-white p-2 rounded-3 border shadow-xs">
+                            <div class="text-muted small" style="font-size: 0.72rem;">İş Gücü Hacmi</div>
+                            <div class="fw-bold text-dark fs-6" id="wfTotalManDays">...</div>
                         </div>
                     </div>
-
-                    <!-- MALZEME AKSİYON BARI -->
-                    <div class="d-flex justify-content-between align-items-center mt-3 p-3 bg-light rounded-4 border">
-                        <div>
-                            <span class="badge bg-dark text-warning px-3 py-2 rounded-pill fw-bold fs-6">
-                                <span id="selectedMaterialCount">0</span> Malzeme Kalemi Seçili
-                            </span>
+                    <div class="col-6 col-md-3">
+                        <div class="bg-white p-2 rounded-3 border shadow-xs">
+                            <div class="text-muted small" style="font-size: 0.72rem;">Zirve Kadro</div>
+                            <div class="fw-bold text-dark fs-6" id="wfMaxCrew">...</div>
                         </div>
-                        <div>
-                            <button type="button" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm" id="btnSendMaterialsB2B" onclick="sendWorkflowTrack('Material')">
-                                <i class="fas fa-shopping-cart me-2"></i> Seçilen Malzemeleri B2B Satın Alma İhalesine Gönder
-                            </button>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="bg-white p-2 rounded-3 border shadow-xs">
+                            <div class="text-muted small" style="font-size: 0.72rem;">Tahmini Bitiş Tarihi</div>
+                            <div class="fw-bold text-success fs-6" id="wfEstCompletion">...</div>
                         </div>
                     </div>
                 </div>
+            </div>
 
-                <!-- ============================================================= -->
-                <!-- SEKME 2: BRANŞ KADRO PLANI & PUANTAJ -->
-                <!-- ============================================================= -->
-                <div class="tab-pane fade p-4" id="tab-crews-pane" role="tabpanel">
-                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                        <div class="small text-muted">
-                            <i class="fas fa-info-circle text-warning me-1"></i>
-                            <strong>Şantiye Şefi Giriş Alanları:</strong> Süre (Gün) ve Kadro (Kişi) sayılarını doğrudan kutulardan değiştirebilirsiniz. Toplam Adam-Gün anlık olarak otomatik hesaplanır.
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" onclick="toggleAllLabor(true)">Tümünü Seç</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="toggleAllLabor(false)">Temizle</button>
-                        </div>
-                    </div>
-
-                    <!-- 4 PARÇA KADRO AKORDEON KONTEYNERİ -->
-                    <div id="laborAccordionsContainer">
-                        <div class="text-center p-5 text-muted">
-                            <div class="spinner-border text-warning me-2"></div>
-                            Kadro ve taşeron planı yükleniyor...
-                        </div>
-                    </div>
-
-                    <!-- KADRO AKSİYON BARI -->
-                    <div class="d-flex justify-content-between align-items-center mt-3 p-3 bg-light rounded-4 border">
-                        <div>
-                            <span class="badge bg-dark text-warning px-3 py-2 rounded-pill fw-bold fs-6">
-                                <span id="selectedLaborCount">0</span> Ekip/Taşeron Kalemi Seçili
-                            </span>
-                        </div>
-                        <div>
-                            <button type="button" class="btn btn-warning text-dark rounded-pill px-4 py-2 fw-bold shadow-sm" id="btnSendLaborB2B" onclick="sendWorkflowTrack('Labor')">
-                                <i class="fas fa-users-cog me-2"></i> Seçilen Branşlar İçin Taşeron / Kadro Çağrısı Aç
-                            </button>
-                        </div>
-                    </div>
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div class="small text-muted">
+                    <i class="fas fa-info-circle text-primary me-1"></i>
+                    Tüm imalatlar sırasıyla tek tabloda toplanmıştır: <strong>toptan malzeme ön anlaşmasını</strong>, <strong>çalışacak ekip kişi/gün sayısını</strong> ve <strong>iş takvimini</strong> aynı satırdan yönetebilirsiniz.
                 </div>
-
-                <!-- ============================================================= -->
-                <!-- SEKME 3: OTONOM İŞ AKIŞ TAKVİMİ & AJANDA -->
-                <!-- ============================================================= -->
-                <div class="tab-pane fade p-4" id="tab-timeline-pane" role="tabpanel">
-                    <!-- ÖZET KARTLARI -->
-                    <div class="card border-0 bg-success bg-opacity-10 border border-success rounded-4 p-3 mb-3">
-                        <div class="row g-2 text-center">
-                            <div class="col-6 col-sm-3">
-                                <div class="bg-white p-2 rounded-3 border shadow-xs">
-                                    <div class="text-muted small">Tahmini Toplam Süre</div>
-                                    <div class="fw-bold text-dark fs-6" id="wfTotalDays">...</div>
-                                </div>
-                            </div>
-                            <div class="col-6 col-sm-3">
-                                <div class="bg-white p-2 rounded-3 border shadow-xs">
-                                    <div class="text-muted small">İş Gücü Hacmi</div>
-                                    <div class="fw-bold text-dark fs-6" id="wfTotalManDays">...</div>
-                                </div>
-                            </div>
-                            <div class="col-6 col-sm-3">
-                                <div class="bg-white p-2 rounded-3 border shadow-xs">
-                                    <div class="text-muted small">Zirve Kadro</div>
-                                    <div class="fw-bold text-dark fs-6" id="wfMaxCrew">...</div>
-                                </div>
-                            </div>
-                            <div class="col-6 col-sm-3">
-                                <div class="bg-white p-2 rounded-3 border shadow-xs">
-                                    <div class="text-muted small">Tahmini Teslim Tarihi</div>
-                                    <div class="fw-bold text-success fs-6" id="wfEstCompletion">...</div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- 4 PARÇA TAKVİM AKORDEON KONTEYNERİ -->
-                    <div id="timelineAccordionsContainer">
-                        <div class="text-center p-5 text-muted">
-                            <div class="spinner-border text-success me-2"></div>
-                            Takvim çizelgesi yükleniyor...
-                        </div>
-                    </div>
-
-                    <!-- AJANDAYA İŞLEME BUTONU -->
-                    <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded-4 border mt-3">
-                        <div>
-                            <h6 class="fw-bold text-dark mb-0">Bu Planı Şantiye Ajandama & Kara Deftere İşle</h6>
-                            <small class="text-muted">Seçili yapıya ait tüm aşamaları, kat kovalama günlerini ve T- hazırlık kontrollerini puantaja işler.</small>
-                        </div>
-                        <div>
-                            <button type="button" class="btn btn-success btn-lg rounded-pill px-5 fw-bold shadow-sm" id="btnTriggerAgenda" onclick="triggerWorkflowToAgenda()">
-                                <i class="fas fa-rocket me-2"></i> Kara Deftere & Ajandaya İşle (Puantajı Başlat)
-                            </button>
-                        </div>
-                    </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" onclick="toggleAllSteps(true)">Tümünü Seç</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="toggleAllSteps(false)">Temizle</button>
                 </div>
+            </div>
 
+            <!-- 4 PARÇA BİRLEŞİK AKORDEON KONTEYNERİ -->
+            <div id="unifiedAccordionsContainer">
+                <div class="text-center p-5 text-muted">
+                    <div class="spinner-border text-primary me-2"></div>
+                    İş sırası, malzeme ve kadro planı yükleniyor...
+                </div>
+            </div>
+
+            <!-- BİRLEŞİK AKSİYON BARI (SATIN ALMA + EKİP ÇAĞRISI + AJANDA) -->
+            <div class="d-flex justify-content-between align-items-center mt-3 p-3 bg-light rounded-4 border flex-wrap gap-2">
+                <div>
+                    <span class="badge bg-dark text-warning px-3 py-2 rounded-pill fw-bold" style="font-size: 0.85rem;">
+                        <span id="selectedStepCount">0</span> İmalat Kalemi Seçili
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary rounded-pill px-3 py-2 fw-bold shadow-xs btn-sm" id="btnSendMaterialsB2B" onclick="sendWorkflowTrack('Material')">
+                        <i class="fas fa-shopping-cart me-1"></i> Seçilen Malzemeleri B2B Satın Almaya Gönder
+                    </button>
+                    <button type="button" class="btn btn-warning text-dark rounded-pill px-3 py-2 fw-bold shadow-xs btn-sm" id="btnSendLaborB2B" onclick="sendWorkflowTrack('Labor')">
+                        <i class="fas fa-users-cog me-1"></i> Seçilenler İçin Taşeron / Kadro Çağrısı Aç
+                    </button>
+                    <button type="button" class="btn btn-success rounded-pill px-3 py-2 fw-bold shadow-xs btn-sm text-white" id="btnTriggerAgenda" onclick="triggerWorkflowToAgenda()">
+                        <i class="fas fa-rocket me-1"></i> Kara Deftere &amp; Ajandaya İşle
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- ========================================================================= -->
@@ -1235,12 +1149,8 @@
                 + (currentActiveBuildingId ? "&buildingId=" + currentActiveBuildingId : "") 
                 + "&startDate=" + startDateVal;
 
-        var mCont = document.getElementById("materialAccordionsContainer");
-        if(mCont) mCont.innerHTML = `<div class="text-center p-5 text-muted"><div class="spinner-border text-primary me-2"></div><strong>${currentActiveBuildingName}</strong> için çalışma masası hazırlanıyor...</div>`;
-        var lCont = document.getElementById("laborAccordionsContainer");
-        if(lCont) lCont.innerHTML = `<div class="text-center p-5 text-muted"><div class="spinner-border text-warning me-2"></div><strong>${currentActiveBuildingName}</strong> için kadro planı hazırlanıyor...</div>`;
-        var tCont = document.getElementById("timelineAccordionsContainer");
-        if(tCont) tCont.innerHTML = `<div class="text-center p-5 text-muted"><div class="spinner-border text-success me-2"></div><strong>${currentActiveBuildingName}</strong> için takvim hazırlanıyor...</div>`;
+        var uCont = document.getElementById("unifiedAccordionsContainer");
+        if(uCont) uCont.innerHTML = `<div class="text-center p-5 text-muted"><div class="spinner-border text-primary me-2"></div><strong>${currentActiveBuildingName}</strong> için birleşik çalışma masası hazırlanıyor...</div>`;
 
         fetch(url)
             .then(res => res.json())
@@ -1257,7 +1167,7 @@
             })
             .catch(err => {
                 console.error(err);
-                if(mCont) mCont.innerHTML = `<div class="alert alert-danger m-3">Veri yüklenirken hata oluştu.</div>`;
+                if(uCont) uCont.innerHTML = `<div class="alert alert-danger m-3">Veri yüklenirken hata oluştu.</div>`;
             });
     }
 
@@ -1666,55 +1576,42 @@
         var badgeStep = document.getElementById("badgeStepCount");
         if(badgeStep) badgeStep.innerText = totalSteps > 0 ? `${totalSteps} İmalat Kalemi` : "0 Kalem (Boş Çalışma Masası)";
 
-        var badgeM = document.getElementById("badgeTotalMaterials");
-        if(badgeM) badgeM.innerText = totalSteps + " Kalem";
-        var badgeL = document.getElementById("badgeTotalCrews");
-        if(badgeL) badgeL.innerText = totalSteps + " Branş";
-
         recalculateGlobalSummary();
-
-        // 1. MALZEME AKORDEONU
-        renderMaterialAccordion(steps);
-
-        // 2. KADRO AKORDEONU
-        renderLaborAccordion(steps);
-
-        // 3. TAKVİM AKORDEONU
-        renderTimelineAccordion(steps);
+        renderUnifiedWorkflowAccordion(steps);
     }
 
     // =========================================================================
-    // 1. SEKME: MALZEME TABLOSU RENDERER
+    // BİRLEŞİK ÇALIŞMA MASASI RENDERER (MALZEME + EKİP + TAKVİM TEK TABLO)
     // =========================================================================
-    function renderMaterialAccordion(steps) {
-        var matCont = document.getElementById("materialAccordionsContainer");
-        if(!matCont) return;
+    function renderUnifiedWorkflowAccordion(steps) {
+        var uCont = document.getElementById("unifiedAccordionsContainer");
+        if(!uCont) return;
 
-        matCont.innerHTML = partDefinitions.map(p => {
+        uCont.innerHTML = partDefinitions.map(p => {
             var pSteps = steps.filter(s => (s.partIndex || 1) === p.index);
 
             return `
                 <div class="card border mb-3 rounded-4 shadow-xs overflow-hidden ${p.borderClass}">
-                    <div class="card-header ${p.bgHeader} d-flex justify-content-between align-items-center p-3" 
+                    <div class="card-header ${p.bgHeader} d-flex justify-content-between align-items-center p-3 flex-wrap gap-2" 
                          data-bs-toggle="collapse" 
-                         data-bs-target="#collapseMaterialPart${p.index}" 
+                         data-bs-target="#collapseUnifiedPart${p.index}" 
                          aria-expanded="${!p.collapsed}" 
                          style="cursor: pointer;">
-                        <div class="d-flex align-items-center gap-3 flex-wrap">
-                            <span class="badge ${p.badgeClass} rounded-pill px-3 py-2 fw-bold fs-6">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge ${p.badgeClass} rounded-pill px-3 py-2 fw-bold" style="font-size: 0.86rem;">
                                 <i class="fas ${p.icon} me-1"></i> ${p.name}
                             </span>
                             <span class="badge ${pSteps.length > 0 ? 'bg-white text-dark border' : 'bg-secondary text-white'} rounded-pill px-2 py-1 small fw-semibold">
                                 ${pSteps.length} Kalem
                             </span>
                             <div class="small text-muted d-none d-lg-block">
-                                <i class="fas fa-bolt text-warning me-1"></i><strong>Alım Sırası:</strong> ${p.triggerRule}
+                                <i class="fas fa-bolt text-warning me-1"></i><strong>Sıra:</strong> ${p.triggerRule}
                             </div>
                         </div>
                         <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
                             ${pSteps.length > 0 ? `
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 small" onclick="togglePartMaterials(${p.index}, true)">Tümünü Seç</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 small" onclick="togglePartMaterials(${p.index}, false)">Temizle</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 small" onclick="togglePartSteps(${p.index}, true)">Tümünü Seç</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 small" onclick="togglePartSteps(${p.index}, false)">Temizle</button>
                             ` : ''}
                             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1 small" onclick="openAddStepModal(${p.index})">
                                 <i class="fas fa-plus me-1"></i> İmalat Ekle
@@ -1722,14 +1619,14 @@
                             <i class="fas fa-chevron-down text-muted ms-1"></i>
                         </div>
                     </div>
-                    <div id="collapseMaterialPart${p.index}" class="collapse ${p.collapsed ? '' : 'show'}">
+                    <div id="collapseUnifiedPart${p.index}" class="collapse ${p.collapsed ? '' : 'show'}">
                         <div class="card-body p-0">
                             ${pSteps.length === 0 ? `
                                 <div class="p-4 text-center text-muted">
                                     <i class="fas fa-box-open fa-2x mb-2 text-secondary opacity-50 d-block"></i>
-                                    <div class="small fw-semibold">Bu parçada henüz malzeme kalemi bulunmuyor.</div>
+                                    <div class="small fw-semibold">Bu kademede henüz imalat/malzeme kalemi bulunmuyor.</div>
                                     <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 mt-2" onclick="openAddStepModal(${p.index})">
-                                        <i class="fas fa-plus me-1"></i> Bu Parçaya Yeni İmalat & Malzeme Ekle
+                                        <i class="fas fa-plus me-1"></i> Bu Kademeye Yeni İmalat Ekle
                                     </button>
                                 </div>
                             ` : `
@@ -1737,64 +1634,83 @@
                                     <table class="table table-hover align-middle mb-0">
                                         <thead class="table-light text-muted small text-uppercase">
                                             <tr>
-                                                <th class="text-center px-3" style="width: 40px;">Seç</th>
-                                                <th>İşlem Sırası & Aşama</th>
-                                                <th>Alınacak Malzeme / Hizmet</th>
-                                                <th>Nereden Alınır? (Esnaf / Tedarikçi Dükkanı)</th>
-                                                <th class="text-center" style="width: 130px;">Ölçü / Miktar</th>
-                                                <th class="text-center" style="width: 140px;">B2B Fiyat / Teklif</th>
-                                                <th class="text-center" style="width: 110px;">4 Alt Adım</th>
+                                                <th class="text-center px-2" style="width: 38px;">Seç</th>
+                                                <th>İşlem Sırası &amp; Takvim</th>
+                                                <th>Malzeme / Hizmet &amp; Tedarikçi</th>
+                                                <th>Taşeron / Ekip</th>
+                                                <th class="text-center" style="width: 210px;">Kişi &amp; Süre (Şef Girişi)</th>
+                                                <th class="text-center" style="width: 120px;">Ön Anlaşma</th>
+                                                <th class="text-center" style="width: 105px;">Alt Adım</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             ${pSteps.map(s => `
                                                 <tr>
-                                                    <td class="text-center px-3">
-                                                        <input type="checkbox" class="form-check-input material-step-check part-mat-check-${p.index}" value="${s.stepCode}" checked onchange="updateMaterialCounter()">
+                                                    <td class="text-center px-2">
+                                                        <input type="checkbox" class="form-check-input material-step-check labor-step-check part-unified-check-${p.index}" value="${s.stepCode}" checked onchange="updateStepSelectionCounters()">
                                                     </td>
                                                     <td>
-                                                        <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                                                        <div class="fw-bold text-dark d-flex align-items-center gap-1 flex-wrap">
                                                             <span class="badge bg-secondary">${s.stepCode}</span>
                                                             <span>${s.phaseName}</span>
                                                         </div>
-                                                        <div class="small text-muted mt-1"><span class="badge bg-light text-secondary border">${s.stageCategory}</span></div>
+                                                        <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
+                                                            <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-0.5 rounded-pill" style="font-size: 0.70rem;">
+                                                                <i class="far fa-calendar-alt me-1"></i>${s.plannedDateRange || 'Takvim Hesaplanıyor'}
+                                                            </span>
+                                                            <span class="badge bg-light text-danger border px-1.5 py-0.5" style="font-size: 0.68rem;">T-${s.durationDays >= 5 ? 3 : 2} Teyit</span>
+                                                        </div>
                                                     </td>
                                                     <td>
-                                                        <div class="fw-bold text-primary">${s.materialTitle}</div>
-                                                        <div class="small text-muted">${s.materialDescription || ''}</div>
+                                                        <div class="fw-bold text-primary small">${s.materialTitle}</div>
+                                                        <div class="text-muted" style="font-size: 0.73rem;">${s.materialDescription || ''}</div>
+                                                        <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
+                                                            <span class="badge bg-light text-dark border px-2 py-0.5" style="font-size: 0.70rem;">
+                                                                <i class="fas fa-store text-secondary me-1"></i>${s.supplierCategory || 'Tedarikçi'}
+                                                            </span>
+                                                            ${s.materialQuantity && s.materialQuantity > 0 ? `
+                                                                <span class="badge bg-white text-dark border fw-bold px-2 py-0.5" style="font-size: 0.70rem;">
+                                                                    ${s.materialQuantity} ${s.materialUnit || ''}
+                                                                </span>
+                                                            ` : `
+                                                                <span class="badge bg-light text-muted border px-2 py-0.5" style="font-size: 0.70rem;" title="Kat yükseklikleri ve kesitler DXF'ten okunacaktır">
+                                                                    <i class="fas fa-ruler-combined me-1"></i>DXF Bekliyor
+                                                                </span>
+                                                            `}
+                                                        </div>
                                                     </td>
                                                     <td>
-                                                        <span class="badge bg-light text-dark border px-2 py-1 small fw-semibold">
-                                                            <i class="fas fa-store text-secondary me-1"></i>${s.supplierCategory || 'Tedarikçi'}
+                                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.74rem;">
+                                                            <i class="fas fa-hard-hat me-1"></i>${s.professionName}
+                                                        </span>
+                                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">${s.crewComposition || ''}</div>
+                                                    </td>
+                                                    <td class="text-center">
+                                                        <div class="d-flex align-items-center justify-content-center gap-1 mb-1">
+                                                            <input type="number" min="1" class="form-control form-control-sm text-center fw-bold text-dark px-1" style="width: 54px;" value="${s.crewSize}" oninput="updateStepCrew('${s.stepCode}', this.value)" title="Kişi Sayısı">
+                                                            <span class="small text-muted">Kişi</span>
+                                                            <input type="number" min="1" class="form-control form-control-sm text-center fw-bold text-dark px-1" style="width: 54px;" value="${s.durationDays}" oninput="updateStepDuration('${s.stepCode}', this.value)" title="Gün Sayısı">
+                                                            <span class="small text-muted">Gün</span>
+                                                        </div>
+                                                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning px-2 py-0.5 rounded-pill fw-bold badge-mandays-${s.stepCode}" style="font-size: 0.72rem;">
+                                                            ${s.crewSize * s.durationDays} Adam-Gün
                                                         </span>
                                                     </td>
                                                     <td class="text-center">
-                                                        ${s.materialQuantity && s.materialQuantity > 0 ? `
-                                                            <span class="badge bg-white text-dark border fw-bold px-2 py-1">
-                                                                ${s.materialQuantity} ${s.materialUnit || ''}
-                                                            </span>
-                                                        ` : `
-                                                            <span class="badge bg-light text-muted border px-2 py-1 small" title="Kat yükseklikleri ve kesitler DXF'ten okunacaktır">
-                                                                <i class="fas fa-ruler-combined me-1 text-secondary"></i>DXF Bekliyor
-                                                            </span>
-                                                        `}
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1 small fw-bold" 
+                                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.74rem;"
                                                                 onclick="quickQuoteStep('${s.stepCode}', '${(s.materialTitle || '').replace(/'/g, "\\'")}', '${(s.supplierCategory || '').replace(/'/g, "\\'")}')" 
                                                                 title="Bu malzeme için doğrudan B2B Tedarikçi Havuzundan fiyat/teklif iste">
-                                                            <i class="fas fa-hand-holding-usd me-1"></i> Fiyat İste
+                                                            <i class="fas fa-hand-holding-usd me-1"></i>Fiyat İste
                                                         </button>
                                                     </td>
                                                     <td class="text-center">
-                                                        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-2 py-1 small" 
-                                                                data-bs-toggle="collapse" data-bs-target="#substeps-mat-${s.stepCode}">
-                                                            <i class="fas fa-list-check me-1"></i> Alt Adım (${s.subSteps ? s.subSteps.length : 0})
+                                                        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-2 py-1" style="font-size: 0.73rem;"
+                                                                data-bs-toggle="collapse" data-bs-target="#substeps-unified-${s.stepCode}">
+                                                            <i class="fas fa-list-check me-1"></i>(${s.subSteps ? s.subSteps.length : 0})
                                                         </button>
                                                     </td>
                                                 </tr>
-                                                <!-- 4 ALT ADIM DRAWER -->
-                                                <tr id="substeps-mat-${s.stepCode}" class="collapse">
+                                                <tr id="substeps-unified-${s.stepCode}" class="collapse">
                                                     ${renderSubStepsDrawerHtml(s, 7)}
                                                 </tr>
                                             `).join("")}
@@ -1808,243 +1724,7 @@
             `;
         }).join("");
 
-        updateMaterialCounter();
-    }
-
-    // =========================================================================
-    // 2. SEKME: KADRO & PUANTAJ TABLOSU RENDERER
-    // =========================================================================
-    function renderLaborAccordion(steps) {
-        var labCont = document.getElementById("laborAccordionsContainer");
-        if(!labCont) return;
-
-        labCont.innerHTML = partDefinitions.map(p => {
-            var pSteps = steps.filter(s => (s.partIndex || 1) === p.index);
-
-            return `
-                <div class="card border mb-3 rounded-4 shadow-xs overflow-hidden ${p.borderClass}">
-                    <div class="card-header ${p.bgHeader} d-flex justify-content-between align-items-center p-3" 
-                         data-bs-toggle="collapse" 
-                         data-bs-target="#collapseLaborPart${p.index}" 
-                         aria-expanded="${!p.collapsed}" 
-                         style="cursor: pointer;">
-                        <div class="d-flex align-items-center gap-3 flex-wrap">
-                            <span class="badge ${p.badgeClass} rounded-pill px-3 py-2 fw-bold fs-6">
-                                <i class="fas ${p.icon} me-1"></i> ${p.name}
-                            </span>
-                            <span class="badge ${pSteps.length > 0 ? 'bg-white text-dark border' : 'bg-secondary text-white'} rounded-pill px-2 py-1 small fw-semibold">
-                                ${pSteps.length} Branş
-                            </span>
-                            <div class="small text-muted d-none d-lg-block">
-                                <i class="fas fa-bolt text-warning me-1"></i><strong>İşbaşı Kuralı:</strong> ${p.triggerRule}
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
-                            ${pSteps.length > 0 ? `
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 small" onclick="togglePartLabor(${p.index}, true)">Tümünü Seç</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 small" onclick="togglePartLabor(${p.index}, false)">Temizle</button>
-                            ` : ''}
-                            <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-2 py-1 small" onclick="openAddStepModal(${p.index})">
-                                <i class="fas fa-plus me-1"></i> Branş Ekle
-                            </button>
-                            <i class="fas fa-chevron-down text-muted ms-1"></i>
-                        </div>
-                    </div>
-                    <div id="collapseLaborPart${p.index}" class="collapse ${p.collapsed ? '' : 'show'}">
-                        <div class="card-body p-0">
-                            ${pSteps.length === 0 ? `
-                                <div class="p-4 text-center text-muted">
-                                    <i class="fas fa-hard-hat fa-2x mb-2 text-warning opacity-50 d-block"></i>
-                                    <div class="small fw-semibold">Bu parçada henüz kadro / taşeron kalemi bulunmuyor.</div>
-                                    <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-3 mt-2" onclick="openAddStepModal(${p.index})">
-                                        <i class="fas fa-plus me-1"></i> Bu Parçaya Ekip / Branş Ekle
-                                    </button>
-                                </div>
-                            ` : `
-                                <div class="table-responsive">
-                                    <table class="table table-hover align-middle mb-0">
-                                        <thead class="table-light text-muted small text-uppercase">
-                                            <tr>
-                                                <th class="text-center px-3" style="width: 40px;">Seç</th>
-                                                <th>Aşama & İmalat</th>
-                                                <th>Gereken Taşeron / Usta Branşı</th>
-                                                <th class="text-center" style="width: 130px;">Kadro (Şef Girişi)</th>
-                                                <th class="text-center" style="width: 130px;">Süre (Şef Girişi)</th>
-                                                <th class="text-center" style="width: 140px;">Hacim (Adam-Gün)</th>
-                                                <th class="text-center" style="width: 130px;">4 Alt Adım</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            ${pSteps.map(s => `
-                                                <tr>
-                                                    <td class="text-center px-3">
-                                                        <input type="checkbox" class="form-check-input labor-step-check part-lab-check-${p.index}" value="${s.stepCode}" checked onchange="updateLaborCounter()">
-                                                    </td>
-                                                    <td>
-                                                        <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                                                            <span class="badge bg-secondary">${s.stepCode}</span>
-                                                            <span>${s.phaseName}</span>
-                                                        </div>
-                                                        <div class="small text-danger fw-semibold mt-1">
-                                                            <i class="fas fa-link me-1"></i>${s.criticalDependency || s.triggerRule}
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-3 py-2 rounded-pill fw-bold small">
-                                                            <i class="fas fa-hard-hat me-1"></i> ${s.professionName}
-                                                        </span>
-                                                        <div class="small text-muted mt-1">${s.crewComposition || ''}</div>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <div class="d-flex align-items-center justify-content-center gap-1">
-                                                            <input type="number" min="1" class="form-control form-control-sm text-center fw-bold text-dark" 
-                                                                   style="width: 70px;" value="${s.crewSize}" 
-                                                                   oninput="updateStepCrew('${s.stepCode}', this.value)"
-                                                                   title="Sahaya Girecek Kişi Sayısı">
-                                                            <span class="small text-muted fw-bold">Kişi</span>
-                                                        </div>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <div class="d-flex align-items-center justify-content-center gap-1">
-                                                            <input type="number" min="1" class="form-control form-control-sm text-center fw-bold text-dark" 
-                                                                   style="width: 70px;" value="${s.durationDays}" 
-                                                                   oninput="updateStepDuration('${s.stepCode}', this.value)"
-                                                                   title="Planlanan İş Günü">
-                                                            <span class="small text-muted fw-bold">Gün</span>
-                                                        </div>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning px-3 py-2 rounded-pill fs-6 fw-bold badge-mandays-${s.stepCode}">
-                                                            ${s.crewSize * s.durationDays} Adam-Gün
-                                                        </span>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-2 py-1 small" 
-                                                                data-bs-toggle="collapse" data-bs-target="#substeps-lab-${s.stepCode}">
-                                                            <i class="fas fa-list-check me-1"></i> Alt Adım (${s.subSteps ? s.subSteps.length : 0})
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                                <!-- 4 ALT ADIM DRAWER -->
-                                                <tr id="substeps-lab-${s.stepCode}" class="collapse">
-                                                    ${renderSubStepsDrawerHtml(s)}
-                                                </tr>
-                                            `).join("")}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            `}
-                        </div>
-                    </div>
-                </div>
-            `;
-        }).join("");
-
-        updateLaborCounter();
-    }
-
-    // =========================================================================
-    // 3. SEKME: TAKVİM TABLOSU RENDERER
-    // =========================================================================
-    function renderTimelineAccordion(steps) {
-        var timeCont = document.getElementById("timelineAccordionsContainer");
-        if(!timeCont) return;
-
-        timeCont.innerHTML = partDefinitions.map(p => {
-            var pSteps = steps.filter(s => (s.partIndex || 1) === p.index);
-
-            return `
-                <div class="card border mb-3 rounded-4 shadow-xs overflow-hidden ${p.borderClass}">
-                    <div class="card-header ${p.bgHeader} d-flex justify-content-between align-items-center p-3" 
-                         data-bs-toggle="collapse" 
-                         data-bs-target="#collapseTimePart${p.index}" 
-                         aria-expanded="${!p.collapsed}" 
-                         style="cursor: pointer;">
-                        <div class="d-flex align-items-center gap-3 flex-wrap">
-                            <span class="badge ${p.badgeClass} rounded-pill px-3 py-2 fw-bold fs-6">
-                                <i class="fas ${p.icon} me-1"></i> ${p.name}
-                            </span>
-                            <span class="badge ${pSteps.length > 0 ? 'bg-white text-dark border' : 'bg-secondary text-white'} rounded-pill px-2 py-1 small fw-semibold">
-                                ${pSteps.length} Aşama
-                            </span>
-                            <div class="small text-muted d-none d-lg-block">
-                                <i class="fas fa-bolt text-warning me-1"></i><strong>Tetikleme:</strong> ${p.triggerRule}
-                            </div>
-                        </div>
-                        <div>
-                            <i class="fas fa-chevron-down text-muted ms-1"></i>
-                        </div>
-                    </div>
-                    <div id="collapseTimePart${p.index}" class="collapse ${p.collapsed ? '' : 'show'}">
-                        <div class="card-body p-0">
-                            ${pSteps.length === 0 ? `
-                                <div class="p-4 text-center text-muted">
-                                    <i class="far fa-calendar-times fa-2x mb-2 text-success opacity-50 d-block"></i>
-                                    <div class="small fw-semibold">Bu parçada takvime bağlanmış iş kalemi yok.</div>
-                                </div>
-                            ` : `
-                                <div class="table-responsive">
-                                    <table class="table table-hover align-middle mb-0">
-                                        <thead class="table-light text-muted small text-uppercase">
-                                            <tr>
-                                                <th>Aşama & İmalat</th>
-                                                <th class="text-center">Planlanan Tarih Aralığı</th>
-                                                <th class="text-center">Süre / Kadro</th>
-                                                <th>İlgili Taşeron / Kadro</th>
-                                                <th>T- Ön Kontrol Alarmı</th>
-                                                <th class="text-center">4 Alt Adım</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            ${pSteps.map(s => `
-                                                <tr>
-                                                    <td>
-                                                        <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                                                            <span class="badge bg-secondary">${s.stepCode}</span>
-                                                            <span>${s.phaseName}</span>
-                                                        </div>
-                                                        <div class="small text-muted"><i class="fas fa-tag me-1"></i>${s.stageCategory}</div>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <span class="badge bg-success bg-opacity-10 text-success border border-success px-3 py-2 rounded-pill fw-bold fs-6">
-                                                            <i class="far fa-calendar-alt me-1"></i> ${s.plannedDateRange || 'Tarih Hesaplanıyor'}
-                                                        </span>
-                                                    </td>
-                                                    <td class="text-center fw-bold">
-                                                        <div>${s.durationDays} İş Günü</div>
-                                                        <span class="badge bg-light text-dark border small">${s.crewSize} Kişi</span>
-                                                    </td>
-                                                    <td>
-                                                        <div class="fw-bold text-dark small"><i class="fas fa-hard-hat text-primary me-1"></i>${s.professionName}</div>
-                                                        <div class="small text-muted">${s.crewComposition || ''}</div>
-                                                    </td>
-                                                    <td>
-                                                        <div class="p-2 rounded bg-light border small">
-                                                            <div class="text-danger fw-bold"><i class="fas fa-bell me-1"></i>T-${s.durationDays >= 5 ? 3 : 2} Malzeme & Kadro Teyidi</div>
-                                                            <div class="text-muted mt-1">${s.materialTitle}</div>
-                                                        </div>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-2 py-1 small" 
-                                                                data-bs-toggle="collapse" data-bs-target="#substeps-time-${s.stepCode}">
-                                                            <i class="fas fa-list-check me-1"></i> Alt Adım (${s.subSteps ? s.subSteps.length : 0})
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                                <!-- 4 ALT ADIM DRAWER -->
-                                                <tr id="substeps-time-${s.stepCode}" class="collapse">
-                                                    ${renderSubStepsDrawerHtml(s)}
-                                                </tr>
-                                            `).join("")}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            `}
-                        </div>
-                    </div>
-                </div>
-            `;
-        }).join("");
+        updateStepSelectionCounters();
     }
 
     // =========================================================================
@@ -2368,52 +2048,41 @@
 
     function expandCollapseAll(expand) {
         for (var i = 1; i <= 4; i++) {
-            ['collapseMaterialPart', 'collapseLaborPart', 'collapseTimePart'].forEach(prefix => {
-                var el = document.getElementById(prefix + i);
-                if (el) {
-                    var bs = bootstrap.Collapse.getInstance(el) || new bootstrap.Collapse(el, { toggle: false });
-                    if (expand) bs.show();
-                    else bs.hide();
-                }
-            });
+            var el = document.getElementById('collapseUnifiedPart' + i);
+            if (el) {
+                var bs = bootstrap.Collapse.getInstance(el) || new bootstrap.Collapse(el, { toggle: false });
+                if (expand) bs.show();
+                else bs.hide();
+            }
         }
     }
 
-    function togglePartMaterials(partIdx, checked) {
-        document.querySelectorAll(".part-mat-check-" + partIdx).forEach(cb => cb.checked = checked);
-        updateMaterialCounter();
+    function togglePartSteps(partIdx, checked) {
+        document.querySelectorAll(".part-unified-check-" + partIdx).forEach(cb => cb.checked = checked);
+        updateStepSelectionCounters();
     }
 
-    function togglePartLabor(partIdx, checked) {
-        document.querySelectorAll(".part-lab-check-" + partIdx).forEach(cb => cb.checked = checked);
-        updateLaborCounter();
-    }
-
-    function toggleAllMaterials(checked) {
+    function toggleAllSteps(checked) {
         document.querySelectorAll(".material-step-check").forEach(cb => cb.checked = checked);
-        updateMaterialCounter();
+        updateStepSelectionCounters();
     }
 
-    function updateMaterialCounter() {
+    function updateStepSelectionCounters() {
         var count = document.querySelectorAll(".material-step-check:checked").length;
-        var span = document.getElementById("selectedMaterialCount");
+        var span = document.getElementById("selectedStepCount");
         if(span) span.innerText = count;
-        var btn = document.getElementById("btnSendMaterialsB2B");
-        if(btn) btn.disabled = (count === 0);
+        var btnM = document.getElementById("btnSendMaterialsB2B");
+        if(btnM) btnM.disabled = (count === 0);
+        var btnL = document.getElementById("btnSendLaborB2B");
+        if(btnL) btnL.disabled = (count === 0);
     }
 
-    function toggleAllLabor(checked) {
-        document.querySelectorAll(".labor-step-check").forEach(cb => cb.checked = checked);
-        updateLaborCounter();
-    }
-
-    function updateLaborCounter() {
-        var count = document.querySelectorAll(".labor-step-check:checked").length;
-        var span = document.getElementById("selectedLaborCount");
-        if(span) span.innerText = count;
-        var btn = document.getElementById("btnSendLaborB2B");
-        if(btn) btn.disabled = (count === 0);
-    }
+    function togglePartMaterials(partIdx, checked) { togglePartSteps(partIdx, checked); }
+    function togglePartLabor(partIdx, checked) { togglePartSteps(partIdx, checked); }
+    function toggleAllMaterials(checked) { toggleAllSteps(checked); }
+    function toggleAllLabor(checked) { toggleAllSteps(checked); }
+    function updateMaterialCounter() { updateStepSelectionCounters(); }
+    function updateLaborCounter() { updateStepSelectionCounters(); }
 
     function sendWorkflowTrack(track) {
         var selector = track === "Labor" ? ".labor-step-check:checked" : ".material-step-check:checked";
