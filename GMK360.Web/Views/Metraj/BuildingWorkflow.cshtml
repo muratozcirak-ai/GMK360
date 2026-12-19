@@ -1,4 +1,5 @@
 @model dynamic
+@using GMK360.Core.DTOs.Construction
 @{
     Layout = "~/Views/Shared/_ProjectLayout.cshtml";
     var project = ViewBag.Project as GMK360.Core.Entities.Construction.ConstructionProject;
@@ -108,252 +109,6 @@
                 </div>
             </div>
         </div>
-    }
-    else
-    {
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-        <div>
-            <div class="d-flex align-items-center gap-2 mb-1">
-                <a href="/Metraj/ProjectDNA/@projectId" class="btn btn-sm btn-outline-secondary rounded-pill px-3 shadow-xs">
-                    <i class="fas fa-arrow-left me-1"></i> Kanat 2: DNA Profillerine Dön
-                </a>
-                <span class="badge bg-success text-white px-3 py-1 rounded-pill fw-bold">
-                    <i class="fas fa-check-circle me-1"></i> Onaylı Reçete: @(activeProfile?.Name ?? "Varsayılan DNA Reçetesi")
-                </span>
-            </div>
-            <h3 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
-                <i class="fas fa-network-wired text-primary"></i>
-                <span>Şantiye İş Akışı, Malzeme Tedarik & Kadro Masası</span>
-            </h3>
-            <p class="text-muted small mt-1 mb-0">Müteahhit ve satın alma kontrol paneli. Başlayacağınız yapıyı seçin; malzeme alım sıralamasını ve ekip işbaşı takvimini izole olarak yönetin.</p>
-        </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <div class="dropdown">
-                <button class="btn btn-light border dropdown-toggle rounded-pill px-3 fw-bold shadow-xs text-dark" type="button" data-bs-toggle="dropdown">
-                    <i class="fas fa-dna text-primary me-1"></i> Reçete Değiştir
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow">
-                    @foreach (var prof in savedProfiles.Where(p => p.Status == "Tamamlandı"))
-                    {
-                        <li>
-                            <a class="dropdown-item @(activeProfile != null && activeProfile.Id == prof.Id ? "active fw-bold" : "")" 
-                               href="/Metraj/BuildingWorkflow/@projectId?profileId=@prof.Id&buildingId=@(activeStructure?.Id ?? 0)">
-                                <i class="fas fa-check-circle me-2 text-success"></i> @prof.Name
-                            </a>
-                        </li>
-                    }
-                </ul>
-            </div>
-            <a href="/Metraj/SiteAgenda/@projectId?profileId=@(activeProfile?.Id ?? 0)&buildingId=@(activeStructure?.Id ?? 0)" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm">
-                <i class="fas fa-external-link-alt me-1"></i> Kara Defter & Ajanda &rarr;
-            </a>
-        </div>
-    </div>
-
-    <!-- ========================================================================= -->
-    }
-    <!-- 🏛️ KATMAN 1 (EN ÜST): ADIM 0 MECBURİ STATİK VE TAŞIYICILAR (20 KALEM TABLO) -->
-    <!-- ========================================================================= -->
-    @if (!isPlanlamaMode)
-    {
-    <div class="card border-0 shadow-sm rounded-4 mb-3 bg-white overflow-hidden border-top border-4 border-danger" id="step0StaticMasterCard">
-        <div class="card-header bg-white p-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2 cursor-pointer"
-             data-bs-toggle="collapse" data-bs-target="#collapseStep0Static" aria-expanded="false" style="cursor: pointer;">
-            <div class="d-flex align-items-center gap-3">
-                <div class="rounded-circle bg-danger bg-opacity-10 p-2 text-danger">
-                    <i class="fas fa-lock fs-5"></i>
-                </div>
-                <div>
-                    <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
-                        <span>Adım 0: Mecburi Statik ve Taşıyıcılar (Sabit Alan)</span>
-                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger rounded-pill px-2 py-1 small">
-                            <i class="fas fa-ban me-1"></i> Değiştirilemez / DXF Sabiti (20 Kalem)
-                        </span>
-                    </h6>
-                    <small class="text-muted">Toptan satın alma & demirci, betoncu, kalıpçı, iskeleci, şapçı ihaleleri için projenin ana taşıyıcı omurgası.</small>
-                </div>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-light text-dark border rounded-pill px-3 py-2 small fw-semibold">
-                    <i class="fas fa-layer-group text-danger me-1"></i> Beton, Donatı (Q8-Q26), Kalıp, 4 Cephe İskele, Şap & Paspayı
-                </span>
-                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold">
-                    <i class="fas fa-chevron-down me-1"></i> İncele / Aç
-                </button>
-            </div>
-        </div>
-        <div id="collapseStep0Static" class="collapse">
-            <div class="card-body p-4 pt-2 border-top bg-light bg-opacity-25">
-                <!-- BİLGİLENDİRME KUTUSU -->
-                <div class="alert alert-danger bg-opacity-10 border-0 text-danger d-flex align-items-center mb-3 rounded-3 p-3">
-                    <i class="fas fa-exclamation-triangle fa-2x me-3"></i>
-                    <div class="small">
-                        <strong>Şantiye Pazar Yeri & İhale Entegrasyonu:</strong> Bu 20 kalem için kullanıcıdan seçim istenmez; ölçüler doğrudan DXF mimari/statik katmanlarından ve akslarından hesaplanır. Her bir kalemin karşısındaki <strong>İş Branşı</strong>, projenin taşeron ve usta pazarında hangi meslek gruplarıyla ihaleye çıkacağını belirler. Tedarikçi firmalardan projenin tamamı için sabit fiyat anlaşması almak için kullanılır.
-                    </div>
-                </div>
-
-                @{
-                    var rawStep0List = new List<(int Order, string Title, string Notes, string Source, string Profession, string Unit)>();
-                    if (step0 != null && step0.Questions != null && step0.Questions.Any())
-                    {
-                        foreach (var q in step0.Questions.OrderBy(x => x.QuestionOrder))
-                        {
-                            rawStep0List.Add((
-                                q.QuestionOrder,
-                                q.Title ?? "Statik Kalem",
-                                string.IsNullOrWhiteSpace(q.Notes) ? "Statik projeden aks ve kesit bazında otomatik hesaplanır." : q.Notes,
-                                "DXF / Statik",
-                                q.Profession != null ? q.Profession.Name : "Satın Alma",
-                                "DXF"
-                            ));
-                        }
-                    }
-                    else
-                    {
-                        rawStep0List.Add((1, "Radye Temel ve Kat Betonu (DXF)", "Tüm yapı ölçüsü alınacak toplam miktarı", "DXF / Statik", "Betoncu", "m³"));
-                        rawStep0List.Add((2, "Nervürlü Taşıyıcı Donatı Çeliği (DXF)", "Tüm yapı ölçüsü alınacak toplam miktarı", "DXF / Statik", "Demirci", "Ton"));
-                        rawStep0List.Add((3, "Q8 - Q12 (İnce Demir / Etriye / Döşeme)", "DXF'ten Ton olarak okunur.", "DXF / Statik", "Demirci", "Ton"));
-                        rawStep0List.Add((4, "Q14 - Q16 (Orta Demir / Kiriş / Donatı)", "DXF'ten Ton olarak okunur.", "DXF / Statik", "Demirci", "Ton"));
-                        rawStep0List.Add((5, "Q18 - Q26 (Kalın Demir / Kolon / Temel)", "DXF'ten Ton olarak okunur.", "DXF / Statik", "Demirci", "Ton"));
-                        rawStep0List.Add((6, "Kalıp Toplam Yüzeyi (DXF)", "DXF'ten okunur.", "DXF / Statik", "Kalıpçı", "m²"));
-                        rawStep0List.Add((7, "Standart Kat Metrekaresi (DXF)", "DXF'ten gelir", "DXF / Statik", "Kalıpçı", "m²"));
-                        rawStep0List.Add((8, "Toplam Kat Sayısı (Künye)", "Proje künyesinden gelir.", "DXF / Statik", "Kalıpçı", "Kat"));
-                        rawStep0List.Add((9, "Standart Bir Katın Yüksekliği (DXF)", "DXF'ten gelir.", "DXF / Statik", "Kalıpçı", "Metre"));
-                        rawStep0List.Add((10, "Standart Bir Kattaki Kolon Sayısı (DXF)", "DXF'ten gelir", "DXF / Statik", "Kalıpçı", "Adet"));
-                        rawStep0List.Add((11, "Standart Bir Kattaki Kiriş Sayısı (DXF)", "DXF'ten gelir", "DXF / Statik", "Kalıpçı", "Adet"));
-                        rawStep0List.Add((12, "Asansör ve Perde Betonu Alanı (DXF)", "Tek katın metre karesi. DXF'ten okunur.", "DXF / Statik", "Kalıpçı", "m²"));
-                        rawStep0List.Add((13, "Kuzey Cephe İskele Yüzey Alanı (DXF)", "DXF'ten okunur", "DXF / Statik", "İskeleci", "m²"));
-                        rawStep0List.Add((14, "Güney Cephe İskele Yüzey Alanı (DXF)", "DXF'ten okunur", "DXF / Statik", "İskeleci", "m²"));
-                        rawStep0List.Add((15, "Doğu Cephe İskele Yüzey Alanı (DXF)", "DXF'ten okunur", "DXF / Statik", "İskeleci", "m²"));
-                        rawStep0List.Add((16, "Batı Cephe İskele Yüzey Alanı (DXF)", "DXF'ten okunur", "DXF / Statik", "İskeleci", "m²"));
-                        rawStep0List.Add((17, "Kuru Hacim - Klasik Şap (DXF)", "Sistem Mahal Listesini okuyacak, oda ve salonların toplam metrekaresini çıkarıp buraya yazacak.", "DXF / Statik", "Şapçı", "m²"));
-                        rawStep0List.Add((18, "Islak Hacim - Eğimli Şap (DXF)", "Sistem banyo, balkon ve terasları toplayacak.", "DXF / Statik", "Şapçı", "m²"));
-                        rawStep0List.Add((19, "Endüstriyel - Helikopterli Şap (DXF)", "Sistem otopark ve sığınak metrajını alacak.", "DXF / Statik", "Şapçı", "m²"));
-                        rawStep0List.Add((20, "Paspayları (DXF)", "Tüm katların toplam kalıp yüzey alanı (m²) * 20 adet olarak hesaplanacak. (Çuvalla/kiloyla alınsa da net adet çıkarılacak)", "DXF / Statik", "Satın Alma", "Adet"));
-                    }
-
-                    var tradeGroups = rawStep0List.GroupBy(x => x.Profession).ToList();
-                }
-
-                <!-- HIZLI BRANŞ İHALE PAKETLERİ (TOOLBAR) -->
-                <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2 bg-white p-3 rounded-3 border shadow-xs">
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <span class="small fw-bold text-dark d-flex align-items-center gap-1">
-                            <i class="fas fa-boxes-packing text-primary"></i>
-                            <span>İş Branşı İhale Paketleri:</span>
-                        </span>
-                        @foreach (var grp in tradeGroups)
-                        {
-                            string tName = grp.Key;
-                            int tCount = grp.Count();
-                            string btnColor = "btn-outline-secondary";
-                            if (tName.Contains("Beton")) { btnColor = "btn-outline-danger"; }
-                            else if (tName.Contains("Demir")) { btnColor = "btn-outline-dark"; }
-                            else if (tName.Contains("Kalıp")) { btnColor = "btn-outline-warning text-dark"; }
-                            else if (tName.Contains("İskele")) { btnColor = "btn-outline-info text-dark"; }
-                            else if (tName.Contains("Şap")) { btnColor = "btn-outline-secondary"; }
-
-                            <button type="button" class="btn btn-sm @btnColor rounded-pill px-3 py-1 fw-bold shadow-2xs"
-                                    onclick="requestTradePackageQuote('@tName', @tCount, '@string.Join(", ", grp.Select(x => x.Title.Replace("'", "")))')">
-                                @tName <span class="badge bg-dark bg-opacity-75 text-white rounded-pill ms-1">@tCount Kalem</span>
-                            </button>
-                        }
-                    </div>
-                    <span class="badge bg-light text-muted border rounded-pill px-2 py-1 small">
-                        <i class="fas fa-shield-alt text-success me-1"></i> Toptan Sözleşme Koruması
-                    </span>
-                </div>
-
-                <!-- İŞ BRANŞLARINA GÖRE GRUPLANMIŞ MECLİS TABLOSU -->
-                <div class="table-responsive rounded-3 border bg-white shadow-xs">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr class="text-muted small">
-                                <th style="width: 50px;" class="text-center">#</th>
-                                <th style="min-width: 250px;">Statik İmalat / Ölçüm Kalemi</th>
-                                <th style="min-width: 300px;">Mühendislik Açıklaması & Kuralı</th>
-                                <th style="min-width: 140px;">Veri Kaynağı</th>
-                                <th style="min-width: 160px;">İlgili İş Branşı</th>
-                                <th style="min-width: 130px;" class="text-center">Ölçü / Durum</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var grp in tradeGroups)
-                            {
-                                string tradeName = grp.Key;
-                                int tradeCount = grp.Count();
-                                string badgeColor = "bg-primary";
-                                string iconClass = "fa-hard-hat";
-
-                                if (tradeName.Contains("Beton")) { badgeColor = "bg-danger"; iconClass = "fa-truck-moving"; }
-                                else if (tradeName.Contains("Demir")) { badgeColor = "bg-dark"; iconClass = "fa-weight-hanging"; }
-                                else if (tradeName.Contains("Kalıp")) { badgeColor = "bg-warning text-dark"; iconClass = "fa-hammer"; }
-                                else if (tradeName.Contains("İskele")) { badgeColor = "bg-info text-dark"; iconClass = "fa-layer-group"; }
-                                else if (tradeName.Contains("Şap")) { badgeColor = "bg-secondary"; iconClass = "fa-brush"; }
-                                else if (tradeName.Contains("Pimapen") || tradeName.Contains("Doğrama")) { badgeColor = "bg-primary"; iconClass = "fa-window-maximize"; }
-                                else if (tradeName.Contains("Kapı")) { badgeColor = "bg-success"; iconClass = "fa-door-closed"; }
-                                else if (tradeName.Contains("Mobilya")) { badgeColor = "bg-warning text-dark"; iconClass = "fa-couch"; }
-
-                                <!-- BRANŞ GRUP BAŞLIĞI & TEK İHALE BUTONU -->
-                                <tr class="table-light border-top border-bottom border-2">
-                                    <td colspan="6" class="p-3 bg-light">
-                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                            <div class="d-flex align-items-center gap-2">
-                                                <span class="badge @badgeColor px-3 py-2 rounded-pill fw-bold fs-6 shadow-xs">
-                                                    <i class="fas @iconClass me-1"></i> @tradeName İhale Masası
-                                                </span>
-                                                <span class="text-muted small fw-semibold">(@tradeCount Kalem Teknik Metraj & Şartname)</span>
-                                            </div>
-                                            <div>
-                                                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-xs"
-                                                        onclick="requestTradePackageQuote('@tradeName', @tradeCount, '@string.Join(", ", grp.Select(x => x.Title.Replace("'", "")))')">
-                                                    <i class="fas fa-hand-holding-usd me-1"></i> @tradeName Paketinden Toplu Teklif İste
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </td>
-                                </tr>
-
-                                <!-- BRANŞIN ALTINDAKİ TEKNİK KALEMLER -->
-                                @foreach (var item in grp)
-                                {
-                                    <tr>
-                                        <td class="text-center fw-bold text-muted small">@item.Order</td>
-                                        <td>
-                                            <div class="fw-bold text-dark">
-                                                <i class="fas fa-cube text-danger me-2 opacity-75"></i>@item.Title
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <span class="small text-muted">@item.Notes</span>
-                                        </td>
-                                        <td>
-                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1 rounded-pill small">
-                                                <i class="fas fa-drafting-compass me-1"></i> @item.Source
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <span class="badge @badgeColor bg-opacity-10 text-dark border px-2 py-1 rounded-pill fw-semibold small">
-                                                <i class="fas @iconClass me-1"></i> @tradeName
-                                            </span>
-                                        </td>
-                                        <td class="text-center">
-                                            <span class="badge bg-light text-muted border px-2 py-1 rounded-pill small">
-                                                <i class="fas fa-calculator me-1"></i> DXF Bekliyor
-                                            </span>
-                                        </td>
-                                    </tr>
-                                }
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ========================================================================= -->
-    }
     <!-- 🌐 KATMAN 2: ŞANTİYE ORTAK SAHASI (HAFRİYAT ÖNCESİ 8 KURULUM) -->
     <!-- ========================================================================= -->
     <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white overflow-hidden border-top border-4 border-warning" id="tier1SiteSetupMasterCard">
@@ -486,253 +241,6 @@
         </div>
     </div>
 
-    <!-- ========================================================================= -->
-    <!-- 📋 2. ADIM: SEÇİLEN YAPIYA ÖZEL İŞ AKIŞI, MALZEME & KADRO ÇALIŞMA MASASI -->
-    <!-- ========================================================================= -->
-    <!-- ========================================================================= -->
-    <!-- 📐 4 BOYUTLU İŞ AKIŞ ALGORİTMASI, ÇAPRAZ EKİP AYNASI & SAHA GERÇEĞİ KALKANI -->
-    <!-- ========================================================================= -->
-    @if (!isPlanlamaMode)
-    {
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white border-top border-4 border-info overflow-hidden">
-        <div class="card-header bg-white border-bottom p-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div class="d-flex align-items-center gap-3">
-                <div class="rounded-circle bg-info bg-opacity-10 p-2 text-info">
-                    <i class="fas fa-project-diagram fs-5"></i>
-                </div>
-                <div>
-                    <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2 flex-wrap">
-                        <span>4 Boyutlu İş Akış Algoritması, Çapraz Ekip Aynası & "Bu İş Nereden Çıktı?" Kalkanı</span>
-                        <span class="badge bg-info text-dark rounded-pill px-2.5 py-1 small">Acemi Mühendisi Pro Yapan Kılavuz + Esnek Saha Müdahalesi</span>
-                    </h6>
-                    <small class="text-muted">Şefin işi yapmak değil yaptırmaktır: Öncesi (T-X), Olay Anı (T=0), Sonrası (T+Y), 4. Kademe İSG ve Plan Dışı Ara İş / Gecikme Kök Neden Takibi</small>
-                </div>
-            </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold shadow-xs" data-bs-toggle="modal" data-bs-target="#fieldInterventionModal">
-                    <i class="fas fa-bolt me-1"></i> ⚡ + Günlük Ara İş / Ekstra Vinç / Erteleme Gir ("Bu Nereden Çıktı?")
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold" data-bs-toggle="modal" data-bs-target="#addProcedureLockModal">
-                    <i class="fas fa-lock me-1"></i> 🔒 + Kat / Prosedür Kilidi Ekle
-                </button>
-                <button type="button" class="btn btn-sm btn-light border rounded-pill px-3 text-secondary fw-semibold" data-bs-toggle="collapse" data-bs-target="#collapseAlgorithmGuide" aria-expanded="true">
-                    <i class="fas fa-sitemap me-1 text-info"></i> Diyagram & Kalkan
-                </button>
-            </div>
-        </div>
-        <div class="collapse show" id="collapseAlgorithmGuide">
-            <div class="card-body p-3 px-4 bg-light bg-opacity-25">
-                <!-- GÖRSEL 4 BOYUTLU ALGORİTMA ŞEMASI -->
-                <div class="row g-2 mb-3">
-                    <div class="col-lg-3 col-md-6">
-                        <div class="p-3 rounded-4 border bg-white h-100 border-start border-4 border-primary shadow-2xs">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="badge bg-primary text-white rounded-pill px-2 py-1 small">1. EVRE: ÖNCESİ (T - X Gün)</span>
-                                <span class="small fw-bold text-primary">Geriye Doğru Ajanda</span>
-                            </div>
-                            <ul class="small text-muted ps-3 mb-0" style="font-size: 0.75rem;">
-                                <li><b>T-10:</b> Malzeme siparişi & teslim süresi</li>
-                                <li><b>T-5:</b> Demir çekme/gerilim numunesi -> Lab testi</li>
-                                <li><b>T-2 (Çapraz Ayna!):</b> Tesisatçıya rezervasyon çağrısı <i>(Tesisatçının Olay Anı!)</i></li>
-                                <li><b>T-1 (Beton):</b> Santral teyidi, numune kalıbı, etiketler, <b>vibratör + yedek vibratör</b></li>
-                                <li><b>T-1 (İnce İş - Düz İşçi):</b> Fayansları & yapıştırıcıları 1 gün önceden kata dağıt <i>(Yevmiye/Puantaj)</i></li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div class="col-lg-3 col-md-6">
-                        <div class="p-3 rounded-4 border bg-white h-100 border-start border-4 border-warning shadow-2xs">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="badge bg-warning text-dark rounded-pill px-2 py-1 small">2. EVRE: OLAY ANI (T = 0)</span>
-                                <span class="small fw-bold text-warning-emphasis">Saha & Usta Kodu</span>
-                            </div>
-                            <ul class="small text-muted ps-3 mb-0" style="font-size: 0.75rem;">
-                                <li><b>Demir Olay Anı:</b> Ek yerleri, paspayı, çirozlar, tesisat kovan rezervasyonları tamam mı?</li>
-                                <li><b>Tesisat Olay Anı:</b> Kalıp kapanmadan geçiş kovanlarını & buatları sabitle, fotoğrafla</li>
-                                <li><b>Beton Olay Anı:</b> Akış (Slump) testi yap, küp numuneleri al ve etiketle</li>
-                                <li><b>Usta Domino Kodu:</b> Usta <code>[▶️ Başla]</code> der; engel varsa <code>[⚠️ Sorun Bildir]</code>, bitince <code>[📸 Foto Yükle]</code></li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div class="col-lg-3 col-md-6">
-                        <div class="p-3 rounded-4 border bg-white h-100 border-start border-4 border-success shadow-2xs">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="badge bg-success text-white rounded-pill px-2 py-1 small">3. EVRE: SONRASI (T + Y Gün)</span>
-                                <span class="small fw-bold text-success">İleriye Doğru Ajanda</span>
-                            </div>
-                            <ul class="small text-muted ps-3 mb-0" style="font-size: 0.75rem;">
-                                <li><b>T+1..T+7 Her Gün:</b> Beton kürlenme ve düzenli sulama takibi</li>
-                                <li><b>T+6 Gün:</b> Yarın 7 günlük numuneler lab testine gidecek, hazırla!</li>
-                                <li><b>T+7 / T+8 Gün:</b> 7 günlük numuneleri laboratuvara gönder & sonucu al</li>
-                                <li><b>T+27 Gün:</b> Yarın 28 günlük nihai numuneler gidecek, hazırla!</li>
-                                <li><b>T+28 Gün:</b> Nihai basınç testi raporu -> <b>Otomatik Faz 0 İskan Arşivi</b></li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div class="col-lg-3 col-md-6">
-                        <div class="p-3 rounded-4 border bg-white h-100 border-start border-4 border-danger shadow-2xs">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="badge bg-danger text-white rounded-pill px-2 py-1 small">4. KADEME: İSG & KİLİT</span>
-                                <span class="small fw-bold text-danger">Başlangıç & Bitiş</span>
-                            </div>
-                            <ul class="small text-muted ps-3 mb-0" style="font-size: 0.75rem;">
-                                <li><b>Kazı/İmalat Öncesi İSG:</b> Çevre ihatası tamam mı? 1 gün önceden harita noktalarını işaretle!</li>
-                                <li><b>Beton/Kat Bitişi İSG:</b> Üst kata çıkış boşluklarını/şaftları kapattın mı? Geçici kat aydınlatmasını koydun mu?</li>
-                                <li><b>Kat & Vinç Kuralı:</b> Zemine kadar vinçsiz; <b>1. Kat+</b> kalıp/duvar başladığında vinç/gırgır tetiklenir</li>
-                                <li><b>Prosedür Kilidi:</b> İstenirse <i>"Test/Evrak gelmeden üst kata başlanamaz"</i> kilidi konur</li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- SAHA GERÇEĞİ MÜDAHALE, ARA İŞ, EKSTRA VİNÇ & "NEREDEN ÇIKTI?" KAYIT DEFTERİ -->
-                <div class="card border rounded-3 bg-white shadow-2xs">
-                    <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div class="fw-bold text-dark small d-flex align-items-center gap-2">
-                            <i class="fas fa-clipboard-list text-danger"></i>
-                            <span>Saha Gerçeği Müdahale, Günlük Ara İş, Prosedür Kilidi & "Bu İş / Ödeme Nereden Çıktı?" Kayıtları (Patron & Muhasebe Özeti)</span>
-                        </div>
-                        <span class="badge bg-secondary bg-opacity-10 text-secondary border rounded-pill small" id="fieldInterventionCountBadge">0 Aktif Saha Kaydı</span>
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.78rem;">
-                            <thead class="table-light text-secondary">
-                                <tr>
-                                    <th class="ps-3">Tarih / Tür</th>
-                                    <th>Verilen Ara İş / Müdahale / Kilit</th>
-                                    <th>Atanan Ekip / Makine</th>
-                                    <th>❓ Bu Nereden Çıktı? (Kök Neden)</th>
-                                    <th>Takvim & Maliyet / Muhasebe Etkisi</th>
-                                </tr>
-                            </thead>
-                            <tbody id="fieldInterventionsTableBody">
-                                <tr id="fieldInterventionsEmptyRow">
-                                    <td colspan="5" class="text-center text-muted py-3 small fst-italic">Henüz kayıtlı ara iş, erteleme veya prosedür kilidi girilmedi.</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    }
-
-    <!-- MODAL: SAHA GERÇEĞİ MÜDAHALESİ / GÜNLÜK ARA İŞ / ERTELEME & "BU NEREDEN ÇIKTI?" -->
-    <div class="modal fade" id="fieldInterventionModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content border-0 shadow-lg rounded-4">
-                <div class="modal-header bg-danger text-white border-0 rounded-top-4">
-                    <h5 class="modal-title fw-bold">
-                        <i class="fas fa-bolt me-2"></i>Saha Gerçeği Müdahalesi: Ara İş, Ekstra Vinç, Erteleme & "Bu Nereden Çıktı?"
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <div class="alert alert-warning border-warning small py-2 mb-3">
-                        <i class="fas fa-shield-alt me-1"></i> <strong>Patron & Muhasebe Kalkanı:</strong> İş planında olmayan bir ara iş, ekstra vinç/yevmiye veya gecikme girildiğinde seçtiğiniz <b>"Nereden Çıktı?"</b> sebebi doğrudan Patron Panosuna ve Muhasebe Ödeme Ekranına yansır.
-                    </div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small">1. Saha Müdahale / İşlem Türü</label>
-                            <select id="fiType" class="form-select fw-bold">
-                                <option value="Günlük Ara İş">🛠️ Günlük Ara İş / Plan Dışı Görev (Pompalama, Kırım, Taşıma vb.)</option>
-                                <option value="Plan Dışı Vinç / Makine">🏗️ Plan Dışı Ekstra Vinç / İş Makinesi Çağrısı</option>
-                                <option value="Takvim Erteleme">🌧️ Hava / Saha Nedeniyle Takvim Erteleme (+Gün Kaydır)</option>
-                                <option value="Çapraz Ekip Olay Anı">🔄 Başka Ekibe Anlık "Olay Anı" Görevi Pasla (Örn: Tesisat Rezervasyon)</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-danger">2. ❓ ZORUNLU SORU: Bu İş / Gecikme Nereden Çıktı?</label>
-                            <select id="fiRootCause" class="form-select fw-bold border-danger" onchange="toggleFiSubcontractorDeduction(this.value)">
-                                <option value="DOGA">🌧️ 1. Doğal Olay / Mücbir Sebep (Yağmur, Fırtına, Su Baskını)</option>
-                                <option value="EKIP_HATASI" selected>🚨 2. Önceki Ekibin / Taşeronun Hatası! (Hakedişten Kes / Rücu Et)</option>
-                                <option value="PLANLAMA">📦 3. Planlama / Tedarikçi Aksaklığı (Malzeme / Kamyon Gecikti)</option>
-                                <option value="REVIZYON">🔄 4. Patron / Hak Sahibi Revizyonu (Projede Değişiklik İstendi)</option>
-                            </select>
-                        </div>
-                        <div class="col-md-12">
-                            <label class="form-label fw-bold small">3. Yapılacak Ara İş / Müdahale Açıklaması</label>
-                            <input type="text" id="fiTitle" class="form-control" placeholder="Örn: Temeli su bastı dalgıç pompayla boşaltılacak / Şap terazi hatası kırılıp düzeltilecek / 4 saat mobil vinç çağrıldı" />
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small">4. Görev Verilen Ekip / Kişi</label>
-                            <select id="fiAssignee" class="form-select">
-                                <option value="🦺 Düz İşçi (Yevmiye / Puantaj)">🦺 Düz İşçi (Yevmiye / Puantaj)</option>
-                                <option value="🏗️ Kiralık Mobil Vinç / Operatör">🏗️ Kiralık Mobil Vinç / Operatör</option>
-                                <option value="🔧 Mekanik / Elektrik Tesisatçısı">🔧 Mekanik / Elektrik Tesisatçısı</option>
-                                <option value="🔨 Kalıpçı / Demirci Ekibi">🔨 Kalıpçı / Demirci Ekibi</option>
-                                <option value="🧱 Duvar / Sıva / Fayans Ustası">🧱 Duvar / Sıva / Fayans Ustası</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small">5. Takvim Kayması (Gecikme Günü)</label>
-                            <select id="fiDelayDays" class="form-select">
-                                <option value="0">0 Gün (Takvimi Kaydırmaz)</option>
-                                <option value="1">+1 Gün Tüm Sonraki İşleri Kaydır</option>
-                                <option value="2">+2 Gün Tüm Sonraki İşleri Kaydır</option>
-                                <option value="3">+3 Gün Tüm Sonraki İşleri Kaydır</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small">6. Ekstra Maliyet / Yevmiye / Fatura (₺)</label>
-                            <input type="number" id="fiExtraCost" class="form-control fw-bold" value="" placeholder="0" />
-                        </div>
-                        <div class="col-md-12" id="fiBlameRow">
-                            <div class="p-2.5 rounded-3 bg-danger bg-opacity-10 border border-danger d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                <span class="small fw-bold text-danger"><i class="fas fa-user-slash me-1"></i>Hatayı Yapan (Maliyetin Hakedişinden Kesileceği) Önceki Ekip:</span>
-                                <select id="fiBlamedTeam" class="form-select form-select-sm w-auto fw-bold border-danger">
-                                    <option value="Kalıpçı Taşeronu">Kalıpçı Taşeronu (Hakedişinden Düş)</option>
-                                    <option value="Demirci Taşeronu">Demirci Taşeronu (Hakedişinden Düş)</option>
-                                    <option value="Tesisatçı (Rezervasyon Unuttu)">Tesisatçı - Rezervasyon Unuttu (Hakedişinden Düş)</option>
-                                    <option value="Şap / Sıva Ekibi (Terazi Bozuk)">Şap / Sıva Ekibi - Terazi Bozuk (Hakedişinden Düş)</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer bg-light border-0 rounded-bottom-4">
-                    <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
-                    <button type="button" class="btn btn-danger rounded-pill px-4 fw-bold" onclick="saveFieldIntervention()">
-                        <i class="fas fa-check-circle me-1"></i> Deftere, Puantaja & Muhasebe Kalkanına İşle
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- MODAL: KAT / PROSEDÜR KİLİDİ EKLE (TEST SONUCU VEYA EVRAK GELMEDEN ÜST KATA BAŞLANAMAZ) -->
-    <div class="modal fade" id="addProcedureLockModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content border-0 shadow-lg rounded-4">
-                <div class="modal-header bg-dark text-white border-0 rounded-top-4">
-                    <h5 class="modal-title fw-bold"><i class="fas fa-lock me-2 text-warning"></i>Şarta Bağlı Kat / Prosedür Kilidi Ekle</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <p class="text-muted small mb-3">Belirli bir test raporu, yapı denetim tutanağı veya saha onayı tamamlanmadan bir sonraki kata/aşamaya geçilmesini engelleyen prosedür kuralı tanımlayın.</p>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small">Hazır Prosedür Kilidi Şablonu</label>
-                        <select class="form-select" onchange="document.getElementById('procLockTitle').value = this.value;">
-                            <option value="7 Günlük Beton Kırım Test Sonucu Yüklenmeden Üst Kat Kalıbına Başlanamaz">🧪 7 Günlük Beton Test Sonucu Gelmeden Üst Kata Başlanamaz</option>
-                            <option value="Demir Çekme/Gerilim Test Raporu ve Yapı Denetim Tutanağı İmzalanmadan Beton Dökülemez">📄 Demir Çekme Testi & Yapı Denetim İmzası Olmadan Beton Dökülemez</option>
-                            <option value="Mekanik & Elektrik Rezervasyon Fotoğrafı Yüklenmeden Kalıp/Demir Kapatılamaz">🔧 Tesisat Rezervasyon Fotoğrafı Yüklenmeden Demir/Beton Kapatılamaz</option>
-                            <option value="Islak Hacim Su Yalıtımı 24 Saat Göllenme Testi Onaylanmadan Şap/Fayans Yapılamaz">💧 Su Yalıtım Testi Onaylanmadan Fayans Döşenemez</option>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small">Kilit Kuralı & İstenen Evrak/Test</label>
-                        <input type="text" id="procLockTitle" class="form-control" value="7 Günlük Beton Kırım Test Sonucu Yüklenmeden Üst Kat Kalıbına Başlanamaz" />
-                    </div>
-                </div>
-                <div class="modal-footer bg-light border-0 rounded-bottom-4">
-                    <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
-                    <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold" onclick="saveProcedureLock()">
-                        <i class="fas fa-lock me-1 text-warning"></i> Prosedür Kilidini Aktif Et
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
 
     <div class="card shadow-sm border-0 rounded-4 mb-4 border-top border-4 border-primary overflow-hidden" id="workflowMasterCard">
         <!-- AKTİF YAPI BİLGİ ŞERİDİ & AKSİYON BUTONLARI -->
@@ -919,6 +427,522 @@
             </div>
         </div>
     </div>
+
+
+    }
+    else
+    {
+        string cadShoringHint = ViewBag.CadShoringHint as string ?? "";
+        bool hasAnyShoringOrPiles = wfHasShoring || !string.IsNullOrWhiteSpace(cadShoringHint);
+        int todayPresentCount = ViewBag.TodayPresentCount != null ? (int)ViewBag.TodayPresentCount : 0;
+        string todayWorkersSummary = ViewBag.TodayWorkersSummary as string ?? "";
+        int totalTimesheetEntries = ViewBag.TotalTimesheetEntries != null ? (int)ViewBag.TotalTimesheetEntries : 0;
+
+        var activeSiteSequence = new List<(string Code, string Title, string DefaultTeam, string Materials, string Description)>
+        {
+            ("ST-01", "Çevre Kapama (İhata), Harita & Şantiye Kurulumu", "Harita & Çevre Kurulum Ekibi",
+             "Trapez sac / pano çevre ihatası, harita köşe kazıkları, şantiye elektrik-su aboneliği, güvenlik kulübesi",
+             "Parsel sınırları işaretlenir, çevre güvenliği kapatılır ve şantiye geçici elektrik/su abonelikleri açılır.")
+        };
+
+        if (wfHasDemolition)
+        {
+            activeSiteSequence.Add(("ST-02", "Eski Bina Yıkımı, Asbest & Moloz Nakliyesi", "Yıkım Firması",
+                "Asbest raporu, yıkım ruhsatı, su/toz arazözü, kırıcı ekskavatör ve hafriyat kamyonu",
+                "Mevcut yapıdaki eski daire/dükkanların abonelikleri kesilir, asbest ve çevre tedbiriyle yıkım & moloz tahliyesi yapılır."));
+        }
+
+        if (hasAnyShoringOrPiles)
+        {
+            string shoringDetail = !string.IsNullOrWhiteSpace(cadShoringHint)
+                ? $"DWG İksa Paftasından Gelen Sistem: {cadShoringHint}"
+                : "Projeye göre fore kazık, kuyu perde, püskürtme beton (shotcrete) veya istinat duvarı imalatı";
+            activeSiteSequence.Add(("ST-03", "Kazık / İksa & Zemin Destek İmalatı", "Kazık / İksa & Zemin Firması",
+                shoringDetail + " (hasır çelik, shotcrete/beton, ankraj veya kazık donatısı)",
+                "Komşu yapı ve yol güvenliği için derin kazı öncesi zemin destek / iksa veya kazık imalatı tamamlanır."));
+        }
+
+        activeSiteSequence.Add(("ST-04", "Hafriyat Kazısı & Taban Tesviye", "Hafriyat Ekibi",
+            "Kademeli temel hafriyatı, döküm fişi / nakliye ve temel altı mıcır drenaj tesviyesi",
+            "Proje kotuna kadar hafriyat kazısı yapılır, taban kotu optik nivo ile kontrol edilir."));
+
+        activeSiteSequence.Add(("ST-05", "Grobeton & Temel Su Yalıtımı (Bohçalama)", "Grobeton & İzolasyon Ustası",
+            "C20/25 grobeton, bitüm astar, çift kat su yalıtım membranı, XPS ısı yalıtımı ve koruma şapı",
+            "Temel altına grobeton dökülür, su/ısı bohçalama yalıtımı tamamlanıp koruma betonu atılır."));
+
+        activeSiteSequence.Add(("ST-06", "Radye Temel & Kat Karkası (Demir, Kalıp, Beton)", "Kalıpçı, Demirci & Beton Ekibi",
+            "C30/37 veya C35/45 hazır beton, B420C nervürlü demir, kalıp, paspayı, 1. Kat+ vinç ve T+7/28 numune kürü",
+            "Radye temel ve kat döşeme/kolon/perdeleri kat sırasıyla imal edilir; her dökümde slump ve küp numunesi alınır."));
+
+        activeSiteSequence.Add(("ST-07", "Duvar Örümü & Kaba Tesisat (Mekanik / Elektrik)", "Duvar, Sıhhi Tesisat & Elektrik Ustaları",
+            "Gazbeton / bims / tuğla, örme harcı, pis/temiz su boruları, elektrik boru/kasa/kablo",
+            "Kaba 2 kat önden giderken alttan duvar örümü ve tesisat borulama/kablolama sırayla yürütülür."));
+
+        activeSiteSequence.Add(("ST-08", "Sıva, Şap & Dış Cephe Mantolama / Çatı", "Sıvacı, Şapçı, Mantolama & Çatı Ekibi",
+            "Alçı/kaba sıva, şap kumu/çimento, cephe iskelesi, taşyünü/EPS mantolama ve çatı yalıtımı",
+            "İç sıva, zemin şapı, çatı kapatma ve dış cephe ısı yalıtımı tamamlanır."));
+
+        activeSiteSequence.Add(("ST-09", "İnce İşler, Montaj & Hak Sahibi Seçimleri", "Doğrama, Seramik/Parke, Boyacı & Asansör Ekipleri",
+            "PVC doğrama, seramik, parke, boya, iç/çelik kapı, mutfak dolabı, vitrifiye, asansör montajı",
+            "Maliklerin seçtiği renk/ürün skalasına göre daire içi ince işler ve temiz montaj yapılır."));
+
+        activeSiteSequence.Add(("ST-10", "Peyzaj, İskan & Bina Yönetimine Devir", "Peyzaj, Temizlik & İskan Kontrol Ekibi",
+            "Bahçe duvarı, otomatik kapı, sulama/aydınlatma, endüstriyel temizlik ve iskan test evrakları",
+            "Çevre düzenlemesi tamamlanır, yapı kullanma izin belgesi (iskan) alınarak anahtarlar teslim edilir."));
+
+        var completedCodes = rentPolicyWf?.CompletedSiteStepCodes ?? new List<string>();
+        string currentCode = rentPolicyWf?.ActiveSiteStepCode ?? "";
+        if (string.IsNullOrWhiteSpace(currentCode) || !activeSiteSequence.Any(x => x.Code == currentCode))
+        {
+            currentCode = activeSiteSequence.FirstOrDefault(x => !completedCodes.Contains(x.Code)).Code;
+            if (string.IsNullOrWhiteSpace(currentCode))
+                currentCode = activeSiteSequence.Last().Code;
+        }
+
+        int currentIdx = activeSiteSequence.FindIndex(x => x.Code == currentCode);
+        if (currentIdx < 0) currentIdx = 0;
+        var currentStep = activeSiteSequence[currentIdx];
+        var hasNextStep = currentIdx + 1 < activeSiteSequence.Count;
+        var nextStep = hasNextStep ? activeSiteSequence[currentIdx + 1] : activeSiteSequence[0];
+
+        SiteStepLiveStateDto? curState = null;
+        if (rentPolicyWf?.SiteStepLiveStates != null)
+            rentPolicyWf.SiteStepLiveStates.TryGetValue(currentStep.Code, out curState);
+        curState ??= new SiteStepLiveStateDto();
+
+        SiteStepLiveStateDto? nextState = null;
+        if (hasNextStep && rentPolicyWf?.SiteStepLiveStates != null)
+            rentPolicyWf.SiteStepLiveStates.TryGetValue(nextStep.Code, out nextState);
+        nextState ??= new SiteStepLiveStateDto();
+
+        var fieldLogs = rentPolicyWf?.SiteFieldLogs ?? new List<SiteFieldLogDto>();
+
+        <!-- ÜST ÇUBUK: SADE AKTİF ŞANTİYE BAŞLIĞI -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                    <span class="badge bg-primary text-white px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.74rem;">
+                        <i class="fas fa-hard-hat me-1"></i>3. EVRE — AKTİF ŞANTİYE (ADIM ADIM OPERASYON)
+                    </span>
+                    @if (structures != null && structures.Count > 1)
+                    {
+                        foreach (var blk in structures)
+                        {
+                            bool isAct = activeStructure != null && activeStructure.Id == blk.Id;
+                            <a href="/Metraj/BuildingWorkflow/@projectId?buildingId=@blk.Id" class="badge rounded-pill text-decoration-none px-2.5 py-1 @(isAct ? "bg-dark text-warning" : "bg-light text-dark border")" style="font-size: 0.72rem;">
+                                <i class="fas fa-building me-1"></i>@(blk.BlockName ?? blk.Name)
+                            </a>
+                        }
+                    }
+                    else if (activeStructure != null)
+                    {
+                        <span class="badge bg-light text-dark border rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
+                            <i class="fas fa-building text-primary me-1"></i>@(activeStructure.BlockName ?? activeStructure.Name)
+                        </span>
+                    }
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
+                        @completedCodes.Count / @activeSiteSequence.Count Aşama Tamamlandı
+                    </span>
+                </div>
+                <h4 class="fw-bold text-dark mb-0">@(project?.Name ?? "Şantiye") — Günlük Saha Operasyon Masası</h4>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a href="/DailyTimesheets/ProjectTimesheet/@projectId" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-xs">
+                    <i class="bi bi-people-fill me-1"></i>Günlük Puantaj (@todayPresentCount)
+                </a>
+                <a href="/Metraj/SiteAgenda/@projectId?profileId=@(activeProfile?.Id ?? 0)&buildingId=@(activeStructure?.Id ?? 0)" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold">
+                    <i class="bi bi-journal-check me-1"></i>Şantiye Defteri
+                </a>
+                <a href="/Inventory/Index/@projectId" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold">
+                    <i class="bi bi-boxes me-1"></i>Şantiye Deposu
+                </a>
+            </div>
+        </div>
+
+        <!-- TEK SATIR ADIM ADIM İLERLEME ŞERİDİ (PROJEYE ÖZEL GERÇEK SIRA) -->
+        <div class="card border shadow-xs rounded-4 bg-white mb-3">
+            <div class="card-body p-2.5 px-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <span class="small fw-bold text-dark"><i class="fas fa-route text-primary me-1"></i>Proje Akış Sırası (Sadece aktif aşamaya odaklanın — istediğiniz adıma geçebilirsiniz):</span>
+                    <span class="text-muted" style="font-size: 0.72rem;">
+                        @(wfHasDemolition ? "✓ Yıkımlı Dönüşüm" : "Arsadan Sıfır İnşaat") &bull; @(hasAnyShoringOrPiles ? (!string.IsNullOrWhiteSpace(cadShoringHint) ? cadShoringHint : "İksa/Kazık Dahil") : "Standart Kazı")
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-1.5">
+                    @for (int si = 0; si < activeSiteSequence.Count; si++)
+                    {
+                        var st = activeSiteSequence[si];
+                        bool isCur = st.Code == currentStep.Code;
+                        bool isDone = completedCodes.Contains(st.Code);
+                        string pillCls = isCur
+                            ? "btn-primary text-white fw-bold shadow-xs"
+                            : (isDone ? "btn-outline-success fw-semibold" : "btn-light border text-muted");
+                        <button type="button" class="btn btn-sm rounded-pill px-2.5 py-1 @pillCls" style="font-size: 0.73rem;" onclick="switchActiveSiteStep('@st.Code')">
+                            @if (isDone)
+                            {
+                                <i class="fas fa-check-circle me-1"></i>
+                            }
+                            else if (isCur)
+                            {
+                                <i class="fas fa-play-circle me-1"></i>
+                            }
+                            <span>@(si + 1). @st.Title.Split(',')[0].Split('(')[0].Trim()</span>
+                        </button>
+                        if (si < activeSiteSequence.Count - 1)
+                        {
+                            <i class="bi bi-chevron-right text-muted" style="font-size: 0.70rem;"></i>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- ODAKLI 2 SÜTUN: SOLDA ŞU ANKİ AKTİF İŞ + SAĞDA TEK SIRADAKİ İŞ VE GÜNLÜK ARA İŞ -->
+        <div class="row g-3 mb-4">
+            <!-- SOL SÜTUN: ŞU AN SAHADAKİ AKTİF İŞ -->
+            <div class="col-lg-8">
+                <div class="card border-2 border-primary shadow-sm rounded-4 bg-white overflow-hidden h-100">
+                    <div class="card-header bg-primary bg-opacity-10 border-bottom border-primary border-opacity-25 p-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <span class="badge bg-primary text-white rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.72rem;">
+                                    ŞU AN SAHADAKİ AKTİF İŞ (@(currentIdx + 1) / @activeSiteSequence.Count)
+                                </span>
+                                @if (completedCodes.Contains(currentStep.Code))
+                                {
+                                    <span class="badge bg-success text-white rounded-pill px-2 py-0.5" style="font-size: 0.70rem;">✓ Tamamlandı</span>
+                                }
+                            </div>
+                            <h5 class="fw-bold text-dark mb-0">@currentStep.Title</h5>
+                        </div>
+                        <span class="badge bg-white text-primary border border-primary rounded-pill px-3 py-1.5 fw-bold small">
+                            <i class="fas fa-hard-hat me-1"></i>@currentStep.DefaultTeam
+                        </span>
+                    </div>
+
+                    <div class="card-body p-3 p-md-4">
+                        <p class="text-muted small mb-3">@currentStep.Description</p>
+
+                        <!-- 1. BUGÜNKÜ PUANTAJ & SAHADAKİ EKİP/FİRMA -->
+                        <div class="p-3 rounded-4 border bg-light bg-opacity-50 mb-3">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <span class="fw-bold text-dark small"><i class="bi bi-people-fill text-primary me-1"></i>1. Sahadaki Ekip / Firma &amp; Bugünkü Puantaj</span>
+                                <a href="/DailyTimesheets/ProjectTimesheet/@projectId" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-0.5 fw-bold" style="font-size: 0.74rem;">
+                                    <i class="bi bi-person-plus-fill me-1"></i>Bugünkü Puantajı Gir / Düzenle
+                                </a>
+                            </div>
+                            <div class="row g-2 align-items-center">
+                                <div class="col-md-5">
+                                    <div class="p-2 px-3 rounded-3 bg-white border">
+                                        <div class="text-muted" style="font-size: 0.70rem;">Bugün Sahada (@DateTime.Today.ToString("dd.MM.yyyy"))</div>
+                                        <div class="fw-bold text-dark small">
+                                            @if (todayPresentCount > 0)
+                                            {
+                                                <span class="text-success">@todayPresentCount Kişi Kayıtlı</span>
+                                                <span class="text-muted fw-normal">(@todayWorkersSummary)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">Bugün henüz puantaj girilmedi <small>(Toplam @totalTimesheetEntries kayıt)</small></span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <input type="text" id="curStepTeamInput" class="form-control form-control-sm fw-semibold"
+                                           value="@(curState.AssignedTeamOrFirm ?? "")"
+                                           placeholder="Firma / Usta adı (ör. @currentStep.DefaultTeam)..." />
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" id="curStepCrewCalled" @(curState.CrewCalled ? "checked" : "")>
+                                        <label class="form-check-label small fw-bold text-dark" for="curStepCrewCalled">Ekip Sahada</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 2. BU İŞİN MALZEME / MAKİNE SİPARİŞİ -->
+                        <div class="p-3 rounded-4 border bg-light bg-opacity-50 mb-3">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <span class="fw-bold text-dark small"><i class="bi bi-box-seam text-warning me-1"></i>2. Bu Aşamanın Malzeme &amp; Makine Siparişi</span>
+                                <div class="d-flex gap-1.5 flex-wrap">
+                                    <a href="/Inventory/Index/@projectId" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.72rem;">
+                                        <i class="bi bi-boxes me-1"></i>Depoya Bak
+                                    </a>
+                                    <a href="/B2BPurchasing/Index" target="_blank" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.72rem;">
+                                        <i class="bi bi-cart-plus me-1"></i>B2B Fiyat / Sipariş Aç
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="small text-primary fw-semibold mb-2">
+                                <i class="bi bi-list-check me-1"></i>Gerekenler: @currentStep.Materials
+                            </div>
+                            <div class="row g-2 align-items-center">
+                                <div class="col-md-9">
+                                    <input type="text" id="curStepMaterialNote" class="form-control form-control-sm"
+                                           value="@(curState.MaterialOrderNote ?? "")"
+                                           placeholder="Sipariş / sevkiyat notu (ör. 400 m² ihata sacı ve kepçe yarın sabah 08:00'de inecek)..." />
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" id="curStepMaterialOrdered" @(curState.MaterialOrdered ? "checked" : "")>
+                                        <label class="form-check-label small fw-bold text-dark" for="curStepMaterialOrdered">Sipariş Verildi</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. GÜNLÜK SAHA NOTU -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-dark mb-1"><i class="bi bi-pencil-square text-secondary me-1"></i>Bugünkü Saha Notu / Yapılan İş Özeti</label>
+                            <textarea id="curStepFieldNotes" class="form-control form-control-sm rounded-3" rows="2" placeholder="Bugün sahada ne yapıldı, eksik veya dikkat edilecek durum var mı...">@(curState.FieldNotes ?? "")</textarea>
+                        </div>
+
+                        <!-- AKSİYON ÇUBUĞU -->
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
+                            <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-bold btn-sm" onclick="saveCurrentSiteStepState('@currentStep.Code', false, '')">
+                                <i class="bi bi-save me-1"></i>Aşama Bilgilerini Kaydet
+                            </button>
+                            @if (hasNextStep)
+                            {
+                                <button type="button" class="btn btn-success rounded-pill px-4 py-2 fw-bold shadow-sm text-white" onclick="saveCurrentSiteStepState('@currentStep.Code', true, '@nextStep.Code')">
+                                    <i class="fas fa-check-circle me-1"></i>Bu Aşama Tamamlandı — Sıradaki İşe Geç (@nextStep.Title.Split(',')[0].Split('(')[0].Trim()) ➔
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-success rounded-pill px-4 py-2 fw-bold shadow-sm text-white" onclick="saveCurrentSiteStepState('@currentStep.Code', true, '')">
+                                    <i class="fas fa-flag-checkered me-1"></i>Son Aşamayı Tamamla ✓
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SAĞ SÜTUN: SADECE BİR SONRAKİ İŞ HAZIRLIĞI + BUGÜNKÜ ARA İŞ KAYDI -->
+            <div class="col-lg-4 d-flex flex-column gap-3">
+                <!-- SIRADAKİ İŞ KUTUSU -->
+                <div class="card border border-warning border-opacity-75 shadow-sm rounded-4 bg-white overflow-hidden">
+                    <div class="card-header bg-warning bg-opacity-15 border-bottom border-warning border-opacity-25 p-3">
+                        <div class="fw-bold text-dark small d-flex align-items-center justify-content-between">
+                            <span><i class="fas fa-forward text-warning me-1"></i>Sıradaki İş (Hazırlık)</span>
+                            @if (hasNextStep)
+                            {
+                                <span class="badge bg-white text-dark border rounded-pill" style="font-size: 0.70rem;">Adım @(currentIdx + 2) / @activeSiteSequence.Count</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="card-body p-3">
+                        @if (hasNextStep)
+                        {
+                            <h6 class="fw-bold text-dark mb-1">@nextStep.Title</h6>
+                            <div class="small text-muted mb-2">@nextStep.Description</div>
+                            <div class="p-2 rounded-3 bg-light border small mb-2">
+                                <div><b>Gereken Ekip:</b> @nextStep.DefaultTeam</div>
+                                <div class="text-muted mt-1" style="font-size: 0.74rem;"><b>Malzeme / Ekipman:</b> @nextStep.Materials</div>
+                            </div>
+                            <div class="d-flex flex-column gap-1.5 mb-2">
+                                <span class="badge @(nextState.CrewCalled ? "bg-success text-white" : "bg-light text-muted border") rounded-pill py-1" id="nextCrewStatusBadge">
+                                    @(nextState.CrewCalled ? "✓ Sıradaki ekip çağrıldı" + (!string.IsNullOrWhiteSpace(nextState.AssignedTeamOrFirm) ? $" ({nextState.AssignedTeamOrFirm})" : "") : "Ekip henüz çağrılmadı")
+                                </span>
+                                <span class="badge @(nextState.MaterialOrdered ? "bg-success text-white" : "bg-light text-muted border") rounded-pill py-1" id="nextMatStatusBadge">
+                                    @(nextState.MaterialOrdered ? "✓ Sıradaki malzeme sipariş edildi" : "Malzeme henüz sipariş edilmedi")
+                                </span>
+                            </div>
+                            <div class="d-grid gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold" onclick="prepareNextSiteStep('@nextStep.Code', 'crew', '@nextStep.DefaultTeam.Replace("'", "\\'")')">
+                                    <i class="fas fa-user-plus me-1"></i>Sıradaki Ekibi / Firmayı Çağır
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill fw-bold" onclick="prepareNextSiteStep('@nextStep.Code', 'material', '@nextStep.Materials.Replace("'", "\\'")')">
+                                    <i class="fas fa-truck-loading me-1"></i>Sıradaki Malzemeyi Sipariş Et
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center py-3 text-success">
+                                <i class="fas fa-flag-checkered fa-2x mb-2 d-block"></i>
+                                <div class="fw-bold small">Son aşamadasınız!</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">Teslim ve iskan tamamlandığında sol menüden Satış &amp; Teslim evresine geçebilirsiniz.</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- GÜNLÜK ARA İŞ / ERTELEME ("BU NEREDEN ÇIKTI?") -->
+                <div class="card border shadow-xs rounded-4 bg-white overflow-hidden flex-grow-1">
+                    <div class="card-header bg-light border-bottom p-2.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-1">
+                        <span class="fw-bold text-dark small"><i class="fas fa-bolt text-danger me-1"></i>Günlük Ara İş &amp; Erteleme</span>
+                        <span class="badge bg-secondary bg-opacity-10 text-secondary border rounded-pill" id="fieldInterventionCountBadge" style="font-size: 0.68rem;">@fieldLogs.Count Kayıt</span>
+                    </div>
+                    <div class="card-body p-3">
+                        <button type="button" class="btn btn-sm btn-danger w-100 rounded-pill fw-bold mb-2" data-bs-toggle="modal" data-bs-target="#fieldInterventionModal">
+                            <i class="fas fa-plus me-1"></i>Ara İş / Vinç / Erteleme Gir ("Nereden Çıktı?")
+                        </button>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0" style="font-size: 0.74rem;">
+                                <tbody id="fieldInterventionsTableBody">
+                                    @if (!fieldLogs.Any())
+                                    {
+                                        <tr id="fieldInterventionsEmptyRow">
+                                            <td class="text-center text-muted py-3 fst-italic">Henüz kayıtlı ara iş veya erteleme yok.</td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        foreach (var lg in fieldLogs.Take(10))
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <div class="d-flex justify-content-between align-items-center">
+                                                        <span class="badge bg-dark text-white" style="font-size: 0.65rem;">@lg.LogType</span>
+                                                        <small class="text-muted">@lg.CreatedAt.ToLocalTime().ToString("dd.MM HH:mm")</small>
+                                                    </div>
+                                                    <div class="fw-bold text-dark mt-0.5">@lg.Title</div>
+                                                    <div class="text-muted" style="font-size: 0.70rem;">
+                                                        @lg.Assignee
+                                                        @if (lg.ExtraCost > 0)
+                                                        {
+                                                            <span class="text-danger fw-bold ms-1">• @lg.ExtraCost.ToString("N0") ₺</span>
+                                                        }
+                                                        @if (lg.RootCause == "EKIP_HATASI" && !string.IsNullOrWhiteSpace(lg.BlamedTeam))
+                                                        {
+                                                            <span class="text-danger fw-bold ms-1">(@lg.BlamedTeam rücu)</span>
+                                                        }
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    <!-- MODAL: SAHA GERÇEĞİ MÜDAHALESİ / GÜNLÜK ARA İŞ / ERTELEME & "BU NEREDEN ÇIKTI?" -->
+    <div class="modal fade" id="fieldInterventionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header bg-danger text-white border-0 rounded-top-4">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fas fa-bolt me-2"></i>Saha Gerçeği Müdahalesi: Ara İş, Ekstra Vinç, Erteleme & "Bu Nereden Çıktı?"
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="alert alert-warning border-warning small py-2 mb-3">
+                        <i class="fas fa-shield-alt me-1"></i> <strong>Patron & Muhasebe Kalkanı:</strong> İş planında olmayan bir ara iş, ekstra vinç/yevmiye veya gecikme girildiğinde seçtiğiniz <b>"Nereden Çıktı?"</b> sebebi doğrudan Patron Panosuna ve Muhasebe Ödeme Ekranına yansır.
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">1. Saha Müdahale / İşlem Türü</label>
+                            <select id="fiType" class="form-select fw-bold">
+                                <option value="Günlük Ara İş">🛠️ Günlük Ara İş / Plan Dışı Görev (Pompalama, Kırım, Taşıma vb.)</option>
+                                <option value="Plan Dışı Vinç / Makine">🏗️ Plan Dışı Ekstra Vinç / İş Makinesi Çağrısı</option>
+                                <option value="Takvim Erteleme">🌧️ Hava / Saha Nedeniyle Takvim Erteleme (+Gün Kaydır)</option>
+                                <option value="Çapraz Ekip Olay Anı">🔄 Başka Ekibe Anlık "Olay Anı" Görevi Pasla (Örn: Tesisat Rezervasyon)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-danger">2. ❓ ZORUNLU SORU: Bu İş / Gecikme Nereden Çıktı?</label>
+                            <select id="fiRootCause" class="form-select fw-bold border-danger" onchange="toggleFiSubcontractorDeduction(this.value)">
+                                <option value="DOGA">🌧️ 1. Doğal Olay / Mücbir Sebep (Yağmur, Fırtına, Su Baskını)</option>
+                                <option value="EKIP_HATASI" selected>🚨 2. Önceki Ekibin / Taşeronun Hatası! (Hakedişten Kes / Rücu Et)</option>
+                                <option value="PLANLAMA">📦 3. Planlama / Tedarikçi Aksaklığı (Malzeme / Kamyon Gecikti)</option>
+                                <option value="REVIZYON">🔄 4. Patron / Hak Sahibi Revizyonu (Projede Değişiklik İstendi)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold small">3. Yapılacak Ara İş / Müdahale Açıklaması</label>
+                            <input type="text" id="fiTitle" class="form-control" placeholder="Örn: Temeli su bastı dalgıç pompayla boşaltılacak / Şap terazi hatası kırılıp düzeltilecek / 4 saat mobil vinç çağrıldı" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">4. Görev Verilen Ekip / Kişi</label>
+                            <select id="fiAssignee" class="form-select">
+                                <option value="🦺 Düz İşçi (Yevmiye / Puantaj)">🦺 Düz İşçi (Yevmiye / Puantaj)</option>
+                                <option value="🏗️ Kiralık Mobil Vinç / Operatör">🏗️ Kiralık Mobil Vinç / Operatör</option>
+                                <option value="🔧 Mekanik / Elektrik Tesisatçısı">🔧 Mekanik / Elektrik Tesisatçısı</option>
+                                <option value="🔨 Kalıpçı / Demirci Ekibi">🔨 Kalıpçı / Demirci Ekibi</option>
+                                <option value="🧱 Duvar / Sıva / Fayans Ustası">🧱 Duvar / Sıva / Fayans Ustası</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">5. Takvim Kayması (Gecikme Günü)</label>
+                            <select id="fiDelayDays" class="form-select">
+                                <option value="0">0 Gün (Takvimi Kaydırmaz)</option>
+                                <option value="1">+1 Gün Tüm Sonraki İşleri Kaydır</option>
+                                <option value="2">+2 Gün Tüm Sonraki İşleri Kaydır</option>
+                                <option value="3">+3 Gün Tüm Sonraki İşleri Kaydır</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">6. Ekstra Maliyet / Yevmiye / Fatura (₺)</label>
+                            <input type="number" id="fiExtraCost" class="form-control fw-bold" value="" placeholder="0" />
+                        </div>
+                        <div class="col-md-12" id="fiBlameRow">
+                            <div class="p-2.5 rounded-3 bg-danger bg-opacity-10 border border-danger d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <span class="small fw-bold text-danger"><i class="fas fa-user-slash me-1"></i>Hatayı Yapan (Maliyetin Hakedişinden Kesileceği) Önceki Ekip:</span>
+                                <select id="fiBlamedTeam" class="form-select form-select-sm w-auto fw-bold border-danger">
+                                    <option value="Kalıpçı Taşeronu">Kalıpçı Taşeronu (Hakedişinden Düş)</option>
+                                    <option value="Demirci Taşeronu">Demirci Taşeronu (Hakedişinden Düş)</option>
+                                    <option value="Tesisatçı (Rezervasyon Unuttu)">Tesisatçı - Rezervasyon Unuttu (Hakedişinden Düş)</option>
+                                    <option value="Şap / Sıva Ekibi (Terazi Bozuk)">Şap / Sıva Ekibi - Terazi Bozuk (Hakedişinden Düş)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0 rounded-bottom-4">
+                    <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="button" class="btn btn-danger rounded-pill px-4 fw-bold" onclick="saveFieldIntervention()">
+                        <i class="fas fa-check-circle me-1"></i> Deftere, Puantaja & Muhasebe Kalkanına İşle
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: KAT / PROSEDÜR KİLİDİ EKLE (TEST SONUCU VEYA EVRAK GELMEDEN ÜST KATA BAŞLANAMAZ) -->
+    <div class="modal fade" id="addProcedureLockModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header bg-dark text-white border-0 rounded-top-4">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-lock me-2 text-warning"></i>Şarta Bağlı Kat / Prosedür Kilidi Ekle</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-3">Belirli bir test raporu, yapı denetim tutanağı veya saha onayı tamamlanmadan bir sonraki kata/aşamaya geçilmesini engelleyen prosedür kuralı tanımlayın.</p>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">Hazır Prosedür Kilidi Şablonu</label>
+                        <select class="form-select" onchange="document.getElementById('procLockTitle').value = this.value;">
+                            <option value="7 Günlük Beton Kırım Test Sonucu Yüklenmeden Üst Kat Kalıbına Başlanamaz">🧪 7 Günlük Beton Test Sonucu Gelmeden Üst Kata Başlanamaz</option>
+                            <option value="Demir Çekme/Gerilim Test Raporu ve Yapı Denetim Tutanağı İmzalanmadan Beton Dökülemez">📄 Demir Çekme Testi & Yapı Denetim İmzası Olmadan Beton Dökülemez</option>
+                            <option value="Mekanik & Elektrik Rezervasyon Fotoğrafı Yüklenmeden Kalıp/Demir Kapatılamaz">🔧 Tesisat Rezervasyon Fotoğrafı Yüklenmeden Demir/Beton Kapatılamaz</option>
+                            <option value="Islak Hacim Su Yalıtımı 24 Saat Göllenme Testi Onaylanmadan Şap/Fayans Yapılamaz">💧 Su Yalıtım Testi Onaylanmadan Fayans Döşenemez</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">Kilit Kuralı & İstenen Evrak/Test</label>
+                        <input type="text" id="procLockTitle" class="form-control" value="7 Günlük Beton Kırım Test Sonucu Yüklenmeden Üst Kat Kalıbına Başlanamaz" />
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0 rounded-bottom-4">
+                    <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold" onclick="saveProcedureLock()">
+                        <i class="fas fa-lock me-1 text-warning"></i> Prosedür Kilidini Aktif Et
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+
 </div>
 
 <!-- ========================================================================= -->
@@ -1090,8 +1114,105 @@
     ];
 
     document.addEventListener("DOMContentLoaded", function () {
-        loadWorkflowData();
+        if (document.getElementById("unifiedAccordionsContainer")) {
+            loadWorkflowData();
+        }
     });
+
+    function switchActiveSiteStep(stepCode) {
+        fetch("/Metraj/UpdateActiveSiteStep", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ProjectId: currentProjectId, SwitchToStepCode: stepCode })
+        })
+        .then(r => r.json())
+        .then(res => {
+            if (res && res.success) {
+                location.reload();
+            } else {
+                alert(res && res.message ? res.message : "Adım değiştirilemedi.");
+            }
+        })
+        .catch(() => alert("Sunucuya bağlanılamadı."));
+    }
+
+    function saveCurrentSiteStepState(stepCode, markCompleted, nextStepCode) {
+        var teamVal = document.getElementById("curStepTeamInput")?.value || "";
+        var crewCalled = document.getElementById("curStepCrewCalled")?.checked || false;
+        var matNote = document.getElementById("curStepMaterialNote")?.value || "";
+        var matOrdered = document.getElementById("curStepMaterialOrdered")?.checked || false;
+        var fieldNotes = document.getElementById("curStepFieldNotes")?.value || "";
+
+        fetch("/Metraj/UpdateActiveSiteStep", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                ProjectId: currentProjectId,
+                StepCode: stepCode,
+                NextStepCode: nextStepCode || null,
+                MarkCompleted: !!markCompleted,
+                AssignedTeamOrFirm: teamVal,
+                CrewCalled: crewCalled,
+                MaterialOrderNote: matNote,
+                MaterialOrdered: matOrdered,
+                FieldNotes: fieldNotes
+            })
+        })
+        .then(r => r.json())
+        .then(res => {
+            if (res && res.success) {
+                if (markCompleted) {
+                    location.reload();
+                } else {
+                    alert("✅ Aktif aşama bilgileri kaydedildi.");
+                }
+            } else {
+                alert(res && res.message ? res.message : "Kaydedilemedi.");
+            }
+        })
+        .catch(() => alert("Sunucuya bağlanılamadı."));
+    }
+
+    function prepareNextSiteStep(nextStepCode, mode, defaultHint) {
+        if (mode === "crew") {
+            var firmName = prompt("Sıradaki aşama için çağrılacak ekip / firma adı:", defaultHint || "");
+            if (firmName === null) return;
+            fetch("/Metraj/UpdateActiveSiteStep", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    ProjectId: currentProjectId,
+                    StepCode: nextStepCode,
+                    AssignedTeamOrFirm: firmName,
+                    CrewCalled: true
+                })
+            })
+            .then(r => r.json())
+            .then(res => { if (res && res.success) location.reload(); });
+        } else {
+            var orderNote = prompt("Sıradaki aşama için malzeme / makine sipariş notu:", defaultHint || "");
+            if (orderNote === null) return;
+            fetch("/Metraj/UpdateActiveSiteStep", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    ProjectId: currentProjectId,
+                    StepCode: nextStepCode,
+                    MaterialOrderNote: orderNote,
+                    MaterialOrdered: true
+                })
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (res && res.success) {
+                    if (confirm("Sipariş durumu kaydedildi. B2B Satın Alma ekranını açmak ister misiniz?")) {
+                        window.open("/B2BPurchasing/Index", "_blank");
+                    }
+                    location.reload();
+                }
+            });
+        }
+    }
 
     function selectFocusStructure(bId, bName, cardEl) {
         currentActiveBuildingId = bId;
@@ -2214,11 +2335,26 @@
             }
         }
 
+        fetch("/Metraj/AddSiteFieldLog", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                ProjectId: currentProjectId,
+                LogType: typeVal,
+                Title: titleVal,
+                Assignee: assigneeVal,
+                RootCause: rootCause,
+                ExtraCost: extraCost,
+                DelayDays: delayDays,
+                BlamedTeam: blamedTeam
+            })
+        }).catch(err => console.error(err));
+
         var modalEl = document.getElementById("fieldInterventionModal");
         var modal = bootstrap.Modal.getInstance(modalEl);
         if (modal) modal.hide();
         document.getElementById("fiTitle").value = "";
-        alert("✅ Saha müdahalesi ve 'Bu İş Nereden Çıktı?' kök neden kaydı Şantiye Günlüğüne, Puantaja ve Muhasebe/Patron ekranına işlendi!");
+        alert("✅ Saha müdahalesi kaydedildi!");
     }
 
     function saveProcedureLock() {

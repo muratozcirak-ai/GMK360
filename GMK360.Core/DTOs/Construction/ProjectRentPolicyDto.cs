@@ -164,5 +164,34 @@ namespace GMK360.Core.DTOs.Construction
         public string? ContractGeneralTermsClause { get; set; }
         public string? ContractLawyerApprovalNote { get; set; }
         public DateTime? ContractDraftSavedAt { get; set; }
+
+        // 3. Evre (Aktif Şantiye): Adım Adım Operasyon Durumu (Sıfır Mokap)
+        public string ActiveSiteStepCode { get; set; } = "";
+        public List<string> CompletedSiteStepCodes { get; set; } = new List<string>();
+        public Dictionary<string, SiteStepLiveStateDto> SiteStepLiveStates { get; set; } = new Dictionary<string, SiteStepLiveStateDto>();
+        public List<SiteFieldLogDto> SiteFieldLogs { get; set; } = new List<SiteFieldLogDto>();
+    }
+
+    public class SiteStepLiveStateDto
+    {
+        public string? AssignedTeamOrFirm { get; set; }
+        public string? MaterialOrderNote { get; set; }
+        public bool CrewCalled { get; set; }
+        public bool MaterialOrdered { get; set; }
+        public string? FieldNotes { get; set; }
+        public DateTime? StartedAt { get; set; }
+        public DateTime? CompletedAt { get; set; }
+    }
+
+    public class SiteFieldLogDto
+    {
+        public string LogType { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Assignee { get; set; } = "";
+        public string RootCause { get; set; } = "";
+        public decimal ExtraCost { get; set; }
+        public int DelayDays { get; set; }
+        public string? BlamedTeam { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

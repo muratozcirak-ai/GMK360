@@ -3874,10 +3874,171 @@ namespace GMK360.Web.Controllers
 
             ViewBag.Step0 = step0;
 
+            var todayTimesheets = await _context.DailyTimesheets
+                .AsNoTracking()
+                .Include(t => t.AgencyWorker)
+                .Where(t => t.ConstructionProjectId == id
+                    && !t.IsDeleted
+                    && t.WorkDate.Date == DateTime.Today
+                    && (t.IsMorningPresent || t.IsAfternoonPresent
+                        || t.AttendanceStatus == "Tam Gün"
+                        || t.AttendanceStatus == "Yarım Gün"
+                        || t.AttendanceStatus == "Mesaili"))
+                .ToListAsync();
 
+            ViewBag.TodayPresentCount = todayTimesheets.Select(t => t.AgencyWorkerId).Distinct().Count();
+            ViewBag.TodayWorkersSummary = todayTimesheets.Any()
+                ? string.Join(", ", todayTimesheets
+                    .GroupBy(t => string.IsNullOrWhiteSpace(t.AgencyWorker?.Profession) ? "Saha Ekibi" : t.AgencyWorker!.Profession)
+                    .Select(g => $"{g.Select(x => x.AgencyWorkerId).Distinct().Count()} {g.Key}"))
+                : "";
+            ViewBag.TotalTimesheetEntries = await _context.DailyTimesheets
+                .AsNoTracking()
+                .CountAsync(t => t.ConstructionProjectId == id && !t.IsDeleted);
+
+            string cadShoringHint = "";
+            try
+            {
+                var drawingsDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", $"Agency_{project.AgencyId}", $"Project_{id}", "drawings");
+                if (Directory.Exists(drawingsDir))
+                {
+                    foreach (var jf in Directory.GetFiles(drawingsDir, "*.analysis.json"))
+                    {
+                        var jtxt = await System.IO.File.ReadAllTextAsync(jf);
+                        if (jtxt.IndexOf("İKSA", StringComparison.OrdinalIgnoreCase) >= 0
+                            || jtxt.IndexOf("Püskürtme", StringComparison.OrdinalIgnoreCase) >= 0
+                            || jtxt.IndexOf("KUYU PERDE", StringComparison.OrdinalIgnoreCase) >= 0
+                            || jtxt.IndexOf("Kazık", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            var hints = new List<string>();
+                            if (jtxt.IndexOf("Kazık", StringComparison.OrdinalIgnoreCase) >= 0) hints.Add("Kazık / Fore Kazık");
+                            if (jtxt.IndexOf("KUYU PERDE", StringComparison.OrdinalIgnoreCase) >= 0) hints.Add("Kuyu Perde");
+                            if (jtxt.IndexOf("Püskürtme", StringComparison.OrdinalIgnoreCase) >= 0) hints.Add("Püskürtme Beton (Shotcrete)");
+                            cadShoringHint = hints.Any() ? string.Join(" + ", hints) : "DWG İksa Projesi";
+                            break;
+                        }
+                    }
+                }
+            }
+            catch { }
+            ViewBag.CadShoringHint = cadShoringHint;
 
             return View();
 
+        }
+
+        public class UpdateActiveSiteStepDto
+        {
+            public int ProjectId { get; set; }
+            public string StepCode { get; set; } = "";
+            public string? NextStepCode { get; set; }
+            public bool MarkCompleted { get; set; }
+            public string? SwitchToStepCode { get; set; }
+            public string? AssignedTeamOrFirm { get; set; }
+            public string? MaterialOrderNote { get; set; }
+            public bool? CrewCalled { get; set; }
+            public bool? MaterialOrdered { get; set; }
+            public string? FieldNotes { get; set; }
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> UpdateActiveSiteStep([FromBody] UpdateActiveSiteStepDto dto)
+        {
+            if (dto == null || dto.ProjectId <= 0)
+                return BadRequest(new { success = false, message = "Geçersiz proje bilgisi." });
+
+            var project = await _context.ConstructionProjects.FirstOrDefaultAsync(p => p.Id == dto.ProjectId && !p.IsDeleted);
+            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadı." });
+
+            var policy = project.RentAndRontgenPolicy;
+            policy.CompletedSiteStepCodes ??= new List<string>();
+            policy.SiteStepLiveStates ??= new Dictionary<string, GMK360.Core.DTOs.Construction.SiteStepLiveStateDto>();
+
+            if (!string.IsNullOrWhiteSpace(dto.StepCode))
+            {
+                if (!policy.SiteStepLiveStates.TryGetValue(dto.StepCode, out var state))
+                {
+                    state = new GMK360.Core.DTOs.Construction.SiteStepLiveStateDto { StartedAt = DateTime.UtcNow };
+                    policy.SiteStepLiveStates[dto.StepCode] = state;
+                }
+
+                if (dto.AssignedTeamOrFirm != null) state.AssignedTeamOrFirm = dto.AssignedTeamOrFirm.Trim();
+                if (dto.MaterialOrderNote != null) state.MaterialOrderNote = dto.MaterialOrderNote.Trim();
+                if (dto.CrewCalled.HasValue) state.CrewCalled = dto.CrewCalled.Value;
+                if (dto.MaterialOrdered.HasValue) state.MaterialOrdered = dto.MaterialOrdered.Value;
+                if (dto.FieldNotes != null) state.FieldNotes = dto.FieldNotes.Trim();
+
+                if (dto.MarkCompleted)
+                {
+                    state.CompletedAt ??= DateTime.UtcNow;
+                    if (!policy.CompletedSiteStepCodes.Contains(dto.StepCode))
+                        policy.CompletedSiteStepCodes.Add(dto.StepCode);
+
+                    if (!string.IsNullOrWhiteSpace(dto.NextStepCode))
+                    {
+                        policy.ActiveSiteStepCode = dto.NextStepCode.Trim();
+                        if (!policy.SiteStepLiveStates.ContainsKey(policy.ActiveSiteStepCode))
+                        {
+                            policy.SiteStepLiveStates[policy.ActiveSiteStepCode] = new GMK360.Core.DTOs.Construction.SiteStepLiveStateDto { StartedAt = DateTime.UtcNow };
+                        }
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.SwitchToStepCode))
+            {
+                policy.ActiveSiteStepCode = dto.SwitchToStepCode.Trim();
+                if (!policy.SiteStepLiveStates.ContainsKey(policy.ActiveSiteStepCode))
+                {
+                    policy.SiteStepLiveStates[policy.ActiveSiteStepCode] = new GMK360.Core.DTOs.Construction.SiteStepLiveStateDto { StartedAt = DateTime.UtcNow };
+                }
+            }
+
+            project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
+            await _context.SaveChangesAsync();
+
+            return Json(new { success = true, activeStepCode = policy.ActiveSiteStepCode, completedCodes = policy.CompletedSiteStepCodes });
+        }
+
+        public class AddSiteFieldLogDto
+        {
+            public int ProjectId { get; set; }
+            public string LogType { get; set; } = "";
+            public string Title { get; set; } = "";
+            public string Assignee { get; set; } = "";
+            public string RootCause { get; set; } = "";
+            public decimal ExtraCost { get; set; }
+            public int DelayDays { get; set; }
+            public string? BlamedTeam { get; set; }
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> AddSiteFieldLog([FromBody] AddSiteFieldLogDto dto)
+        {
+            if (dto == null || dto.ProjectId <= 0 || string.IsNullOrWhiteSpace(dto.Title))
+                return BadRequest(new { success = false, message = "Lütfen kayıt başlığını giriniz." });
+
+            var project = await _context.ConstructionProjects.FirstOrDefaultAsync(p => p.Id == dto.ProjectId && !p.IsDeleted);
+            if (project == null) return NotFound(new { success = false, message = "Proje bulunamadı." });
+
+            var policy = project.RentAndRontgenPolicy;
+            policy.SiteFieldLogs ??= new List<GMK360.Core.DTOs.Construction.SiteFieldLogDto>();
+            policy.SiteFieldLogs.Insert(0, new GMK360.Core.DTOs.Construction.SiteFieldLogDto
+            {
+                LogType = dto.LogType?.Trim() ?? "Ara İş",
+                Title = dto.Title.Trim(),
+                Assignee = dto.Assignee?.Trim() ?? "Saha Ekibi",
+                RootCause = dto.RootCause?.Trim() ?? "DOGA",
+                ExtraCost = Math.Max(0m, dto.ExtraCost),
+                DelayDays = Math.Max(0, dto.DelayDays),
+                BlamedTeam = dto.BlamedTeam?.Trim(),
+                CreatedAt = DateTime.UtcNow
+            });
+
+            project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(policy);
+            await _context.SaveChangesAsync();
+
+            return Json(new { success = true, count = policy.SiteFieldLogs.Count });
         }
 
 
