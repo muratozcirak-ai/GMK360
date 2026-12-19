@@ -2853,6 +2853,93 @@ namespace GMK360.Web.Controllers
             return RedirectToAction(nameof(DesignBrief), new { id = projectId });
         }
 
+        // GET: /ConstructionProject/ContractDraft/5
+        public async Task<IActionResult> ContractDraft(int? id)
+        {
+            if (id == null) return NotFound();
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+
+            var project = await _context.ConstructionProjects
+                .Include(p => p.BinaYoneticisi)
+                .Include(p => p.Agency)
+                .FirstOrDefaultAsync(p => p.Id == id && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            ViewData["ProjectId"] = project.Id;
+            ViewData["ProjectName"] = project.Name;
+            ViewData["ProjectStatus"] = project.Status;
+            await PopulateLocationNamesAsync(project);
+
+            ViewBag.Stakeholders = await _context.ProjectStakeholders
+                .Include(s => s.User)
+                .Where(s => s.ProjectId == id && !s.IsDeleted)
+                .OrderByDescending(s => s.CreatedAt)
+                .ToListAsync();
+            ViewBag.RentPolicy = project.RentAndRontgenPolicy;
+            return View(project);
+        }
+
+        // POST: /ConstructionProject/SaveContractDraft
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveContractDraft(
+            int projectId,
+            string? contractTitle,
+            string? contractNotaryPlace,
+            int? contractLicenseMonths,
+            int? contractOccupancyExtraMonths,
+            string? contractDelayPenaltyPerFlat,
+            string? contractDeedTransferSchedule,
+            string? contractDeliveryAndPenaltyClause,
+            string? contract6306AndSupportClause,
+            string? contractTechnicalSpecSummary,
+            string? contractGeneralTermsClause,
+            string? contractShieldClauses,
+            string? contractLawyerApprovalNote)
+        {
+            var agencyId = await GetUserAgencyIdAsync();
+            if (agencyId == null) return Unauthorized();
+
+            var project = await _context.ConstructionProjects
+                .FirstOrDefaultAsync(p => p.Id == projectId && p.AgencyId == agencyId.Value && !p.IsDeleted);
+            if (project == null) return NotFound();
+
+            var rentPolicy = project.RentAndRontgenPolicy;
+            rentPolicy.ContractTitle = contractTitle?.Trim();
+            rentPolicy.ContractNotaryPlace = contractNotaryPlace?.Trim();
+            if (contractLicenseMonths.HasValue && contractLicenseMonths.Value > 0)
+                rentPolicy.ContractLicenseMonths = contractLicenseMonths.Value;
+            if (contractOccupancyExtraMonths.HasValue && contractOccupancyExtraMonths.Value >= 0)
+                rentPolicy.ContractOccupancyExtraMonths = contractOccupancyExtraMonths.Value;
+
+            var parsedPenalty = ParseFlexibleDouble(contractDelayPenaltyPerFlat);
+            if (parsedPenalty.HasValue && parsedPenalty.Value >= 0)
+                rentPolicy.ContractDelayPenaltyPerFlat = (decimal)parsedPenalty.Value;
+
+            if (contractDeedTransferSchedule != null)
+                rentPolicy.ContractDeedTransferSchedule = contractDeedTransferSchedule.Trim();
+            if (contractDeliveryAndPenaltyClause != null)
+                rentPolicy.ContractDeliveryAndPenaltyClause = contractDeliveryAndPenaltyClause.Trim();
+            if (contract6306AndSupportClause != null)
+                rentPolicy.Contract6306AndSupportClause = contract6306AndSupportClause.Trim();
+            if (contractTechnicalSpecSummary != null)
+                rentPolicy.ContractTechnicalSpecSummary = contractTechnicalSpecSummary.Trim();
+            if (contractGeneralTermsClause != null)
+                rentPolicy.ContractGeneralTermsClause = contractGeneralTermsClause.Trim();
+            if (contractShieldClauses != null)
+                rentPolicy.ContractShieldClauses = contractShieldClauses.Trim();
+            if (contractLawyerApprovalNote != null)
+                rentPolicy.ContractLawyerApprovalNote = contractLawyerApprovalNote.Trim();
+
+            rentPolicy.ContractDraftSavedAt = DateTime.UtcNow;
+            project.RentPolicyJson = System.Text.Json.JsonSerializer.Serialize(rentPolicy);
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = "Kat Karşılığı İnşaat Sözleşmesi taslağı ve avukat/ortak notları kaydedildi.";
+            return RedirectToAction(nameof(ContractDraft), new { id = projectId });
+        }
+
         // GET: /ConstructionProject/Finance/5
         public async Task<IActionResult> Finance(int? id)
         {

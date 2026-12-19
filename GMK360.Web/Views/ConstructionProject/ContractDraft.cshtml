@@ -1,0 +1,408 @@
+@model GMK360.Core.Entities.Construction.ConstructionProject
+@using GMK360.Core.Entities.Construction
+@using GMK360.Core.DTOs.Construction
+
+@{
+    ViewData["Title"] = "Sözleşmeler Masası: " + Model.Name;
+    ViewData["ProjectId"] = Model.Id;
+    ViewData["ProjectName"] = Model.Name;
+    ViewData["ProjectStatus"] = Model.Status;
+    Layout = "_ProjectLayout";
+
+    string cityName = ViewBag.CityName as string ?? "İl Seçilmedi";
+    string distName = ViewBag.DistrictName as string ?? "İlçe Seçilmedi";
+    string neighName = ViewBag.NeighborhoodName as string ?? "";
+
+    var stakeholders = ViewBag.Stakeholders as List<ProjectStakeholder> ?? new List<ProjectStakeholder>();
+    var partners = Model.PartnerList;
+    var rentPolicy = ViewBag.RentPolicy as ProjectRentPolicyDto ?? Model.RentAndRontgenPolicy;
+
+    decimal rawOwnerShare = rentPolicy.OwnerSharePercent;
+    if (rawOwnerShare > 100m && rawOwnerShare <= 1000m) rawOwnerShare = Math.Round(rawOwnerShare / 10m, 1);
+    if ((rawOwnerShare > 100m || rawOwnerShare <= 0m) && rentPolicy.OwnerGivenApartments > 0 && (Model.TargetTotalApartments ?? 0) > 0)
+    {
+        rawOwnerShare = Math.Round((decimal)rentPolicy.OwnerGivenApartments / Model.TargetTotalApartments!.Value * 100m, 1);
+    }
+    decimal ownerShare = rawOwnerShare > 0m && rawOwnerShare <= 100m ? rawOwnerShare : 50m;
+    decimal contractorShare = Math.Max(0m, 100m - ownerShare);
+
+    int oldUnits = Model.EskiDaireSayisi ?? 0;
+    int oldShops = Model.EskiDukkanSayisi ?? 0;
+    int targetApts = Model.TargetTotalApartments ?? (oldUnits * 2);
+    int targetShops = rentPolicy.PlannedNewShops > 0 ? rentPolicy.PlannedNewShops : (Model.TargetTotalShops ?? 0);
+    int deliveryMonths = rentPolicy.RentDurationMonths > 0 ? rentPolicy.RentDurationMonths : 18;
+    int licenseMonths = rentPolicy.ContractLicenseMonths > 0 ? rentPolicy.ContractLicenseMonths : 6;
+    int occupancyExtraMonths = rentPolicy.ContractOccupancyExtraMonths > 0 ? rentPolicy.ContractOccupancyExtraMonths : 6;
+    decimal delayPenalty = rentPolicy.ContractDelayPenaltyPerFlat > 0m ? rentPolicy.ContractDelayPenaltyPerFlat : 3000m;
+    double landArea = Model.TotalLandArea ?? 0;
+
+    string contractorName = !string.IsNullOrWhiteSpace(Model.Agency?.CompanyName)
+        ? Model.Agency!.CompanyName
+        : "Yüklenici İnşaat Firması";
+    string managerName = Model.BinaYoneticisi != null
+        ? $"{Model.BinaYoneticisi.FirstName} {Model.BinaYoneticisi.LastName}".Trim()
+        : (stakeholders.FirstOrDefault()?.User != null
+            ? $"{stakeholders.FirstOrDefault()!.User.FirstName} {stakeholders.FirstOrDefault()!.User.LastName}".Trim()
+            : "Arsa Sahipleri Temsilcisi");
+
+    string rawGroundPayer = rentPolicy.ExtraGroundCostPayer ?? "";
+    string groundPayerText = rawGroundPayer.StartsWith("TamamiMaliklereAit", StringComparison.OrdinalIgnoreCase)
+        ? "maliklere / sözleşme şartnamesine göre"
+        : (rawGroundPayer.StartsWith("ArsaSahipleriIlePaylasilir", StringComparison.OrdinalIgnoreCase)
+            ? "arsa sahipleriyle paylaşım esasına göre"
+            : "müteahhit firma tarafından");
+
+    string commonAreasPhrase;
+    var commonItems = new List<string>();
+    if (rentPolicy.HasClosedParking) commonItems.Add("kapalı otopark");
+    if (rentPolicy.HasShelter) commonItems.Add("sığınak");
+    if (rentPolicy.HasUnitStorage) commonItems.Add("dairelere ardiye/kiler");
+    if (rentPolicy.HasChildPlayground) commonItems.Add("çocuk oyun alanı ve bahçe peyzajı");
+    commonAreasPhrase = commonItems.Count > 0 ? string.Join(", ", commonItems) : "projedeki ortak alanlar";
+
+    string contractTitle = !string.IsNullOrWhiteSpace(rentPolicy.ContractTitle)
+        ? rentPolicy.ContractTitle!
+        : $"DÜZENLEME ŞEKLİNDE TAŞINMAZ SATIŞ VAADİ VE ARSA PAYI KARŞILIĞI İNŞAAT SÖZLEŞMESİ ({Model.Ada ?? "-"} Ada / {Model.Parsel ?? "-"} Parsel)";
+    string notaryPlace = !string.IsNullOrWhiteSpace(rentPolicy.ContractNotaryPlace)
+        ? rentPolicy.ContractNotaryPlace!
+        : $"{distName} Noterliği";
+
+    string defaultDeedSchedule = !string.IsNullOrWhiteSpace(rentPolicy.ContractDeedTransferSchedule)
+        ? rentPolicy.ContractDeedTransferSchedule!
+        : $"Yükleniciye (Müteahhite) düşen %{contractorShare:0.#} paya karşılık gelen bağımsız bölümlerin tapu devri tek seferde değil, inşaatın fiili ilerlemesine göre 5 eşit aşamada (%20 + %20 + %20 + %20 + %20) yapılır:\n" +
+          "1. Aşama (%20): Zemin/temel betonu dökülüp subasman kotuna çıkıldığında,\n" +
+          "2. Aşama (%20): Binanın kaba betonarme taşıyıcı sistemi tamamlandığında,\n" +
+          "3. Aşama (%20): Dış/iç duvarlar örülüp kaba sıva ve tesisat altyapısı bittiğinde,\n" +
+          "4. Aşama (%20): Dış cephe mantolama/kaplama ve doğrama montajı tamamlandığında,\n" +
+          $"5. Aşama (%20): Yapı Kullanma İzin Belgesi (İskan) alınıp daireler anahtar teslimi Arsa Sahiplerine teslim edildiğinde.\n" +
+          $"(Yüklenici, iş güvencesi olarak toplam inşaat bedelinin %{rentPolicy.BankGuaranteeRate:0.#} oranında banka teminat mektubu/teminat sunacaktır.)";
+
+    string defaultDeliveryClause = !string.IsNullOrWhiteSpace(rentPolicy.ContractDeliveryAndPenaltyClause)
+        ? rentPolicy.ContractDeliveryAndPenaltyClause!
+        : $"• Ruhsat & Proje Süresi: Tüm arsa sahiplerinin noter sözleşmesini imzalayıp vekaletnameleri teslim etmesinden itibaren en geç {licenseMonths} ay içinde yapı ruhsatı alınacaktır.\n" +
+          $"• İnşaat Teslim Süresi: Yapı ruhsatının alındığı (veya binanın tamamen boş teslim edildiği) tarihten itibaren {deliveryMonths} ay içinde bağımsız bölümler oturuma hazır teslim edilir; teslimden sonraki {occupancyExtraMonths} ay içinde İskan (Yapı Kullanma İzin Belgesi) alınır.\n" +
+          $"• Kira & Taşınma Desteği: Daire başı aylık {rentPolicy.FlatMonthlyRent:N0} TL kira yardımı ve bir defaya mahsus {rentPolicy.FlatRelocationFee:N0} TL taşınma desteği, binanın eksiksiz tahliye edilip boş teslim edildiği tarihte başlar.\n" +
+          $"• Gecikme Tazminatı: Mücbir sebepler dışında teslim süresinin aşılması halinde, Yüklenici gecikilen her ay için hak sahiplerine bağımsız bölüm başına aylık {delayPenalty:N0} TL gecikme tazminatı öder.";
+
+    string default6306Clause = !string.IsNullOrWhiteSpace(rentPolicy.Contract6306AndSupportClause)
+        ? rentPolicy.Contract6306AndSupportClause!
+        : "• 6306 Sayılı Kanun Muafiyetleri: İşbu sözleşme 6306 sayılı Afet Riski Altındaki Alanların Dönüştürülmesi Hakkında Kanun kapsamında düzenlenmiş olup tapu harçları, noter harçları, belediye ruhsat/imar ücretleri ve damga vergisi mevzuatın öngördüğü muafiyetlerden yararlanır.\n" +
+          "• Kamu / Yarısı Bizden Desteği: Bakanlık veya yerel idarece hak sahiplerine/yapıya sağlanan kredi veya hibe destekleri (varsa Yarısı Bizden kampanyası) başvuru ve hak ediş şartlarına göre yüklenici hakedişine/inşaat finansmanına yansıtılma esasları taraflarca ayrıca imza altına alınır.\n" +
+          "• Müktesep Hak & Emsal Değişikliği: İmar durumunda artış veya azalma olması halinde yeni metrekareler tarafların sözleşmedeki paylaşım oranına (%Arsa Sahibi / %Müteahhit) göre orantılı şekilde paylaştırılır.";
+
+    string defaultTechSpecClause = !string.IsNullOrWhiteSpace(rentPolicy.ContractTechnicalSpecSummary)
+        ? rentPolicy.ContractTechnicalSpecSummary!
+        : $"• Taşıyıcı Sistem: Deprem yönetmeliğine uygun C35/45 sınıfı hazır beton ve B420C nervürlü inşaat demiri.\n" +
+          $"• Duvar & Yalıtım (Ön DNA): Dış duvarlar {Model.OuterWallType ?? "Ytong"}, iç bölmeler {Model.InnerWallType ?? "Ytong"}, cephe {Model.FacadeInsulation ?? "Dış Mantolama"}, çatı {Model.RoofMaterial ?? "Düz Teras Çatı"}, temel {Model.FoundationInsulation ?? "Çift Kat Membran + XPS Bohçalama"}.\n" +
+          $"• Tesisat & Donatı: {Model.PlumbingType ?? "Yerden Isıtma"} sistemi, tam otomatik TSE/CE standartlı asansör, TSE belgeli sıhhi/elektrik tesisatı ve {commonAreasPhrase}.\n" +
+          "• Malzeme Seçimi: Parke, seramik, mutfak dolabı ve iç kapı renk/model seçimleri Yüklenicinin belirlediği standart skala içinden teslim tarihinden en az 4 ay önce maliklerce seçilir." +
+          (!string.IsNullOrWhiteSpace(rentPolicy.ProjectCharacterNotes) ? $"\n• Özel Çizim & Kalite Notu: {rentPolicy.ProjectCharacterNotes}" : "");
+
+    string defaultGeneralClause = !string.IsNullOrWhiteSpace(rentPolicy.ContractGeneralTermsClause)
+        ? rentPolicy.ContractGeneralTermsClause!
+        : "• İş Güvenliği & SGK: İnşaat süresince şantiyede çalışacak tüm personelin SGK primleri, iş sağlığı ve güvenliği (İSG) tedbirleri ile üçüncü şahıslara/komşu binalara verilebilecek zararlardan doğan sorumluluk münhasıran Yükleniciye aittir.\n" +
+          "• Garanti Sorumluluğu: Yüklenici, iskan ve kesin teslim tarihinden itibaren gizli ayıplara ve imalat kusurlarına karşı Türk Borçlar Kanunu hükümleri gereğince garanti sorumluluğu altındadır.\n" +
+          "• Arsa Sahipleri Temsilcisi & Denetim: Arsa Sahipleri kendi aralarından seçecekleri temsilciler aracılığıyla imalatın teknik şartnameye uygunluğunu şantiye güvenliğini aksatmadan denetleyebilir.\n" +
+          "• Şahsi Hak & Devir Yasağı: Yüklenici, arsa sahiplerinin yazılı onayı olmaksızın bu sözleşmeden doğan yükümlülüklerini bir başka müteahhite devredemez; ortaklık yapısı varsa sözleşme ekinde yer alan ortaklık/hissedarlık oranları esas alınır.";
+
+    string defaultShieldText = !string.IsNullOrWhiteSpace(rentPolicy.ContractShieldClauses)
+        ? rentPolicy.ContractShieldClauses!
+        : $"• Komşu Bina Güvencesi: Yıkım başlamadan önce komşu yapılar için Noter Delil Tespiti ve Komşu Mali Mesuliyet klozlu All-Risk Sigorta yapılır.\n• Zemin & İksa Kalkanı: Resmi zemin etüdü sonrası çıkacak ekstra kazık, istinat veya ağır iksa maliyetleri {groundPayerText} yürütülür.\n• Tahliye Şartı: Kira yardımı %100 imza ve fiili boş teslimle birlikte başlar.";
+}
+
+<!-- BAŞLIK ŞERİDİ -->
+<div class="d-flex justify-content-between align-items-center py-2 px-3 mb-2 bg-white rounded-3 border shadow-xs flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge bg-dark text-white rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.72rem;">
+            <i class="bi bi-file-earmark-text-fill me-1"></i>SÖZLEŞMELER MASASI
+        </span>
+        <span class="fw-bold text-dark fs-6">@Model.Name</span>
+        <span class="text-muted small border-start ps-2" style="font-size: 0.76rem;">
+            <i class="bi bi-geo-alt-fill text-danger me-1"></i>@cityName / @distName (@neighName Mah.) • <b>@Model.Ada Ada / @Model.Parsel Parsel</b>
+        </span>
+        @if (rentPolicy.ContractDraftSavedAt.HasValue)
+        {
+            <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">
+                <i class="bi bi-check-circle-fill me-1"></i>Kaydedildi (@rentPolicy.ContractDraftSavedAt.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))
+            </span>
+        }
+        else
+        {
+            <span class="badge bg-warning bg-opacity-10 text-dark border border-warning rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">
+                <i class="bi bi-pencil-square me-1"></i>Otomatik Taslak (Teklif Verilerinden Üretildi)
+            </span>
+        }
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <a href="/ConstructionProject/Proposal/@Model.Id" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.74rem;">
+            <i class="bi bi-arrow-left me-1"></i>Teklif Masasına Dön
+        </a>
+        <a href="/ConstructionProject/Workspace/@Model.Id" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.74rem;">
+            <i class="bi bi-people me-1"></i>Künye &amp; Ortaklar
+        </a>
+    </div>
+</div>
+
+@if (TempData["SuccessMessage"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show rounded-3 py-1.5 px-3 mb-2 small shadow-xs" role="alert">
+        <i class="bi bi-check-circle-fill me-1"></i> @TempData["SuccessMessage"]
+        <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Kapat"></button>
+    </div>
+}
+
+<!-- 1. MÜTEAHHİT & ORTAKLAR İÇİN SADE ANLAŞMA ÖZETİ -->
+<div class="card border border-light-subtle rounded-3 bg-white mb-2 shadow-xs overflow-hidden">
+    <div class="d-flex justify-content-between align-items-center p-2 px-3 bg-light border-bottom flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-briefcase-fill text-primary fs-5"></i>
+            <div>
+                <span class="fw-bold text-dark" style="font-size: 0.88rem;">1. Müteahhit &amp; Ortaklar İçin Sade Anlaşma Özeti</span>
+                <small class="text-muted ms-2" style="font-size: 0.73rem;">Teklif, Künye, Ortaklar ve Malik listesinden otomatik beslenen anlaşılır özet</small>
+            </div>
+        </div>
+        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.73rem;">
+            %@ownerShare.ToString("0.#") Arsa Sahibi / %@contractorShare.ToString("0.#") Yüklenici
+        </span>
+    </div>
+    <div class="p-2.5 px-3">
+        <div class="row g-2">
+            <div class="col-md-3">
+                <div class="p-2 rounded-3 border bg-light bg-opacity-50 h-100">
+                    <div class="text-muted fw-bold" style="font-size: 0.68rem;">YÜKLENİCİ &amp; ORTAKLIK</div>
+                    <div class="fw-bold text-dark small mt-0.5">@contractorName</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                        @if (partners.Any())
+                        {
+                            <span>@partners.Count ortaklı yapı (Biz: %@Model.OurSharePercentage.ToString("0.#"))</span>
+                        }
+                        else if (Model.IsJointVenture && !string.IsNullOrWhiteSpace(Model.PartnerCompanyName))
+                        {
+                            <span>Ortak: @Model.PartnerCompanyName (%@Model.PartnerSharePercentage.ToString("0.#"))</span>
+                        }
+                        else
+                        {
+                            <span>Tek Firma (%100 @contractorName)</span>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 rounded-3 border bg-light bg-opacity-50 h-100">
+                    <div class="text-muted fw-bold" style="font-size: 0.68rem;">ARSA SAHİPLERİ &amp; MEVCUT YAPI</div>
+                    <div class="fw-bold text-dark small mt-0.5">@managerName</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                        @landArea.ToString("N0") m² • @oldUnits Daire + @oldShops Dükkan • @stakeholders.Count kayıtlı malik/ilgili
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 rounded-3 border bg-light bg-opacity-50 h-100">
+                    <div class="text-muted fw-bold" style="font-size: 0.68rem;">YENİ PROJE &amp; KİRA / TAŞINMA</div>
+                    <div class="fw-bold text-success small mt-0.5">@targetApts Yeni Daire + @targetShops Dükkan</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                        Kira: <b>@rentPolicy.FlatMonthlyRent.ToString("N0") ₺/ay</b> • Taşınma: <b>@rentPolicy.FlatRelocationFee.ToString("N0") ₺</b>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 rounded-3 border bg-light bg-opacity-50 h-100">
+                    <div class="text-muted fw-bold" style="font-size: 0.68rem;">SÜRE, TEMİNAT &amp; GECİKME</div>
+                    <div class="fw-bold text-primary small mt-0.5">@deliveryMonths Ay Teslim (+@occupancyExtraMonths Ay İskan)</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                        Teminat: <b>%@rentPolicy.BankGuaranteeRate.ToString("0.#")</b> • Ceza: <b>@delayPenalty.ToString("N0") ₺/ay</b>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. DÜZENLENEBİLİR KAT KARŞILIĞI SÖZLEŞME TASLAĞI -->
+<form asp-action="SaveContractDraft" asp-controller="ConstructionProject" method="post" id="contractDraftForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="projectId" value="@Model.Id" />
+
+    <div class="card border border-light-subtle rounded-3 bg-white mb-2 shadow-xs overflow-hidden">
+        <div class="d-flex justify-content-between align-items-center p-2 px-3 bg-light border-bottom flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <i class="bi bi-journal-text text-success fs-5"></i>
+                <div>
+                    <span class="fw-bold text-dark" style="font-size: 0.88rem;">2. Avukat &amp; Noter İçin Düzenlenebilir Sözleşme Maddeleri</span>
+                    <small class="text-muted ms-2" style="font-size: 0.73rem;">Gerçek noter sözleşmesi yapısına göre düzenlenmiştir; her madde serbestçe güncellenebilir</small>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.73rem;" onclick="regenerateContractDraftFromInputs()">
+                    <i class="bi bi-magic me-1"></i>Verilerden Taslağı Güncelle
+                </button>
+                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 py-0.5 fw-bold" style="font-size: 0.73rem;">
+                    <i class="bi bi-save me-1"></i>Taslağı Kaydet
+                </button>
+                <button type="button" class="btn btn-sm btn-success rounded-pill px-3 py-0.5 fw-bold text-white" style="font-size: 0.73rem;" onclick="printFullContractDraft()">
+                    <i class="bi bi-printer-fill me-1"></i>Noter / Avukat Taslağı Yazdır (PDF)
+                </button>
+            </div>
+        </div>
+
+        <div class="p-3">
+            <!-- Üst Parametreler -->
+            <div class="row g-2 mb-3">
+                <div class="col-md-5">
+                    <label class="form-label fw-bold small text-muted mb-1" style="font-size: 0.74rem;">Sözleşme Başlığı</label>
+                    <input type="text" name="contractTitle" id="inputContractTitle" class="form-control form-control-sm fw-semibold" value="@contractTitle" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-muted mb-1" style="font-size: 0.74rem;">Düzenlenecek Noterlik</label>
+                    <input type="text" name="contractNotaryPlace" id="inputNotaryPlace" class="form-control form-control-sm" value="@notaryPlace" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-muted mb-1" style="font-size: 0.74rem;">Ruhsat Süresi (Ay)</label>
+                    <input type="number" name="contractLicenseMonths" id="inputLicenseMonths" class="form-control form-control-sm fw-bold" value="@licenseMonths" min="1" max="36" />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label fw-bold small text-muted mb-1" style="font-size: 0.74rem;">İskan (+Ay)</label>
+                    <input type="number" name="contractOccupancyExtraMonths" id="inputOccupancyMonths" class="form-control form-control-sm fw-bold" value="@occupancyExtraMonths" min="0" max="24" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small text-muted mb-1" style="font-size: 0.74rem;">Gecikme Cezası (₺/Daire/Ay)</label>
+                    <input type="number" step="500" name="contractDelayPenaltyPerFlat" id="inputDelayPenalty" class="form-control form-control-sm fw-bold text-danger" value="@delayPenalty.ToString("0")" />
+                </div>
+            </div>
+
+            <!-- Maddeler Grid -->
+            <div class="row g-3">
+                <div class="col-lg-6">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-layers-fill text-primary me-1"></i>Madde 12 — Müteahhite Kademeli Tapu Devir Takvimi
+                    </label>
+                    <textarea name="contractDeedTransferSchedule" id="txtDeedSchedule" class="form-control rounded-3" rows="7" style="font-size: 0.78rem;">@defaultDeedSchedule</textarea>
+                </div>
+
+                <div class="col-lg-6">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-clock-history text-warning me-1"></i>Madde 5–7 — Ruhsat, Teslim Süresi, Kira &amp; Gecikme Cezası
+                    </label>
+                    <textarea name="contractDeliveryAndPenaltyClause" id="txtDeliveryClause" class="form-control rounded-3" rows="7" style="font-size: 0.78rem;">@defaultDeliveryClause</textarea>
+                </div>
+
+                <div class="col-lg-6">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-bank2 text-success me-1"></i>Madde 8 — 6306 Sayılı Kanun, Harç Muafiyeti &amp; Kamu Destekleri
+                    </label>
+                    <textarea name="contract6306AndSupportClause" id="txt6306Clause" class="form-control rounded-3" rows="5" style="font-size: 0.78rem;">@default6306Clause</textarea>
+                </div>
+
+                <div class="col-lg-6">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-tools text-info me-1"></i>Ek-1 — Teknik Şartname Özeti (Ön DNA &amp; Ortak Alanlar)
+                    </label>
+                    <textarea name="contractTechnicalSpecSummary" id="txtTechSpecClause" class="form-control rounded-3" rows="5" style="font-size: 0.78rem;">@defaultTechSpecClause</textarea>
+                </div>
+
+                <div class="col-lg-6">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-shield-lock-fill text-dark me-1"></i>Madde 13–23 — İSG/SGK, Garanti, Temsilciler &amp; Genel Şartlar
+                    </label>
+                    <textarea name="contractGeneralTermsClause" id="txtGeneralClause" class="form-control rounded-3" rows="5" style="font-size: 0.78rem;">@defaultGeneralClause</textarea>
+                </div>
+
+                <div class="col-lg-6">
+                    <label class="form-label fw-bold small text-dark mb-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-shield-fill-check text-success me-1"></i>Sözleşme Kalkanı &amp; Avukat/Ortak Görüşme Notları
+                    </label>
+                    <textarea name="contractShieldClauses" id="txtShieldClause" class="form-control rounded-3 mb-2 bg-light bg-opacity-50" rows="3" style="font-size: 0.76rem;">@defaultShieldText</textarea>
+                    <input type="text" name="contractLawyerApprovalNote" id="inputLawyerNote" class="form-control form-control-sm" value="@rentPolicy.ContractLawyerApprovalNote" placeholder="Avukat / Ortak kurulu onay notu (ör. Av. incelemesi tamamlandı, temsilci listesi eklenecek)..." />
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<script>
+    function escapeContractHtml(val) {
+        return String(val || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function regenerateContractDraftFromInputs() {
+        var licenseM = parseInt(document.getElementById('inputLicenseMonths')?.value || '6', 10) || 6;
+        var occM = parseInt(document.getElementById('inputOccupancyMonths')?.value || '6', 10) || 6;
+        var penalty = parseFloat(document.getElementById('inputDelayPenalty')?.value || '3000') || 3000;
+        var penaltyFmt = penalty.toLocaleString('tr-TR');
+
+        var contractorShareStr = '@contractorShare.ToString("0.#")';
+        var guaranteeStr = '@rentPolicy.BankGuaranteeRate.ToString("0.#")';
+        var deliveryMonths = @deliveryMonths;
+        var flatRentStr = '@rentPolicy.FlatMonthlyRent.ToString("N0")';
+        var flatRelocStr = '@rentPolicy.FlatRelocationFee.ToString("N0")';
+
+        document.getElementById('txtDeedSchedule').value =
+            'Yükleniciye (Müteahhite) düşen %' + contractorShareStr + ' paya karşılık gelen bağımsız bölümlerin tapu devri tek seferde değil, inşaatın fiili ilerlemesine göre 5 eşit aşamada (%20 + %20 + %20 + %20 + %20) yapılır:\n' +
+            '1. Aşama (%20): Zemin/temel betonu dökülüp subasman kotuna çıkıldığında,\n' +
+            '2. Aşama (%20): Binanın kaba betonarme taşıyıcı sistemi tamamlandığında,\n' +
+            '3. Aşama (%20): Dış/iç duvarlar örülüp kaba sıva ve tesisat altyapısı bittiğinde,\n' +
+            '4. Aşama (%20): Dış cephe mantolama/kaplama ve doğrama montajı tamamlandığında,\n' +
+            '5. Aşama (%20): Yapı Kullanma İzin Belgesi (İskan) alınıp daireler anahtar teslimi Arsa Sahiplerine teslim edildiğinde.\n' +
+            '(Yüklenici, iş güvencesi olarak toplam inşaat bedelinin %' + guaranteeStr + ' oranında banka teminat mektubu/teminat sunacaktır.)';
+
+        document.getElementById('txtDeliveryClause').value =
+            '• Ruhsat & Proje Süresi: Tüm arsa sahiplerinin noter sözleşmesini imzalayıp vekaletnameleri teslim etmesinden itibaren en geç ' + licenseM + ' ay içinde yapı ruhsatı alınacaktır.\n' +
+            '• İnşaat Teslim Süresi: Yapı ruhsatının alındığı (veya binanın tamamen boş teslim edildiği) tarihten itibaren ' + deliveryMonths + ' ay içinde bağımsız bölümler oturuma hazır teslim edilir; teslimden sonraki ' + occM + ' ay içinde İskan (Yapı Kullanma İzin Belgesi) alınır.\n' +
+            '• Kira & Taşınma Desteği: Daire başı aylık ' + flatRentStr + ' TL kira yardımı ve bir defaya mahsus ' + flatRelocStr + ' TL taşınma desteği, binanın eksiksiz tahliye edilip boş teslim edildiği tarihte başlar.\n' +
+            '• Gecikme Tazminatı: Mücbir sebepler dışında teslim süresinin aşılması halinde, Yüklenici gecikilen her ay için hak sahiplerine bağımsız bölüm başına aylık ' + penaltyFmt + ' TL gecikme tazminatı öder.';
+    }
+
+    function printFullContractDraft() {
+        var title = escapeContractHtml(document.getElementById('inputContractTitle')?.value);
+        var notary = escapeContractHtml(document.getElementById('inputNotaryPlace')?.value);
+        var deed = escapeContractHtml(document.getElementById('txtDeedSchedule')?.value).replace(/\n/g, '<br/>');
+        var delivery = escapeContractHtml(document.getElementById('txtDeliveryClause')?.value).replace(/\n/g, '<br/>');
+        var law6306 = escapeContractHtml(document.getElementById('txt6306Clause')?.value).replace(/\n/g, '<br/>');
+        var tech = escapeContractHtml(document.getElementById('txtTechSpecClause')?.value).replace(/\n/g, '<br/>');
+        var gen = escapeContractHtml(document.getElementById('txtGeneralClause')?.value).replace(/\n/g, '<br/>');
+        var shield = escapeContractHtml(document.getElementById('txtShieldClause')?.value).replace(/\n/g, '<br/>');
+        var lawyerNote = escapeContractHtml(document.getElementById('inputLawyerNote')?.value);
+
+        var partnerRows = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+            partners.Select(p => new { name = !string.IsNullOrWhiteSpace(p.CompanyName) ? p.CompanyName : $"{p.FirstName} {p.LastName}".Trim(), share = p.SharePercentage }).ToList()
+        ));
+        var partnerText = partnerRows.length > 0
+            ? partnerRows.map(function (p) { return escapeContractHtml(p.name) + ' (%' + p.share + ')'; }).join(', ')
+            : 'Tek Firma (%100)';
+
+        var w = window.open('', '_blank', 'width=940,height=840');
+        var html = '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>' + title + '</title>' +
+            '<style>body{font-family:Georgia,"Times New Roman",serif;color:#111827;padding:34px;line-height:1.55;font-size:13.5px;} ' +
+            '.hdr{text-align:center;border-bottom:2px solid #111827;padding-bottom:12px;margin-bottom:18px;} ' +
+            '.meta{font-family:Arial,sans-serif;font-size:12px;background:#f8fafc;border:1px solid #cbd5e1;padding:10px 14px;border-radius:6px;margin-bottom:16px;} ' +
+            'h3{font-family:Arial,sans-serif;font-size:13.5px;color:#0f172a;border-left:4px solid #1d4ed8;padding-left:8px;margin:16px 0 6px 0;} ' +
+            '.sec{margin-bottom:12px;} .signs{margin-top:36px;display:flex;justify-content:space-between;font-family:Arial,sans-serif;font-size:12.5px;border-top:1px dashed #94a3b8;padding-top:16px;}' +
+            '</style></head><body>' +
+            '<div class="hdr"><div style="font-size:12px;letter-spacing:1px;">TASLAK SÖZLEŞME METNİ — ' + notary + '</div><h2 style="margin:6px 0 0 0;font-size:17px;">' + title + '</h2></div>' +
+            '<div class="meta"><b>Proje:</b> ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Name ?? "")) +
+            ' | <b>Konum:</b> ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{cityName} / {distName} ({neighName} Mah.)")) +
+            ' | <b>Ada / Parsel:</b> ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{Model.Ada ?? "-"} / {Model.Parsel ?? "-"}")) +
+            ' | <b>Arsa:</b> @landArea.ToString("N0") m²<br/>' +
+            '<b>Yüklenici:</b> ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(contractorName)) + ' (' + partnerText + ') | ' +
+            '<b>Arsa Sahipleri Temsilcisi:</b> ' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(managerName)) +
+            ' | <b>Paylaşım:</b> %@ownerShare.ToString("0.#") Malik / %@contractorShare.ToString("0.#") Yüklenici</div>' +
+            '<h3>MADDE 1 &amp; 2 — TARAFLAR, KONU VE PAYLAŞIM ORANI</h3>' +
+            '<div class="sec">İşbu sözleşme, yukarıda ada/parsel bilgileri yazılı taşınmaz üzerinde mevcut @oldUnits daire ve @oldShops dükkanın yıkılarak yerine planlanan yaklaşık @targetApts daire ve @targetShops dükkanın <b>%@ownerShare.ToString("0.#") Arsa Sahipleri / %@contractorShare.ToString("0.#") Yüklenici</b> paylaşım oranıyla anahtar teslimi inşasını konu alır. Bağımsız bölümlerin kesin daire numaraları ve m² listeleri ruhsat projesi ekinde imza altına alınır.</div>' +
+            '<h3>MADDE 5–7 — RUHSAT, TESLİM SÜRESİ, KİRA VE GECİKME CEZASI</h3><div class="sec">' + delivery + '</div>' +
+            '<h3>MADDE 8 — 6306 SAYILI KANUN, MUAFİYETLER VE DESTEKLER</h3><div class="sec">' + law6306 + '</div>' +
+            '<h3>MADDE 12 — MÜTEAHHİTE KADEMELİ TAPU DEVİR TAKVİMİ</h3><div class="sec">' + deed + '</div>' +
+            '<h3>EK-1 — TEKNİK ŞARTNAME ÖZETİ (ÖN DNA &amp; DONATILAR)</h3><div class="sec">' + tech + '</div>' +
+            '<h3>MADDE 13–23 — GENEL HÜKÜMLER &amp; SÖZLEŞME KALKANI</h3><div class="sec">' + gen + '<br/><br/><b>Özel Güvence Kalkanları:</b><br/>' + shield +
+            (lawyerNote ? '<br/><br/><b>Avukat / Kurul Notu:</b> ' + lawyerNote : '') + '</div>' +
+            '<div class="signs"><div><b>YÜKLENİCİ FİRMA / ORTAKLAR</b><br/><br/>' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(contractorName)) + '<br/>İmza / Kaşe</div>' +
+            '<div><b>ARSA SAHİPLERİ / TEMSİLCİ KURULU</b><br/><br/>' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(managerName)) + '<br/>İmza</div></div>' +
+            '</body></html>';
+        w.document.write(html);
+        w.document.close();
+        w.focus();
+        setTimeout(function () { w.print(); }, 300);
+    }
+</script>

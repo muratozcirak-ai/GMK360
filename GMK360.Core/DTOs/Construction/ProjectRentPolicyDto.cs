@@ -150,5 +150,19 @@ namespace GMK360.Core.DTOs.Construction
         public string? DesignUnitMixBrief { get; set; }
         public string? ArchitectContactBrief { get; set; }
         public bool IsDesignBriefApproved { get; set; } = false;
+
+        // 1. Evre -> 2. Sözleşmeler Masası: Düzenlenebilir Kat Karşılığı Sözleşme Taslağı
+        public string? ContractTitle { get; set; }
+        public string? ContractNotaryPlace { get; set; }
+        public int ContractLicenseMonths { get; set; } = 6;
+        public int ContractOccupancyExtraMonths { get; set; } = 6;
+        public decimal ContractDelayPenaltyPerFlat { get; set; } = 3000m;
+        public string? ContractDeedTransferSchedule { get; set; }
+        public string? ContractDeliveryAndPenaltyClause { get; set; }
+        public string? Contract6306AndSupportClause { get; set; }
+        public string? ContractTechnicalSpecSummary { get; set; }
+        public string? ContractGeneralTermsClause { get; set; }
+        public string? ContractLawyerApprovalNote { get; set; }
+        public DateTime? ContractDraftSavedAt { get; set; }
     }
 }
