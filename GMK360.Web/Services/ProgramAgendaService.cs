@@ -17,6 +17,24 @@ namespace GMK360.Web.Services
             _context = context;
         }
 
+        private async Task<Dictionary<string, ProgramAgendaRoleAssignment>> LoadProjectRoleMapAsync(int agencyId, int? referenceId)
+        {
+            var list = await _context.ProgramAgendaRoleAssignments
+                .AsNoTracking()
+                .Where(r => r.AgencyId == agencyId && !r.IsDeleted && (r.ReferenceId == referenceId || r.ReferenceId == null))
+                .OrderByDescending(r => r.ReferenceId.HasValue ? 1 : 0)
+                .ThenByDescending(r => r.Id)
+                .ToListAsync();
+
+            var map = new Dictionary<string, ProgramAgendaRoleAssignment>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in list)
+            {
+                if (!string.IsNullOrWhiteSpace(r.RoleName) && !map.ContainsKey(r.RoleName.Trim()))
+                    map[r.RoleName.Trim()] = r;
+            }
+            return map;
+        }
+
         public async Task<ProgramAgendaEvent?> CreateEventFromTemplateAsync(
             int agencyId,
             int templateId,
@@ -33,6 +51,8 @@ namespace GMK360.Web.Services
                 .FirstOrDefaultAsync(t => t.Id == templateId && t.AgencyId == agencyId && !t.IsDeleted);
 
             if (template == null) return null;
+
+            var roleMap = await LoadProjectRoleMapAsync(agencyId, referenceId);
 
             var anchorDay = anchorDate.Date;
             var ev = new ProgramAgendaEvent
@@ -52,6 +72,11 @@ namespace GMK360.Web.Services
 
             foreach (var step in template.Steps.OrderBy(s => s.OffsetDays).ThenBy(s => s.StepOrder))
             {
+                roleMap.TryGetValue((step.DefaultRoleName ?? "").Trim(), out var mappedRole);
+                string? resolvedPerson = mappedRole != null
+                    ? mappedRole.AssigneeName
+                    : (step.OffsetDays == 0 ? assignedCrewSummary?.Trim() : assignedCrewSummary?.Trim());
+
                 ev.Tasks.Add(new ProgramAgendaTask
                 {
                     TemplateStepId = step.Id,
@@ -62,7 +87,9 @@ namespace GMK360.Web.Services
                     StepType = step.StepType,
                     IsMandatoryGate = step.IsMandatoryGate,
                     AssignedRoleName = step.DefaultRoleName,
-                    AssignedPersonOrTeam = assignedCrewSummary?.Trim(),
+                    AssignedPersonOrTeam = resolvedPerson,
+                    AssignedTargetType = mappedRole?.AssigneeType,
+                    AssignedTargetId = mappedRole?.AssigneeId,
                     RequiredEquipmentOrAsset = step.RequiredEquipmentOrAsset,
                     WeatherConditionRule = step.WeatherConditionRule,
                     RequiresResult = step.RequiresResult,
@@ -70,6 +97,7 @@ namespace GMK360.Web.Services
                     ScheduledTime = step.ScheduledTime,
                     SortOrder = step.StepOrder,
                     IsOvertime = ComputeIsOvertime(step.ScheduledTime),
+                    ReminderMinutesBefore = (step.IsMandatoryGate || step.RequiresResult) ? 1440 : null,
                     Status = "Bekliyor",
                     IsAutoTriggeredByRule = false,
                     CreatedAt = DateTime.UtcNow
@@ -330,7 +358,10 @@ namespace GMK360.Web.Services
             bool autoMatchRules,
             int? explicitTemplateId,
             string? scheduledTime = null,
-            int sortOrder = 0)
+            int sortOrder = 0,
+            int? reminderMinutesBefore = null,
+            string? assignedTargetType = null,
+            int? assignedTargetId = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             string? cleanTime = NormalizeTime(scheduledTime);
@@ -399,6 +430,9 @@ namespace GMK360.Web.Services
                     }
                     if (sortOrder > 0) mainTask.SortOrder = sortOrder;
                     if (!string.IsNullOrWhiteSpace(assignedPersonOrTeam)) mainTask.AssignedPersonOrTeam = assignedPersonOrTeam.Trim();
+                    if (!string.IsNullOrWhiteSpace(assignedTargetType)) mainTask.AssignedTargetType = assignedTargetType.Trim();
+                    if (assignedTargetId.HasValue) mainTask.AssignedTargetId = assignedTargetId.Value;
+                    if (reminderMinutesBefore.HasValue) mainTask.ReminderMinutesBefore = reminderMinutesBefore.Value;
                     if (!string.IsNullOrWhiteSpace(teamType)) mainTask.TeamType = teamType.Trim();
                     if (!string.IsNullOrWhiteSpace(rootCauseCategory) && rootCauseCategory != "NormalPlan")
                         mainTask.RootCauseCategory = rootCauseCategory.Trim();
@@ -421,7 +455,7 @@ namespace GMK360.Web.Services
                 agencyId, dueDate, title, mod, referenceId, referenceLabel,
                 assignedRoleName, assignedPersonOrTeam, teamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
-                cleanTime, sortOrder);
+                cleanTime, sortOrder, reminderMinutesBefore, assignedTargetType, assignedTargetId);
 
             return (false, null, 0, adhocTask);
         }
@@ -444,7 +478,10 @@ namespace GMK360.Web.Services
             string? paymentRecipient,
             bool requiresResult,
             string? scheduledTime = null,
-            int sortOrder = 0)
+            int sortOrder = 0,
+            int? reminderMinutesBefore = null,
+            string? assignedTargetType = null,
+            int? assignedTargetId = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             var targetDay = dueDate.Date;
@@ -526,6 +563,9 @@ namespace GMK360.Web.Services
                 ScheduledTime = cleanTime,
                 SortOrder = nextOrder,
                 IsOvertime = ComputeIsOvertime(cleanTime),
+                ReminderMinutesBefore = reminderMinutesBefore,
+                AssignedTargetType = assignedTargetType?.Trim(),
+                AssignedTargetId = assignedTargetId,
                 Status = "Bekliyor",
                 IsAutoTriggeredByRule = false,
                 CreatedAt = DateTime.UtcNow
@@ -675,8 +715,9 @@ namespace GMK360.Web.Services
             return (true, "Sıra zaten sınırda.");
         }
 
-        public async Task<int> SeedSampleTemplatesForAgencyAsync(int agencyId)
+        public async Task<int> SeedSampleTemplatesForAgencyAsync(int agencyId, string? targetModule = null)
         {
+            bool santiyeOnly = string.Equals(targetModule, "Santiye", StringComparison.OrdinalIgnoreCase);
             var existingNames = await _context.ProgramAgendaTemplates
                 .Where(t => t.AgencyId == agencyId && !t.IsDeleted)
                 .Select(t => t.Name)
@@ -804,7 +845,7 @@ namespace GMK360.Web.Services
                 added++;
             }
 
-            if (!existingNames.Any(n => n.Contains("Genel Kurul")))
+            if (!santiyeOnly && !existingNames.Any(n => n.Contains("Genel Kurul")))
             {
                 var gk = new ProgramAgendaTemplate
                 {
@@ -850,7 +891,7 @@ namespace GMK360.Web.Services
                 added++;
             }
 
-            if (!existingNames.Any(n => n.Contains("Kira Sözleşmesi")))
+            if (!santiyeOnly && !existingNames.Any(n => n.Contains("Kira Sözleşmesi")))
             {
                 var kira = new ProgramAgendaTemplate
                 {

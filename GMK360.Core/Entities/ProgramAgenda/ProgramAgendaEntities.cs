@@ -306,5 +306,42 @@ namespace GMK360.Core.Entities.ProgramAgenda
         public int SortOrder { get; set; } = 1;
 
         public bool IsOvertime { get; set; } = false;
+
+        // Seçmeli Google Takvim tipi hatırlatıcı (dakika: 0=saatinde, 60=1 saat önce, 1440=1 gün önce, 4320=3 gün önce)
+        public int? ReminderMinutesBefore { get; set; }
+
+        // Rehber / Personel / İşçi bağlantısı ("Personel", "Isci", "Taseron", "Makam")
+        [MaxLength(30)]
+        public string? AssignedTargetType { get; set; }
+
+        public int? AssignedTargetId { get; set; }
+    }
+
+    /// <summary>
+    /// Prosedürlerdeki Makam / Pozisyonu (ör. "İSG Uzmanı", "Kalıpçıbaşı") belirli bir şantiyede
+    /// mevcut Firma Personeli, Saha İşçisi veya Rehberdeki Taşeron ile eşleştirir.
+    /// </summary>
+    public class ProgramAgendaRoleAssignment : BaseEntity
+    {
+        public int AgencyId { get; set; }
+
+        public int? ReferenceId { get; set; }
+
+        [Required]
+        [MaxLength(100)]
+        public string RoleName { get; set; } = "";
+
+        [Required]
+        [MaxLength(30)]
+        public string AssigneeType { get; set; } = "Personel"; // "Personel", "Isci", "Taseron"
+
+        public int? AssigneeId { get; set; }
+
+        [Required]
+        [MaxLength(160)]
+        public string AssigneeName { get; set; } = "";
+
+        [MaxLength(128)]
+        public string? AssigneeUserId { get; set; }
     }
 }

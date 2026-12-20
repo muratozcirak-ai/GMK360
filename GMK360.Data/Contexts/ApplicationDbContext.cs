@@ -461,6 +461,7 @@ public DbSet<GMK360.Core.Entities.B2B.B2BQuoteInviteItem> B2BQuoteInviteItems { 
         public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaStepRule> ProgramAgendaStepRules { get; set; }
         public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaEvent> ProgramAgendaEvents { get; set; }
         public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaTask> ProgramAgendaTasks { get; set; }
+        public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaRoleAssignment> ProgramAgendaRoleAssignments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {

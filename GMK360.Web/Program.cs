@@ -814,6 +814,30 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [SortOrder] int NOT NULL DEFAULT 1;
             IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'IsOvertime') IS NULL
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [IsOvertime] bit NOT NULL DEFAULT 0;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'ReminderMinutesBefore') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [ReminderMinutesBefore] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'AssignedTargetType') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [AssignedTargetType] nvarchar(30) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'AssignedTargetId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [AssignedTargetId] int NULL;
+
+            IF OBJECT_ID(N'dbo.ProgramAgendaRoleAssignments', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ProgramAgendaRoleAssignments] (
+                    [Id] int IDENTITY(1,1) NOT NULL,
+                    [AgencyId] int NOT NULL,
+                    [ReferenceId] int NULL,
+                    [RoleName] nvarchar(100) NOT NULL,
+                    [AssigneeType] nvarchar(30) NOT NULL,
+                    [AssigneeId] int NULL,
+                    [AssigneeName] nvarchar(160) NOT NULL,
+                    [AssigneeUserId] nvarchar(128) NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL,
+                    [IsDeleted] bit NOT NULL,
+                    CONSTRAINT [PK_ProgramAgendaRoleAssignments] PRIMARY KEY ([Id])
+                );
+            END
         ");
         await GMK360.Web.Services.KmkGuideSeederService.EnsureKmkGuidesSeededAsync(schemaDb);
     }
