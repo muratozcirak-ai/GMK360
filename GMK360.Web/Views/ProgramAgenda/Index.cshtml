@@ -42,9 +42,22 @@
     decimal dayCost = dayTasks.Where(t => t.CostAmount.HasValue).Sum(t => t.CostAmount!.Value);
     decimal totalPendingPaymentCost = allTasks.Where(t => t.CostAmount.HasValue && t.PaymentStatus == "OnayBekliyor").Sum(t => t.CostAmount!.Value);
 
-    string refQuery = selectedRefId.HasValue ? $"&referenceId={selectedRefId.Value}" : "";
-    string dateQuery = $"&selectedDate={viewDayStr}";
-    string modeQuery = $"&viewMode={viewMode}";
+    string AgendaUrl(string? d = null, string? vm = null, string? tabName = null, int? tplId = null, bool includeDate = true, bool includeRef = true)
+    {
+        var qs = new List<string>
+        {
+            $"module={Uri.EscapeDataString(activeModule)}",
+            $"tab={Uri.EscapeDataString(tabName ?? activeTab)}"
+        };
+        if (includeRef && selectedRefId.HasValue && selectedRefId.Value > 0)
+            qs.Add($"referenceId={selectedRefId.Value}");
+        if (includeDate)
+            qs.Add($"selectedDate={Uri.EscapeDataString(d ?? viewDayStr)}");
+        qs.Add($"viewMode={Uri.EscapeDataString(vm ?? viewMode)}");
+        if (tplId.HasValue && tplId.Value > 0)
+            qs.Add($"templateId={tplId.Value}");
+        return "/ProgramAgenda/Index?" + string.Join("&", qs);
+    }
 
     // Dinamik saat dilimleri: 08:00..18:00 çekirdek + mesai veya erken saatlerde görev varsa otomatik eklenir!
     int? ParseHour(string? tm)
@@ -102,18 +115,16 @@
     <!-- TEK SATIR SADE ÜST BAR -->
     <div class="bg-white rounded-4 border shadow-xs p-2.5 px-3 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <button type="button" onclick="window.toggleGmkSidebar && window.toggleGmkSidebar()"
-                    class="btn btn-sm btn-light border rounded-pill px-2.5 fw-bold text-dark" title="Sol Menüyü Aç / Gizle">
-                <i class="bi bi-list me-1"></i>Menü
-            </button>
             <h5 class="fw-bold text-dark mb-0">
-                @(string.IsNullOrWhiteSpace(selectedProjectName) ? "Ajanda & Takvim" : $"{selectedProjectName} — Ajanda")
+                @(activeTab == "templates"
+                    ? "Kural & Prosedür Merkezi (Tüm Şantiyeler)"
+                    : (string.IsNullOrWhiteSpace(selectedProjectName) ? "Ajanda & Takvim" : $"{selectedProjectName} — Ajanda"))
             </h5>
 
-            @if (!selectedRefId.HasValue && projects.Any())
+            @if (activeTab == "agenda" && !selectedRefId.HasValue && projects.Any())
             {
                 <select class="form-select form-select-sm rounded-pill fw-semibold border-secondary" style="width: auto; max-width: 195px;"
-                        onchange="window.location='/ProgramAgenda/Index?module=@activeModule&tab=@activeTab@dateQuery@modeQuery' + (this.value ? ('&referenceId=' + this.value) : '')">
+                        onchange="window.location='@Html.Raw(AgendaUrl(tabName: "agenda", includeRef: false))' + (this.value ? ('&referenceId=' + this.value) : '')">
                     <option value="">Tüm Şantiyeler</option>
                     @foreach (var pr in projects)
                     {
@@ -142,21 +153,21 @@
             @if (activeTab == "agenda")
             {
                 <div class="btn-group btn-group-sm rounded-pill bg-light p-0.5 border" role="group">
-                    <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@dateQuery&viewMode=daily"
+                    <a href="@AgendaUrl(tabName: "agenda", vm: "daily")"
                        class="btn btn-sm rounded-pill px-2.5 fw-bold @(viewMode == "daily" ? "btn-dark text-white" : "btn-light text-muted")">Günlük</a>
-                    <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@dateQuery&viewMode=weekly"
+                    <a href="@AgendaUrl(tabName: "agenda", vm: "weekly")"
                        class="btn btn-sm rounded-pill px-2.5 fw-bold @(viewMode == "weekly" ? "btn-dark text-white" : "btn-light text-muted")">Haftalık</a>
-                    <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@dateQuery&viewMode=monthly"
+                    <a href="@AgendaUrl(tabName: "agenda", vm: "monthly")"
                        class="btn btn-sm rounded-pill px-2.5 fw-bold @(viewMode == "monthly" ? "btn-dark text-white" : "btn-light text-muted")">Aylık</a>
                 </div>
             }
 
             <div class="btn-group btn-group-sm rounded-pill bg-light p-0.5 border" role="group">
-                <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@dateQuery@modeQuery"
+                <a href="@AgendaUrl(tabName: "agenda")"
                    class="btn btn-sm rounded-pill px-2.5 fw-bold @(activeTab == "agenda" ? "btn-primary text-white" : "btn-light text-dark")">
                     📅 Ajanda
                 </a>
-                <a href="/ProgramAgenda/Index?module=@activeModule&tab=templates@refQuery@dateQuery@modeQuery"
+                <a href="@AgendaUrl(tabName: "templates")"
                    class="btn btn-sm rounded-pill px-2.5 fw-bold @(activeTab == "templates" ? "btn-dark text-warning" : "btn-light text-dark")">
                     ⚙️ Kural Merkezi (@templates.Count)
                 </a>
@@ -193,18 +204,18 @@
         <div class="card border-0 shadow-xs rounded-4 bg-white p-2.5 px-3 mb-2">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                    <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@modeQuery&selectedDate=@prevTargetStr"
+                    <a href="@AgendaUrl(d: prevTargetStr, tabName: "agenda")"
                        class="btn btn-sm btn-light border rounded-pill px-2.5 fw-bold"><i class="bi bi-chevron-left"></i></a>
-                    <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@modeQuery&selectedDate=@todayStr"
+                    <a href="@AgendaUrl(d: todayStr, tabName: "agenda")"
                        class="btn btn-sm rounded-pill px-3 fw-bold @(viewDay == DateTime.Today ? "btn-primary text-white" : "btn-outline-primary")">Bugün</a>
                     @if (viewMode == "daily")
                     {
-                        <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@modeQuery&selectedDate=@tomorrowStr"
+                        <a href="@AgendaUrl(d: tomorrowStr, tabName: "agenda")"
                            class="btn btn-sm rounded-pill px-3 fw-bold @(viewDay == DateTime.Today.AddDays(1) ? "btn-dark text-warning" : "btn-outline-dark")">Yarın</a>
                     }
                     <input type="date" value="@viewDayStr" class="form-control form-control-sm fw-bold rounded-pill" style="width: 138px;"
-                           onchange="if(this.value) window.location='/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@modeQuery&selectedDate=' + this.value;" />
-                    <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery@modeQuery&selectedDate=@nextTargetStr"
+                           onchange="if(this.value) window.location='@Html.Raw(AgendaUrl(tabName: "agenda", includeDate: false))&selectedDate=' + this.value;" />
+                    <a href="@AgendaUrl(d: nextTargetStr, tabName: "agenda")"
                        class="btn btn-sm btn-light border rounded-pill px-2.5 fw-bold"><i class="bi bi-chevron-right"></i></a>
 
                     <span class="fw-bold text-dark ms-2 small">
@@ -217,7 +228,7 @@
                 <div class="d-flex align-items-center gap-2">
                     @if (futureRuleQueue.Count > 0)
                     {
-                        <a href="/ProgramAgenda/Index?module=@activeModule&tab=templates@refQuery@dateQuery@modeQuery#queuedRulesCollapse"
+                        <a href="@(AgendaUrl(tabName: "templates") + "#queuedRulesCollapse")"
                            class="badge bg-light text-secondary border rounded-pill text-decoration-none px-2.5 py-1" style="font-size: 0.72rem;">
                             🔒 Arkada @futureRuleQueue.Count bekleyen kural
                         </a>
@@ -352,7 +363,7 @@
                     <div class="col-lg col-md-4 col-6">
                         <div class="card h-100 border @(isTodayCol ? "border-primary border-2 shadow-sm" : "border-light shadow-xs") rounded-4 bg-white overflow-hidden">
                             <div class="card-header p-2 px-2.5 d-flex justify-content-between align-items-center @(isTodayCol ? "bg-primary text-white" : "bg-light text-dark")">
-                                <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery&selectedDate=@curDayStr&viewMode=daily"
+                                <a href="@AgendaUrl(d: curDayStr, vm: "daily", tabName: "agenda")"
                                    class="text-decoration-none fw-bold small @(isTodayCol ? "text-white" : "text-dark")">
                                     @curDay.ToString("ddd dd MMM")
                                 </a>
@@ -373,7 +384,7 @@
                                             : (tk.IsOvertime || tk.DispatchStatus == "Uzadi" ? "bg-warning bg-opacity-25 border-warning"
                                             : (isDone ? "bg-success bg-opacity-10 border-success" : "bg-light border"));
 
-                                        <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery&selectedDate=@curDayStr&viewMode=daily"
+                                        <a href="@AgendaUrl(d: curDayStr, vm: "daily", tabName: "agenda")"
                                            class="p-1.5 px-2 rounded-3 border text-decoration-none d-block @cardBg" style="font-size: 0.73rem;">
                                             <div class="d-flex justify-content-between align-items-center mb-0.5">
                                                 <span class="fw-bold text-primary">@(!string.IsNullOrWhiteSpace(tk.ScheduledTime) ? tk.ScheduledTime : "Sıralı") #@tk.SortOrder</span>
@@ -416,7 +427,7 @@
 
                                         <td class="p-1.5 @(inMonth ? "bg-white" : "bg-light text-muted opacity-50") @(isTodayCell ? "border-primary border-2" : "")"
                                             style="height: 112px; cursor: pointer;"
-                                            onclick="window.location='/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery&selectedDate=@cellStr&viewMode=daily'">
+                                            onclick="window.location='@Html.Raw(AgendaUrl(d: cellStr, vm: "daily", tabName: "agenda"))'">
                                             <div class="d-flex justify-content-between align-items-center mb-1">
                                                 <span class="badge @(isTodayCell ? "bg-primary text-white" : "bg-light text-dark") rounded-pill">@cellDay.Day</span>
                                                 @if (cellTasks.Any())
@@ -776,7 +787,7 @@
         <div class="alert alert-light border rounded-4 shadow-xs py-2.5 px-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2 small">
             <div>
                 <i class="bi bi-cpu-fill text-primary me-1"></i>
-                <b>Burası Arka Plan Beynidir:</b> Burada tanımlanan kurallar günlük defterin yüzünü kirletmez; defterde iş başlığı girildiğinde zamanı gelen adımlar o günün sayfasına otomatik düşer.
+                <b>Tüm Şantiyeler İçin Ortak Kural Merkezi:</b> Burada tanımladığınız iş şablonları ve prosedürler tüm şantiyelerinizde geçerlidir; günlük defterin yüzünü kirletmez, ilgili iş başlığı girildiğinde günü gelen adımlar o günün sayfasına otomatik düşer.
             </div>
             @if (futureRuleQueue.Any())
             {
@@ -844,7 +855,7 @@
                             foreach (var tpl in templates)
                             {
                                 bool isSel = selectedTemplate != null && selectedTemplate.Id == tpl.Id;
-                                <a href="/ProgramAgenda/Index?module=@activeModule&tab=templates&templateId=@tpl.Id@refQuery@dateQuery"
+                                <a href="@AgendaUrl(tabName: "templates", tplId: tpl.Id)"
                                    class="list-group-item list-group-item-action p-3 @(isSel ? "active" : "")">
                                     <div class="d-flex justify-content-between align-items-center">
                                         <span class="fw-bold small">@tpl.Name</span>
@@ -1202,7 +1213,7 @@
                                 <small class="text-muted">@selectedTemplate.Description</small>
                             </div>
                             <div class="d-flex gap-2">
-                                <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda&templateId=@selectedTemplate.Id@refQuery" class="btn btn-sm btn-success rounded-pill px-3 fw-bold text-white">
+                                <a href="@AgendaUrl(tabName: "agenda", vm: "daily", tplId: selectedTemplate.Id)" class="btn btn-sm btn-success rounded-pill px-3 fw-bold text-white">
                                     <i class="bi bi-calendar-plus me-1"></i>Bu Şablonla Tarih Planla
                                 </a>
                                 <form method="post" action="/ProgramAgenda/DeleteTemplate" class="m-0" onsubmit="return confirm('Şablon silinsin mi?');">
