@@ -169,6 +169,7 @@ builder.Services.AddScoped<GMK360.Web.Services.Construction.DnaTimeOffsetService
 builder.Services.AddScoped<GMK360.Core.Interfaces.IConstructionFeasibilityPdfService, GMK360.Web.Services.Construction.ConstructionFeasibilityPdfService>();
 builder.Services.AddScoped<GMK360.Core.Interfaces.IArticleService, GMK360.Core.Services.ArticleService>();
 builder.Services.AddScoped<GMK360.Web.Services.KmkAiAdvisorService>();
+builder.Services.AddScoped<GMK360.Web.Services.ProgramAgendaService>();
 
 // Register Background Services
 builder.Services.AddHostedService<LocationIntelligenceWorker>();
@@ -646,6 +647,115 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[ProjectLegalDocuments] ADD [ExpiryDate] datetime2 NULL;
             IF COL_LENGTH(N'dbo.ProjectLegalDocuments', N'TrackingTag') IS NULL
                 ALTER TABLE [dbo].[ProjectLegalDocuments] ADD [TrackingTag] nvarchar(80) NULL;
+
+            IF OBJECT_ID(N'dbo.ProgramAgendaTemplates', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ProgramAgendaTemplates] (
+                    [Id] int IDENTITY(1,1) NOT NULL,
+                    [AgencyId] int NOT NULL,
+                    [Name] nvarchar(160) NOT NULL,
+                    [ModuleCategory] nvarchar(40) NOT NULL,
+                    [Description] nvarchar(500) NULL,
+                    [IsActive] bit NOT NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL,
+                    [IsDeleted] bit NOT NULL,
+                    CONSTRAINT [PK_ProgramAgendaTemplates] PRIMARY KEY ([Id])
+                );
+            END
+            IF OBJECT_ID(N'dbo.ProgramAgendaTemplateSteps', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ProgramAgendaTemplateSteps] (
+                    [Id] int IDENTITY(1,1) NOT NULL,
+                    [TemplateId] int NOT NULL,
+                    [StepOrder] int NOT NULL,
+                    [Title] nvarchar(220) NOT NULL,
+                    [OffsetDays] int NOT NULL,
+                    [CategoryName] nvarchar(40) NOT NULL,
+                    [StepType] nvarchar(30) NOT NULL,
+                    [IsMandatoryGate] bit NOT NULL,
+                    [DefaultRoleName] nvarchar(100) NOT NULL,
+                    [RequiredEquipmentOrAsset] nvarchar(300) NULL,
+                    [WeatherConditionRule] nvarchar(300) NULL,
+                    [RequiresResult] bit NOT NULL,
+                    [ExpectedResultDays] int NULL,
+                    [Instructions] nvarchar(600) NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL,
+                    [IsDeleted] bit NOT NULL,
+                    CONSTRAINT [PK_ProgramAgendaTemplateSteps] PRIMARY KEY ([Id]),
+                    CONSTRAINT [FK_ProgramAgendaTemplateSteps_ProgramAgendaTemplates_TemplateId] FOREIGN KEY ([TemplateId]) REFERENCES [dbo].[ProgramAgendaTemplates] ([Id]) ON DELETE CASCADE
+                );
+            END
+            IF OBJECT_ID(N'dbo.ProgramAgendaStepRules', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ProgramAgendaStepRules] (
+                    [Id] int IDENTITY(1,1) NOT NULL,
+                    [TemplateStepId] int NOT NULL,
+                    [TriggerOutcome] nvarchar(30) NOT NULL,
+                    [ActionType] nvarchar(40) NOT NULL,
+                    [ActionTitle] nvarchar(220) NOT NULL,
+                    [ActionOffsetDays] int NOT NULL,
+                    [TargetRoleName] nvarchar(100) NOT NULL,
+                    [ActionNotes] nvarchar(500) NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL,
+                    [IsDeleted] bit NOT NULL,
+                    CONSTRAINT [PK_ProgramAgendaStepRules] PRIMARY KEY ([Id]),
+                    CONSTRAINT [FK_ProgramAgendaStepRules_ProgramAgendaTemplateSteps_TemplateStepId] FOREIGN KEY ([TemplateStepId]) REFERENCES [dbo].[ProgramAgendaTemplateSteps] ([Id]) ON DELETE CASCADE
+                );
+            END
+            IF OBJECT_ID(N'dbo.ProgramAgendaEvents', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ProgramAgendaEvents] (
+                    [Id] int IDENTITY(1,1) NOT NULL,
+                    [AgencyId] int NOT NULL,
+                    [TemplateId] int NULL,
+                    [EventTitle] nvarchar(200) NOT NULL,
+                    [TargetModule] nvarchar(40) NOT NULL,
+                    [ReferenceId] int NULL,
+                    [ReferenceLabel] nvarchar(200) NULL,
+                    [AnchorDate] datetime2 NOT NULL,
+                    [AssignedCrewSummary] nvarchar(500) NULL,
+                    [WeatherNote] nvarchar(120) NULL,
+                    [Status] nvarchar(30) NOT NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL,
+                    [IsDeleted] bit NOT NULL,
+                    CONSTRAINT [PK_ProgramAgendaEvents] PRIMARY KEY ([Id]),
+                    CONSTRAINT [FK_ProgramAgendaEvents_ProgramAgendaTemplates_TemplateId] FOREIGN KEY ([TemplateId]) REFERENCES [dbo].[ProgramAgendaTemplates] ([Id]) ON DELETE SET NULL
+                );
+            END
+            IF OBJECT_ID(N'dbo.ProgramAgendaTasks', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ProgramAgendaTasks] (
+                    [Id] int IDENTITY(1,1) NOT NULL,
+                    [EventId] int NOT NULL,
+                    [TemplateStepId] int NULL,
+                    [Title] nvarchar(220) NOT NULL,
+                    [OffsetDays] int NOT NULL,
+                    [DueDate] datetime2 NOT NULL,
+                    [CategoryName] nvarchar(40) NOT NULL,
+                    [StepType] nvarchar(30) NOT NULL,
+                    [IsMandatoryGate] bit NOT NULL,
+                    [AssignedRoleName] nvarchar(100) NOT NULL,
+                    [AssignedPersonOrTeam] nvarchar(160) NULL,
+                    [RequiredEquipmentOrAsset] nvarchar(300) NULL,
+                    [WeatherConditionRule] nvarchar(300) NULL,
+                    [RequiresResult] bit NOT NULL,
+                    [ExpectedResultDays] int NULL,
+                    [Status] nvarchar(30) NOT NULL,
+                    [ResultNote] nvarchar(600) NULL,
+                    [CompletedAt] datetime2 NULL,
+                    [IsAutoTriggeredByRule] bit NOT NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL,
+                    [IsDeleted] bit NOT NULL,
+                    CONSTRAINT [PK_ProgramAgendaTasks] PRIMARY KEY ([Id]),
+                    CONSTRAINT [FK_ProgramAgendaTasks_ProgramAgendaEvents_EventId] FOREIGN KEY ([EventId]) REFERENCES [dbo].[ProgramAgendaEvents] ([Id]) ON DELETE CASCADE,
+                    CONSTRAINT [FK_ProgramAgendaTasks_ProgramAgendaTemplateSteps_TemplateStepId] FOREIGN KEY ([TemplateStepId]) REFERENCES [dbo].[ProgramAgendaTemplateSteps] ([Id])
+                );
+            END
         ");
         await GMK360.Web.Services.KmkGuideSeederService.EnsureKmkGuidesSeededAsync(schemaDb);
     }

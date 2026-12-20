@@ -455,6 +455,13 @@ public DbSet<GMK360.Core.Entities.B2B.B2BQuoteInviteItem> B2BQuoteInviteItems { 
         public DbSet<GMK360.Core.Entities.Construction.SiteDiary.TaskChecklistTemplate> TaskChecklistTemplates { get; set; }
         public DbSet<GMK360.Core.Entities.Construction.SiteDiary.SiteDiaryTask> SiteDiaryTasks { get; set; }
 
+        // PROGRAMMABLE PROCEDURE & AGENDA ENGINE (MODULE-INDEPENDENT)
+        public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaTemplate> ProgramAgendaTemplates { get; set; }
+        public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaTemplateStep> ProgramAgendaTemplateSteps { get; set; }
+        public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaStepRule> ProgramAgendaStepRules { get; set; }
+        public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaEvent> ProgramAgendaEvents { get; set; }
+        public DbSet<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaTask> ProgramAgendaTasks { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
 
@@ -1781,6 +1788,37 @@ public DbSet<GMK360.Core.Entities.B2B.B2BQuoteInviteItem> B2BQuoteInviteItems { 
             builder.Entity<PropertyImage>().HasIndex(p => p.PropertyId).HasDatabaseName("IX_PropertyImage_Property");
             
             builder.Entity<UserFavorite>().HasIndex(u => new { u.UserId, u.CreatedAt }).HasDatabaseName("IX_UserFavorite_User_Created");
+
+            // ProgramAgenda Engine Relations (Avoid SQL Server multiple cascade paths)
+            builder.Entity<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaTemplateStep>()
+                .HasOne(s => s.Template)
+                .WithMany(t => t.Steps)
+                .HasForeignKey(s => s.TemplateId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaStepRule>()
+                .HasOne(r => r.TemplateStep)
+                .WithMany(s => s.Rules)
+                .HasForeignKey(r => r.TemplateStepId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaEvent>()
+                .HasOne(e => e.Template)
+                .WithMany()
+                .HasForeignKey(e => e.TemplateId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            builder.Entity<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaTask>()
+                .HasOne(t => t.Event)
+                .WithMany(e => e.Tasks)
+                .HasForeignKey(t => t.EventId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<GMK360.Core.Entities.ProgramAgenda.ProgramAgendaTask>()
+                .HasOne(t => t.TemplateStep)
+                .WithMany()
+                .HasForeignKey(t => t.TemplateStepId)
+                .OnDelete(DeleteBehavior.NoAction);
         }
     }
 }
