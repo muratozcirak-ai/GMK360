@@ -254,6 +254,143 @@ namespace GMK360.Web.Services
             return (true, msg, triggered);
         }
 
+        private async Task<ProgramAgendaTemplate?> FindMatchingTemplateAsync(int agencyId, string title, string module)
+        {
+            if (string.IsNullOrWhiteSpace(title)) return null;
+            var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            string cleanTitle = title.Trim().ToLower(tr);
+            if (cleanTitle.Length < 4) return null;
+
+            var templates = await _context.ProgramAgendaTemplates
+                .Include(t => t.Steps.Where(s => !s.IsDeleted))
+                .Where(t => t.AgencyId == agencyId && !t.IsDeleted && t.IsActive)
+                .ToListAsync();
+
+            var withSteps = templates.Where(t => t.Steps.Any()).ToList();
+            if (!withSteps.Any()) return null;
+
+            return withSteps
+                .Select(t =>
+                {
+                    string coreName = (t.Name ?? "").Split('(')[0].Trim().ToLower(tr);
+                    bool exactMatch = cleanTitle == coreName;
+                    bool titleContainsRule = coreName.Length >= 4 && cleanTitle.Contains(coreName);
+                    bool ruleContainsTitle = coreName.Length >= 4 && cleanTitle.Length >= 5 && coreName.Contains(cleanTitle);
+                    bool moduleMatch = string.Equals(t.ModuleCategory, module, StringComparison.OrdinalIgnoreCase);
+
+                    int score = exactMatch ? 100 : (titleContainsRule ? 60 : (ruleContainsTitle ? 30 : 0));
+                    if (score > 0 && moduleMatch) score += 20;
+                    return new { Template = t, Score = score };
+                })
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .Select(x => x.Template)
+                .FirstOrDefault();
+        }
+
+        public async Task<(bool MatchedRule, string? MatchedTemplateName, int BackgroundQueuedCount, ProgramAgendaTask MainTask)> CreateCleanDiaryEntryAsync(
+            int agencyId,
+            DateTime dueDate,
+            string title,
+            string targetModule,
+            int? referenceId,
+            string? referenceLabel,
+            string? assignedRoleName,
+            string? assignedPersonOrTeam,
+            string? teamType,
+            string? stepType,
+            string? rootCauseCategory,
+            string? rootCauseNote,
+            decimal? costAmount,
+            string? costType,
+            string? paymentRecipient,
+            bool requiresResult,
+            bool autoMatchRules,
+            int? explicitTemplateId)
+        {
+            string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
+            ProgramAgendaTemplate? matchedTpl = null;
+
+            if (explicitTemplateId.HasValue && explicitTemplateId.Value > 0)
+            {
+                matchedTpl = await _context.ProgramAgendaTemplates
+                    .Include(t => t.Steps.Where(s => !s.IsDeleted))
+                    .FirstOrDefaultAsync(t => t.Id == explicitTemplateId.Value && t.AgencyId == agencyId && !t.IsDeleted);
+            }
+            else if (autoMatchRules)
+            {
+                matchedTpl = await FindMatchingTemplateAsync(agencyId, title, mod);
+            }
+
+            if (matchedTpl != null && matchedTpl.Steps.Any())
+            {
+                var ev = await CreateEventFromTemplateAsync(
+                    agencyId,
+                    matchedTpl.Id,
+                    dueDate.Date,
+                    title.Trim(),
+                    mod,
+                    referenceId,
+                    referenceLabel,
+                    assignedPersonOrTeam,
+                    null);
+
+                if (ev != null)
+                {
+                    string normalizedCostType = string.IsNullOrWhiteSpace(costType) ? "Yok" : costType.Trim();
+                    decimal? cleanCost = (costAmount.HasValue && costAmount.Value > 0) ? costAmount.Value : null;
+                    string? paymentStatus = cleanCost.HasValue
+                        ? (normalizedCostType == "OdemeTalimati" ? "OnayBekliyor" : (normalizedCostType == "SahaKasasi" ? "Odendi" : "Bekliyor"))
+                        : null;
+
+                    var mainTask = ev.Tasks.FirstOrDefault(t => t.OffsetDays == 0);
+                    if (mainTask == null)
+                    {
+                        mainTask = new ProgramAgendaTask
+                        {
+                            EventId = ev.Id,
+                            Title = title.Trim(),
+                            OffsetDays = 0,
+                            DueDate = dueDate.Date,
+                            CategoryName = "Operasyon",
+                            StepType = string.IsNullOrWhiteSpace(stepType) ? "Gorev" : stepType.Trim(),
+                            AssignedRoleName = string.IsNullOrWhiteSpace(assignedRoleName) ? "Şantiye Şefi" : assignedRoleName.Trim(),
+                            AssignedPersonOrTeam = assignedPersonOrTeam?.Trim(),
+                            TeamType = string.IsNullOrWhiteSpace(teamType) ? "KendiEkibimiz" : teamType.Trim(),
+                            DispatchStatus = "Atandi",
+                            Status = "Bekliyor",
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.ProgramAgendaTasks.Add(mainTask);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(assignedPersonOrTeam)) mainTask.AssignedPersonOrTeam = assignedPersonOrTeam.Trim();
+                    if (!string.IsNullOrWhiteSpace(teamType)) mainTask.TeamType = teamType.Trim();
+                    if (!string.IsNullOrWhiteSpace(rootCauseCategory) && rootCauseCategory != "NormalPlan")
+                        mainTask.RootCauseCategory = rootCauseCategory.Trim();
+                    if (!string.IsNullOrWhiteSpace(rootCauseNote)) mainTask.RootCauseNote = rootCauseNote.Trim();
+                    if (cleanCost.HasValue)
+                    {
+                        mainTask.CostAmount = cleanCost;
+                        mainTask.CostType = normalizedCostType;
+                        mainTask.PaymentRecipient = paymentRecipient?.Trim();
+                        mainTask.PaymentStatus = paymentStatus;
+                    }
+
+                    await _context.SaveChangesAsync();
+                    int backgroundCount = ev.Tasks.Count(t => t.Id != mainTask.Id);
+                    return (true, matchedTpl.Name, backgroundCount, mainTask);
+                }
+            }
+
+            var adhocTask = await CreateAdHocTaskAsync(
+                agencyId, dueDate, title, mod, referenceId, referenceLabel,
+                assignedRoleName, assignedPersonOrTeam, teamType, stepType,
+                rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult);
+
+            return (false, null, 0, adhocTask);
+        }
+
         public async Task<ProgramAgendaTask> CreateAdHocTaskAsync(
             int agencyId,
             DateTime dueDate,
