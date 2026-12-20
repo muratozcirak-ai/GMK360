@@ -191,6 +191,12 @@
         <div class="container-fluid px-2 px-md-3 d-flex justify-content-between align-items-center py-1">
 
             <!-- SOL: LOGO VE PROJE ADI -->
+            @if (ViewData["CollapseSidebar"] as bool? == true)
+            {
+                <button type="button" onclick="window.toggleGmkSidebar && window.toggleGmkSidebar()" class="btn btn-sm btn-light border rounded-pill px-2.5 py-0.5 me-2 fw-bold text-dark shadow-xs" style="font-size: 0.75rem;" title="Sol Proje Menüsünü Aç / Gizle">
+                    <i class="bi bi-list fs-6 align-middle"></i> Menü
+                </button>
+            }
 
             <div class="d-flex align-items-center">
 
@@ -561,7 +567,8 @@
 
 
 
-                <div class="col-xl-2 col-lg-2 col-md-3 mb-2">
+                @{ bool collapseProjSidebar = ViewData["CollapseSidebar"] as bool? ?? false; }
+                <div id="gmkProjSidebarCol" class="col-xl-2 col-lg-2 col-md-3 mb-2 @(collapseProjSidebar ? "d-none" : "")">
 
 
 
@@ -1093,11 +1100,20 @@
 
 
 
-                <div class="col-xl-10 col-lg-10 col-md-9">
+                <div id="gmkProjContentCol" class="@(collapseProjSidebar ? "col-12" : "col-xl-10 col-lg-10 col-md-9")">
 
 
 
                     @RenderBody()
+                <script>
+                    window.toggleGmkSidebar = function () {
+                        var sb = document.getElementById("gmkProjSidebarCol");
+                        var ct = document.getElementById("gmkProjContentCol");
+                        if (!sb || !ct) return;
+                        var hidden = sb.classList.toggle("d-none");
+                        ct.className = hidden ? "col-12" : "col-xl-10 col-lg-10 col-md-9";
+                    };
+                </script>
 
 
 

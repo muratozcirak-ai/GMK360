@@ -88,6 +88,9 @@ namespace GMK360.Core.Entities.ProgramAgenda
         [MaxLength(600)]
         public string? Instructions { get; set; }
 
+        [MaxLength(10)]
+        public string? ScheduledTime { get; set; }
+
         public virtual ICollection<ProgramAgendaStepRule> Rules { get; set; } = new List<ProgramAgendaStepRule>();
     }
 
@@ -295,5 +298,13 @@ namespace GMK360.Core.Entities.ProgramAgenda
 
         [MaxLength(30)]
         public string? PaymentStatus { get; set; }
+
+        // Saat (ör. "08:00"), Öncelik Sırası (aynı saatte birden fazla kişi) & Mesai
+        [MaxLength(10)]
+        public string? ScheduledTime { get; set; }
+
+        public int SortOrder { get; set; } = 1;
+
+        public bool IsOvertime { get; set; } = false;
     }
 }

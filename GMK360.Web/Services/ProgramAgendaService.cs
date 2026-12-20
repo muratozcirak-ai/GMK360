@@ -67,6 +67,9 @@ namespace GMK360.Web.Services
                     WeatherConditionRule = step.WeatherConditionRule,
                     RequiresResult = step.RequiresResult,
                     ExpectedResultDays = step.ExpectedResultDays,
+                    ScheduledTime = step.ScheduledTime,
+                    SortOrder = step.StepOrder,
+                    IsOvertime = ComputeIsOvertime(step.ScheduledTime),
                     Status = "Bekliyor",
                     IsAutoTriggeredByRule = false,
                     CreatedAt = DateTime.UtcNow
@@ -76,6 +79,25 @@ namespace GMK360.Web.Services
             _context.ProgramAgendaEvents.Add(ev);
             await _context.SaveChangesAsync();
             return ev;
+        }
+
+        private static string? NormalizeTime(string? scheduledTime)
+        {
+            if (string.IsNullOrWhiteSpace(scheduledTime)) return null;
+            string s = scheduledTime.Trim();
+            if (TimeSpan.TryParse(s, out var ts))
+                return $"{ts.Hours:00}:{ts.Minutes:00}";
+            return s.Length <= 10 ? s : s.Substring(0, 10);
+        }
+
+        private static bool ComputeIsOvertime(string? scheduledTime)
+        {
+            if (string.IsNullOrWhiteSpace(scheduledTime)) return false;
+            if (TimeSpan.TryParse(scheduledTime.Trim(), out var ts))
+            {
+                return ts.Hours >= 19 || ts.Hours < 7;
+            }
+            return false;
         }
 
         public async Task<(bool Success, string Message)> RescheduleEventAnchorAsync(int agencyId, int eventId, DateTime newAnchorDate)
@@ -306,9 +328,12 @@ namespace GMK360.Web.Services
             string? paymentRecipient,
             bool requiresResult,
             bool autoMatchRules,
-            int? explicitTemplateId)
+            int? explicitTemplateId,
+            string? scheduledTime = null,
+            int sortOrder = 0)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
+            string? cleanTime = NormalizeTime(scheduledTime);
             ProgramAgendaTemplate? matchedTpl = null;
 
             if (explicitTemplateId.HasValue && explicitTemplateId.Value > 0)
@@ -358,12 +383,21 @@ namespace GMK360.Web.Services
                             AssignedPersonOrTeam = assignedPersonOrTeam?.Trim(),
                             TeamType = string.IsNullOrWhiteSpace(teamType) ? "KendiEkibimiz" : teamType.Trim(),
                             DispatchStatus = "Atandi",
+                            ScheduledTime = cleanTime,
+                            SortOrder = sortOrder > 0 ? sortOrder : 1,
+                            IsOvertime = ComputeIsOvertime(cleanTime),
                             Status = "Bekliyor",
                             CreatedAt = DateTime.UtcNow
                         };
                         _context.ProgramAgendaTasks.Add(mainTask);
                     }
 
+                    if (!string.IsNullOrWhiteSpace(cleanTime))
+                    {
+                        mainTask.ScheduledTime = cleanTime;
+                        mainTask.IsOvertime = ComputeIsOvertime(cleanTime);
+                    }
+                    if (sortOrder > 0) mainTask.SortOrder = sortOrder;
                     if (!string.IsNullOrWhiteSpace(assignedPersonOrTeam)) mainTask.AssignedPersonOrTeam = assignedPersonOrTeam.Trim();
                     if (!string.IsNullOrWhiteSpace(teamType)) mainTask.TeamType = teamType.Trim();
                     if (!string.IsNullOrWhiteSpace(rootCauseCategory) && rootCauseCategory != "NormalPlan")
@@ -386,7 +420,8 @@ namespace GMK360.Web.Services
             var adhocTask = await CreateAdHocTaskAsync(
                 agencyId, dueDate, title, mod, referenceId, referenceLabel,
                 assignedRoleName, assignedPersonOrTeam, teamType, stepType,
-                rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult);
+                rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
+                cleanTime, sortOrder);
 
             return (false, null, 0, adhocTask);
         }
@@ -407,10 +442,24 @@ namespace GMK360.Web.Services
             decimal? costAmount,
             string? costType,
             string? paymentRecipient,
-            bool requiresResult)
+            bool requiresResult,
+            string? scheduledTime = null,
+            int sortOrder = 0)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             var targetDay = dueDate.Date;
+            string? cleanTime = NormalizeTime(scheduledTime);
+
+            // Aynı gün & saatte birden çok kişiye iş atanırsa sıra otomatik artar (#1, #2, #3...)
+            int nextOrder = sortOrder;
+            if (nextOrder <= 0)
+            {
+                int maxExisting = await _context.ProgramAgendaTasks
+                    .Where(t => !t.IsDeleted && t.Event.AgencyId == agencyId && t.DueDate.Date == targetDay)
+                    .Select(t => (int?)t.SortOrder)
+                    .MaxAsync() ?? 0;
+                nextOrder = maxExisting + 1;
+            }
 
             // Aynı modül ve proje (ReferenceId) için açık bir şablonsuz defter konteyneri bul veya oluştur
             var container = await _context.ProgramAgendaEvents
@@ -474,6 +523,9 @@ namespace GMK360.Web.Services
                 PaymentRecipient = cleanCost.HasValue ? paymentRecipient?.Trim() : null,
                 PaymentStatus = paymentStatus,
                 RequiresResult = requiresResult,
+                ScheduledTime = cleanTime,
+                SortOrder = nextOrder,
+                IsOvertime = ComputeIsOvertime(cleanTime),
                 Status = "Bekliyor",
                 IsAutoTriggeredByRule = false,
                 CreatedAt = DateTime.UtcNow
@@ -531,10 +583,11 @@ namespace GMK360.Web.Services
             if (act == "Uzadi")
             {
                 task.DispatchStatus = "Uzadi";
-                task.DispatchNote = string.IsNullOrWhiteSpace(cleanNote) ? "Mesai saatinde tamamlanamadı / uzadı" : cleanNote;
+                task.IsOvertime = true;
+                task.DispatchNote = string.IsNullOrWhiteSpace(cleanNote) ? "Mesai saatinde tamamlanamadı / mesaiye uzadı" : cleanNote;
                 task.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
-                return (true, $"İş 'Mesai Bitmedi / Uzadı' olarak işaretlendi. Şef devredebilir veya ertesi güne aktarabilir.");
+                return (true, $"İş 'Mesaiye Uzadı' olarak işaretlendi. Mesai dilimine alındı veya yarına devredebilirsiniz.");
             }
             if (act == "YenidenAta")
             {
@@ -575,6 +628,51 @@ namespace GMK360.Web.Services
             task.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             return (true, $"Ödeme durumu '{task.PaymentStatus}' olarak güncellendi.");
+        }
+
+        public async Task<(bool Success, string Message)> MoveTaskOrderAsync(int agencyId, int taskId, int direction)
+        {
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+
+            if (task == null) return (false, "Görev bulunamadı.");
+
+            string? slotHour = !string.IsNullOrWhiteSpace(task.ScheduledTime) && task.ScheduledTime.Length >= 2
+                ? task.ScheduledTime.Substring(0, 2)
+                : null;
+
+            var sameDayTasks = await _context.ProgramAgendaTasks
+                .Where(t => !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted && t.DueDate.Date == task.DueDate.Date)
+                .OrderBy(t => t.SortOrder)
+                .ThenBy(t => t.Id)
+                .ToListAsync();
+
+            var sameSlot = sameDayTasks
+                .Where(t => (slotHour == null && string.IsNullOrWhiteSpace(t.ScheduledTime))
+                         || (slotHour != null && t.ScheduledTime != null && t.ScheduledTime.StartsWith(slotHour)))
+                .ToList();
+
+            // Sıraları 1..N normalize et
+            for (int i = 0; i < sameSlot.Count; i++)
+            {
+                sameSlot[i].SortOrder = i + 1;
+            }
+
+            int idx = sameSlot.FindIndex(t => t.Id == task.Id);
+            int targetIdx = idx + (direction < 0 ? -1 : 1);
+            if (idx >= 0 && targetIdx >= 0 && targetIdx < sameSlot.Count)
+            {
+                int tmp = sameSlot[idx].SortOrder;
+                sameSlot[idx].SortOrder = sameSlot[targetIdx].SortOrder;
+                sameSlot[targetIdx].SortOrder = tmp;
+                sameSlot[idx].UpdatedAt = DateTime.UtcNow;
+                sameSlot[targetIdx].UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return (true, $"Öncelik sırası güncellendi (#{sameSlot[idx].SortOrder}).");
+            }
+
+            return (true, "Sıra zaten sınırda.");
         }
 
         public async Task<int> SeedSampleTemplatesForAgencyAsync(int agencyId)

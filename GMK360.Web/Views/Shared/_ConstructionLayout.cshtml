@@ -108,6 +108,12 @@
             
             <!-- SOL: LOGO VE FİRMA ADI -->
             <div class="d-flex align-items-center">
+                @if (ViewData["CollapseSidebar"] as bool? == true)
+                {
+                    <button type="button" onclick="window.toggleGmkSidebar && window.toggleGmkSidebar()" class="btn btn-sm btn-light border rounded-pill px-2.5 py-0.5 me-2 fw-bold text-dark shadow-xs" style="font-size: 0.75rem;" title="Sol Ana Menüyü Aç / Gizle">
+                        <i class="bi bi-list fs-6 align-middle"></i> Menü
+                    </button>
+                }
                 <a asp-controller="ConstructionProject" asp-action="Index" class="text-decoration-none d-flex align-items-center gap-1">
                     <i class="ph-fill ph-infinity text-orange" style="font-size: 1.4rem;"></i>
                     <span class="fs-6 fw-bold text-navy" style="letter-spacing:-0.5px;">GMK<span class="text-orange">360</span></span>
@@ -275,6 +281,7 @@
         }
 @{
     bool hideSidebar = ViewData["HideSidebar"] as bool? ?? false;
+    bool collapseSidebar = ViewData["CollapseSidebar"] as bool? ?? false;
 }
 
 
@@ -288,7 +295,7 @@
         {
         <!-- İNŞAAT FİRMASI ÖZEL SOL MENÜ -->
 
-        <div class="col-xl-2 col-lg-3 col-md-4 mb-4">
+        <div id="gmkConstSidebarCol" class="col-xl-2 col-lg-3 col-md-4 mb-4 @(collapseSidebar ? "d-none" : "")">
 
             <div class="card shadow-sm border-0 position-sticky" style="top: 54px; max-height: calc(100vh - 60px); overflow-y: auto;">
 
@@ -746,11 +753,25 @@
 
         <!-- Ana İçerik -->
 
-        <div class="@(hideSidebar ? "col-12" : "col-xl-10 col-lg-9 col-md-8")">
+        <div id="gmkConstContentCol" class="@((hideSidebar || collapseSidebar) ? "col-12" : "col-xl-10 col-lg-9 col-md-8")">
 
             @RenderBody()
 
         </div>
+
+        <script>
+            window.toggleGmkSidebar = function () {
+                var sb = document.getElementById("gmkConstSidebarCol");
+                var ct = document.getElementById("gmkConstContentCol");
+                if (!sb || !ct) return;
+                var hidden = sb.classList.toggle("d-none");
+                if (hidden) {
+                    ct.className = "col-12";
+                } else {
+                    ct.className = "col-xl-10 col-lg-9 col-md-8";
+                }
+            };
+        </script>
 
     </div>
 

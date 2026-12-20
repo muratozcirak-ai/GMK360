@@ -680,6 +680,7 @@ using (var schemaScope = app.Services.CreateScope())
                     [RequiresResult] bit NOT NULL,
                     [ExpectedResultDays] int NULL,
                     [Instructions] nvarchar(600) NULL,
+                    [ScheduledTime] nvarchar(10) NULL,
                     [CreatedAt] datetime2 NOT NULL,
                     [UpdatedAt] datetime2 NULL,
                     [IsDeleted] bit NOT NULL,
@@ -687,6 +688,8 @@ using (var schemaScope = app.Services.CreateScope())
                     CONSTRAINT [FK_ProgramAgendaTemplateSteps_ProgramAgendaTemplates_TemplateId] FOREIGN KEY ([TemplateId]) REFERENCES [dbo].[ProgramAgendaTemplates] ([Id]) ON DELETE CASCADE
                 );
             END
+            IF COL_LENGTH(N'dbo.ProgramAgendaTemplateSteps', N'ScheduledTime') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTemplateSteps] ADD [ScheduledTime] nvarchar(10) NULL;
             IF OBJECT_ID(N'dbo.ProgramAgendaStepRules', N'U') IS NULL
             BEGIN
                 CREATE TABLE [dbo].[ProgramAgendaStepRules] (
@@ -766,6 +769,9 @@ using (var schemaScope = app.Services.CreateScope())
                     [CostType] nvarchar(40) NULL,
                     [PaymentRecipient] nvarchar(150) NULL,
                     [PaymentStatus] nvarchar(30) NULL,
+                    [ScheduledTime] nvarchar(10) NULL,
+                    [SortOrder] int NOT NULL DEFAULT 1,
+                    [IsOvertime] bit NOT NULL DEFAULT 0,
                     [CreatedAt] datetime2 NOT NULL,
                     [UpdatedAt] datetime2 NULL,
                     [IsDeleted] bit NOT NULL,
@@ -802,6 +808,12 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [PaymentRecipient] nvarchar(150) NULL;
             IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'PaymentStatus') IS NULL
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [PaymentStatus] nvarchar(30) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'ScheduledTime') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [ScheduledTime] nvarchar(10) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'SortOrder') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [SortOrder] int NOT NULL DEFAULT 1;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'IsOvertime') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [IsOvertime] bit NOT NULL DEFAULT 0;
         ");
         await GMK360.Web.Services.KmkGuideSeederService.EnsureKmkGuidesSeededAsync(schemaDb);
     }

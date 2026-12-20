@@ -81,10 +81,12 @@ namespace GMK360.Web.Controllers
             return firstAgency?.Id ?? 1;
         }
 
-        public async Task<IActionResult> Index(string? module = "all", string? tab = "agenda", int? templateId = null, int? referenceId = null, DateTime? selectedDate = null)
+        public async Task<IActionResult> Index(string? module = "all", string? tab = "agenda", int? templateId = null, int? referenceId = null, DateTime? selectedDate = null, string? viewMode = "daily")
         {
             int agencyId = await ResolveAgencyIdAsync();
             DateTime viewDay = (selectedDate ?? DateTime.Today).Date;
+            string mode = (viewMode ?? "daily").ToLowerInvariant();
+            if (mode != "weekly" && mode != "monthly") mode = "daily";
 
             var templates = await _context.ProgramAgendaTemplates
                 .Include(t => t.Steps.Where(s => !s.IsDeleted))
@@ -119,20 +121,35 @@ namespace GMK360.Web.Controllers
 
             var allTasks = events.SelectMany(e => e.Tasks).ToList();
 
-            // TEMİZ GÜNLÜK DEFTER: Sadece seçili günün satırları (ve bugün bakılıyorsa geçmişten açık/gecikmiş işler)
-            // Gelecek günlerin (+7, +28, +280) kural satırları defteri kirletmez; günü gelince kendiliğinden görünür!
             var dayTasks = allTasks
                 .Where(tk =>
                     tk.DueDate.Date == viewDay ||
                     (viewDay == DateTime.Today && tk.DueDate.Date < viewDay && (tk.Status == "Bekliyor" || tk.Status == "Ertelendi")))
                 .OrderByDescending(tk => tk.DispatchStatus == "Gelemeyecek" || tk.DispatchStatus == "Uzadi")
-                .ThenByDescending(tk => tk.CarryOverCount > 0 && tk.Status == "Bekliyor")
                 .ThenBy(tk => tk.DueDate.Date < viewDay ? 0 : 1)
-                .ThenBy(tk => tk.OffsetDays)
+                .ThenBy(tk => string.IsNullOrWhiteSpace(tk.ScheduledTime) ? "00:00" : tk.ScheduledTime)
+                .ThenBy(tk => tk.SortOrder)
                 .ThenBy(tk => tk.Id)
                 .ToList();
 
-            // Arka planda zamanını bekleyen kural satırları (sadece Kural Merkezi sekmesinde isteğe bağlı görünür)
+            // Haftalık ve aylık görünümler için aralıktaki görevler
+            int dayOfWeekMon = ((int)viewDay.DayOfWeek + 6) % 7; // Pzt=0..Paz=6
+            DateTime weekStart = viewDay.AddDays(-dayOfWeekMon);
+            DateTime weekEnd = weekStart.AddDays(6);
+
+            DateTime monthFirst = new DateTime(viewDay.Year, viewDay.Month, 1);
+            DateTime monthLast = monthFirst.AddMonths(1).AddDays(-1);
+            DateTime gridStart = mode == "monthly" ? monthFirst.AddDays(-(((int)monthFirst.DayOfWeek + 6) % 7)) : weekStart;
+            DateTime gridEnd = mode == "monthly" ? gridStart.AddDays(41) : weekEnd;
+
+            var periodTasks = allTasks
+                .Where(tk => tk.DueDate.Date >= gridStart && tk.DueDate.Date <= gridEnd)
+                .OrderBy(tk => tk.DueDate.Date)
+                .ThenBy(tk => string.IsNullOrWhiteSpace(tk.ScheduledTime) ? "00:00" : tk.ScheduledTime)
+                .ThenBy(tk => tk.SortOrder)
+                .ThenBy(tk => tk.Id)
+                .ToList();
+
             var futureRuleQueue = allTasks
                 .Where(tk => tk.DueDate.Date > viewDay && (tk.Status == "Bekliyor" || tk.Status == "Ertelendi"))
                 .OrderBy(tk => tk.DueDate)
@@ -155,9 +172,17 @@ namespace GMK360.Web.Controllers
                 ViewData["ProjectName"] = selectedProject.Name;
             }
 
+            // İlk açılışta sol menü katlı açılsın (tek tıkla açılır) -> tertemiz odak ekranı
+            ViewData["CollapseSidebar"] = true;
+
             ViewBag.Templates = templates;
             ViewBag.Events = events;
             ViewBag.DayTasks = dayTasks;
+            ViewBag.PeriodTasks = periodTasks;
+            ViewBag.WeekStart = weekStart;
+            ViewBag.MonthFirst = monthFirst;
+            ViewBag.GridStart = gridStart;
+            ViewBag.ViewMode = mode;
             ViewBag.FutureRuleQueue = futureRuleQueue;
             ViewBag.AllTasks = allTasks;
             ViewBag.SelectedDate = viewDay;
@@ -231,6 +256,7 @@ namespace GMK360.Web.Controllers
             string? negativeRuleActionType,
             int? negativeRuleOffsetDays,
             string? negativeRuleRoleName,
+            string? scheduledTime,
             string? module,
             int? referenceId)
         {
@@ -262,6 +288,7 @@ namespace GMK360.Web.Controllers
                 RequiresResult = requiresResult,
                 ExpectedResultDays = expectedResultDays,
                 Instructions = instructions?.Trim(),
+                ScheduledTime = string.IsNullOrWhiteSpace(scheduledTime) ? null : scheduledTime.Trim(),
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -364,12 +391,12 @@ namespace GMK360.Web.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> UpdateTaskStatus(int taskId, string newStatus, string? resultNote, string? module, int? referenceId, string? selectedDate)
+        public async Task<IActionResult> UpdateTaskStatus(int taskId, string newStatus, string? resultNote, string? module, int? referenceId, string? selectedDate, string? viewMode)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var res = await _agendaService.UpdateTaskStatusAsync(agencyId, taskId, newStatus, resultNote);
             TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
         }
 
         [HttpPost]
@@ -390,12 +417,15 @@ namespace GMK360.Web.Controllers
             string? paymentRecipient,
             bool requiresResult,
             bool autoMatchRules = true,
-            int? explicitTemplateId = null)
+            int? explicitTemplateId = null,
+            string? scheduledTime = null,
+            int sortOrder = 0,
+            string? viewMode = null)
         {
             if (string.IsNullOrWhiteSpace(title))
             {
-                TempData["ErrorMessage"] = "Lütfen deftere yazılacak iş / masraf başlığını girin.";
-                return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd") });
+                TempData["ErrorMessage"] = "Lütfen ajandaya yazılacak iş / not başlığını girin.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd"), viewMode });
             }
 
             int agencyId = await ResolveAgencyIdAsync();
@@ -412,13 +442,13 @@ namespace GMK360.Web.Controllers
                 agencyId, dueDate, title, targetModule ?? "Santiye", referenceId, referenceLabel,
                 assignedRoleName, assignedPersonOrTeam, teamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
-                autoMatchRules, explicitTemplateId);
+                autoMatchRules, explicitTemplateId, scheduledTime, sortOrder);
 
             TempData["SuccessMessage"] = res.MatchedRule
-                ? $"'{res.MainTask.Title}' ({dueDate:dd.MM.yyyy}) deftere yazıldı. Arka Plan Kural Merkezi'nden '{res.MatchedTemplateName}' kuralı eşleşti ({res.BackgroundQueuedCount} hazırlık/takip adımı günü gelince otomatik düşecek)."
-                : $"'{res.MainTask.Title}' ({res.MainTask.DueDate:dd.MM.yyyy}) günlük deftere eklendi.";
+                ? $"'{res.MainTask.Title}' ({dueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)}) deftere yazıldı. Arka Plan Kural Merkezi'nden '{res.MatchedTemplateName}' kuralı eşleşti ({res.BackgroundQueuedCount} adım günü gelince otomatik düşecek)."
+                : $"'{res.MainTask.Title}' ({res.MainTask.DueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)} • #{res.MainTask.SortOrder}) ajandaya eklendi.";
 
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd") });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd"), viewMode });
         }
 
         [HttpPost]
@@ -432,6 +462,7 @@ namespace GMK360.Web.Controllers
             string? module,
             int? referenceId,
             string? selectedDate,
+            string? viewMode,
             string? returnTo,
             string? personFilter)
         {
@@ -443,7 +474,7 @@ namespace GMK360.Web.Controllers
             if (string.Equals(returnTo, "worker", StringComparison.OrdinalIgnoreCase))
                 return RedirectToAction(nameof(Worker), new { person = personFilter, referenceId });
 
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
         }
 
         [HttpPost]
@@ -458,6 +489,7 @@ namespace GMK360.Web.Controllers
             string? module,
             int? referenceId,
             string? selectedDate,
+            string? viewMode,
             string? returnTo,
             string? personFilter)
         {
@@ -472,16 +504,25 @@ namespace GMK360.Web.Controllers
             if (string.Equals(returnTo, "worker", StringComparison.OrdinalIgnoreCase))
                 return RedirectToAction(nameof(Worker), new { person = personFilter, referenceId });
 
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
         }
 
         [HttpPost]
-        public async Task<IActionResult> UpdatePaymentStatus(int taskId, string paymentStatus, string? module, int? referenceId, string? selectedDate)
+        public async Task<IActionResult> UpdatePaymentStatus(int taskId, string paymentStatus, string? module, int? referenceId, string? selectedDate, string? viewMode)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var res = await _agendaService.UpdatePaymentStatusAsync(agencyId, taskId, paymentStatus);
             TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> MoveTaskOrder(int taskId, int direction, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var res = await _agendaService.MoveTaskOrderAsync(agencyId, taskId, direction);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
         }
 
         public async Task<IActionResult> Worker(string? person = null, int? referenceId = null, string? viewDay = "upcoming")
