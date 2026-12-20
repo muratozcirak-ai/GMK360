@@ -1,11 +1,16 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using GMK360.Core.Entities.Construction;
 using GMK360.Core.Entities.Identity;
 using GMK360.Core.Entities.ProgramAgenda;
 using GMK360.Data.Contexts;
 using GMK360.Web.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -18,15 +23,44 @@ namespace GMK360.Web.Controllers
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly ProgramAgendaService _agendaService;
+        private readonly IWebHostEnvironment _env;
 
         public ProgramAgendaController(
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager,
-            ProgramAgendaService agendaService)
+            ProgramAgendaService agendaService,
+            IWebHostEnvironment env)
         {
             _context = context;
             _userManager = userManager;
             _agendaService = agendaService;
+            _env = env;
+        }
+
+        private async Task<string?> SaveAgendaPhotoAsync(IFormFile? file)
+        {
+            if (file == null || file.Length <= 0 || file.Length > 15 * 1024 * 1024)
+                return null;
+
+            string ext = Path.GetExtension(file.FileName)?.ToLowerInvariant() ?? "";
+            string[] allowed = new[] { ".jpg", ".jpeg", ".png", ".webp", ".gif" };
+            if (!allowed.Contains(ext)) return null;
+
+            string webRoot = string.IsNullOrWhiteSpace(_env.WebRootPath)
+                ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
+                : _env.WebRootPath;
+
+            string subDir = Path.Combine("uploads", "agenda", DateTime.UtcNow.ToString("yyyyMM"));
+            string fullDir = Path.Combine(webRoot, subDir);
+            Directory.CreateDirectory(fullDir);
+
+            string fileName = $"{Guid.NewGuid():N}{ext}";
+            string fullPath = Path.Combine(fullDir, fileName);
+            await using (var stream = new FileStream(fullPath, FileMode.Create))
+            {
+                await file.CopyToAsync(stream);
+            }
+            return $"/{subDir.Replace('\\', '/')}/{fileName}";
         }
 
         private async Task<int> ResolveAgencyIdAsync()
@@ -44,7 +78,7 @@ namespace GMK360.Web.Controllers
             return firstAgency?.Id ?? 1;
         }
 
-        public async Task<IActionResult> Index(string? module = "all", string? tab = "agenda", int? templateId = null)
+        public async Task<IActionResult> Index(string? module = "all", string? tab = "agenda", int? templateId = null, int? referenceId = null)
         {
             int agencyId = await ResolveAgencyIdAsync();
 
@@ -69,6 +103,10 @@ namespace GMK360.Web.Controllers
             {
                 eventsQuery = eventsQuery.Where(e => e.TargetModule == module);
             }
+            if (referenceId.HasValue && referenceId.Value > 0)
+            {
+                eventsQuery = eventsQuery.Where(e => e.ReferenceId == referenceId.Value);
+            }
 
             var events = await eventsQuery
                 .OrderBy(e => e.Status == "Tamamlandi" ? 1 : 0)
@@ -77,14 +115,32 @@ namespace GMK360.Web.Controllers
 
             foreach (var ev in events)
             {
-                ev.Tasks = ev.Tasks.OrderBy(tk => tk.DueDate).ThenBy(tk => tk.OffsetDays).ToList();
+                ev.Tasks = ev.Tasks
+                    .OrderByDescending(tk => tk.DispatchStatus == "Gelemeyecek" || tk.DispatchStatus == "Uzadi")
+                    .ThenByDescending(tk => tk.CarryOverCount > 0 && tk.Status == "Bekliyor")
+                    .ThenBy(tk => tk.DueDate)
+                    .ThenBy(tk => tk.OffsetDays)
+                    .ToList();
             }
+
+            var projects = await _context.ConstructionProjects
+                .AsNoTracking()
+                .Where(p => p.AgencyId == agencyId && !p.IsDeleted)
+                .OrderByDescending(p => p.Id)
+                .ToListAsync();
+
+            var selectedProject = referenceId.HasValue
+                ? projects.FirstOrDefault(p => p.Id == referenceId.Value)
+                : null;
 
             ViewBag.Templates = templates;
             ViewBag.Events = events;
+            ViewBag.Projects = projects;
             ViewBag.ActiveModule = module ?? "all";
             ViewBag.ActiveTab = string.IsNullOrWhiteSpace(tab) ? "agenda" : tab;
             ViewBag.SelectedTemplateId = templateId ?? templates.FirstOrDefault()?.Id;
+            ViewBag.SelectedReferenceId = referenceId;
+            ViewBag.SelectedProjectName = selectedProject?.Name;
 
             return View();
         }
@@ -248,24 +304,24 @@ namespace GMK360.Web.Controllers
             if (ev == null)
             {
                 TempData["ErrorMessage"] = "Seçilen şablon bulunamadı.";
-                return RedirectToAction(nameof(Index), new { tab = "agenda" });
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId });
             }
 
             TempData["SuccessMessage"] = $"'{ev.EventTitle}' ({ev.AnchorDate:dd.MM.yyyy}) için {ev.Tasks.Count} otomatik ajanda görevi takvime dizildi.";
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all" });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId });
         }
 
         [HttpPost]
-        public async Task<IActionResult> RescheduleEvent(int eventId, DateTime newAnchorDate, string? module)
+        public async Task<IActionResult> RescheduleEvent(int eventId, DateTime newAnchorDate, string? module, int? referenceId)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var res = await _agendaService.RescheduleEventAnchorAsync(agencyId, eventId, newAnchorDate);
             TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all" });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId });
         }
 
         [HttpPost]
-        public async Task<IActionResult> DeleteEvent(int eventId, string? module)
+        public async Task<IActionResult> DeleteEvent(int eventId, string? module, int? referenceId)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var ev = await _context.ProgramAgendaEvents.FirstOrDefaultAsync(e => e.Id == eventId && e.AgencyId == agencyId && !e.IsDeleted);
@@ -276,16 +332,182 @@ namespace GMK360.Web.Controllers
                 await _context.SaveChangesAsync();
                 TempData["SuccessMessage"] = $"'{ev.EventTitle}' olayı ajandadan kaldırıldı.";
             }
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all" });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId });
         }
 
         [HttpPost]
-        public async Task<IActionResult> UpdateTaskStatus(int taskId, string newStatus, string? resultNote, string? module)
+        public async Task<IActionResult> UpdateTaskStatus(int taskId, string newStatus, string? resultNote, string? module, int? referenceId)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var res = await _agendaService.UpdateTaskStatusAsync(agencyId, taskId, newStatus, resultNote);
             TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
-            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all" });
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> CreateQuickTask(
+            DateTime dueDate,
+            string title,
+            string? targetModule,
+            int? referenceId,
+            string? referenceLabel,
+            string? assignedRoleName,
+            string? assignedPersonOrTeam,
+            string? teamType,
+            string? stepType,
+            string? rootCauseCategory,
+            string? rootCauseNote,
+            decimal? costAmount,
+            string? costType,
+            string? paymentRecipient,
+            bool requiresResult)
+        {
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                TempData["ErrorMessage"] = "Lütfen görev / masraf başlığını yazın.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId });
+            }
+
+            int agencyId = await ResolveAgencyIdAsync();
+            if (referenceId.HasValue && string.IsNullOrWhiteSpace(referenceLabel))
+            {
+                referenceLabel = await _context.ConstructionProjects
+                    .AsNoTracking()
+                    .Where(p => p.Id == referenceId.Value && p.AgencyId == agencyId)
+                    .Select(p => p.Name)
+                    .FirstOrDefaultAsync();
+            }
+
+            var tk = await _agendaService.CreateAdHocTaskAsync(
+                agencyId, dueDate, title, targetModule ?? "Santiye", referenceId, referenceLabel,
+                assignedRoleName, assignedPersonOrTeam, teamType, stepType,
+                rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult);
+
+            TempData["SuccessMessage"] = $"'{tk.Title}' ({tk.DueDate:dd.MM.yyyy}) hızlı iş / saha kaydı olarak eklendi.";
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> DispatchAction(
+            int taskId,
+            string dispatchAction,
+            string? note,
+            string? reassignPerson,
+            DateTime? rolloverDate,
+            IFormFile? beforePhoto,
+            string? module,
+            int? referenceId,
+            string? returnTo,
+            string? personFilter)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            string? photoUrl = await SaveAgendaPhotoAsync(beforePhoto);
+            var res = await _agendaService.UpdateTaskDispatchAsync(agencyId, taskId, dispatchAction, note, reassignPerson, rolloverDate, photoUrl);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+
+            if (string.Equals(returnTo, "worker", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction(nameof(Worker), new { person = personFilter, referenceId });
+
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> CompleteWithEvidence(
+            int taskId,
+            string? newStatus,
+            string? resultNote,
+            IFormFile? afterPhoto,
+            decimal? costAmount,
+            string? costType,
+            string? paymentRecipient,
+            string? module,
+            int? referenceId,
+            string? returnTo,
+            string? personFilter)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            string? afterUrl = await SaveAgendaPhotoAsync(afterPhoto);
+            var res = await _agendaService.CompleteTaskWithEvidenceAsync(
+                agencyId, taskId, string.IsNullOrWhiteSpace(newStatus) ? "Tamamlandi" : newStatus,
+                resultNote, null, afterUrl, costAmount, costType, paymentRecipient);
+
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+
+            if (string.Equals(returnTo, "worker", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction(nameof(Worker), new { person = personFilter, referenceId });
+
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> UpdatePaymentStatus(int taskId, string paymentStatus, string? module, int? referenceId)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var res = await _agendaService.UpdatePaymentStatusAsync(agencyId, taskId, paymentStatus);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId });
+        }
+
+        public async Task<IActionResult> Worker(string? person = null, int? referenceId = null, string? viewDay = "upcoming")
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var currentUser = await _userManager.GetUserAsync(User);
+            string? myName = currentUser?.DisplayName ?? currentUser?.UserName;
+
+            var tasksQuery = _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .Where(t => !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+
+            if (referenceId.HasValue && referenceId.Value > 0)
+            {
+                tasksQuery = tasksQuery.Where(t => t.Event.ReferenceId == referenceId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(person))
+            {
+                string p = person.Trim();
+                tasksQuery = tasksQuery.Where(t =>
+                    (t.AssignedPersonOrTeam != null && t.AssignedPersonOrTeam.Contains(p)) ||
+                    t.AssignedRoleName.Contains(p));
+            }
+
+            DateTime today = DateTime.Today;
+            DateTime tomorrow = today.AddDays(1);
+
+            if (viewDay == "today")
+            {
+                tasksQuery = tasksQuery.Where(t => t.DueDate <= today && t.Status == "Bekliyor");
+            }
+            else if (viewDay == "tomorrow")
+            {
+                tasksQuery = tasksQuery.Where(t => t.DueDate == tomorrow);
+            }
+            else
+            {
+                // upcoming: gecikenler + bugün + yarın + sonraki 3 gün
+                DateTime horizon = today.AddDays(3);
+                tasksQuery = tasksQuery.Where(t => t.DueDate <= horizon);
+            }
+
+            var tasks = await tasksQuery
+                .OrderBy(t => t.Status == "Bekliyor" ? 0 : 1)
+                .ThenBy(t => t.DueDate)
+                .ToListAsync();
+
+            var projects = await _context.ConstructionProjects
+                .AsNoTracking()
+                .Where(p => p.AgencyId == agencyId && !p.IsDeleted)
+                .OrderByDescending(p => p.Id)
+                .ToListAsync();
+
+            ViewBag.Tasks = tasks;
+            ViewBag.Projects = projects;
+            ViewBag.PersonFilter = person ?? "";
+            ViewBag.ReferenceId = referenceId;
+            ViewBag.ViewDay = viewDay ?? "upcoming";
+            ViewBag.WorkerDisplayName = myName ?? "Saha Personeli";
+
+            return View();
         }
     }
 }

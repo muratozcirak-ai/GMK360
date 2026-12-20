@@ -179,6 +179,11 @@ namespace GMK360.Core.Entities.ProgramAgenda
         [MaxLength(30)]
         public string Status { get; set; } = "Aktif";
 
+        /// <summary>
+        /// Şablonsuz / tekil hızlı saha kaydı veya günlük masraf olayı mı?
+        /// </summary>
+        public bool IsAdHoc { get; set; } = false;
+
         public virtual ICollection<ProgramAgendaTask> Tasks { get; set; } = new List<ProgramAgendaTask>();
     }
 
@@ -245,5 +250,50 @@ namespace GMK360.Core.Entities.ProgramAgenda
         public DateTime? CompletedAt { get; set; }
 
         public bool IsAutoTriggeredByRule { get; set; } = false;
+
+        // Ekip, Akşamdan Atama, Erken Bildirim, Süre & Devir
+        [Required]
+        [MaxLength(30)]
+        public string TeamType { get; set; } = "KendiEkibimiz";
+
+        [Required]
+        [MaxLength(40)]
+        public string DispatchStatus { get; set; } = "Atandi";
+
+        [MaxLength(400)]
+        public string? DispatchNote { get; set; }
+
+        public DateTime? StartedAt { get; set; }
+
+        public int? DurationMinutes { get; set; }
+
+        public int CarryOverCount { get; set; } = 0;
+
+        // Kök Neden ("Bu iş neden çıktı?")
+        [MaxLength(60)]
+        public string? RootCauseCategory { get; set; }
+
+        [MaxLength(400)]
+        public string? RootCauseNote { get; set; }
+
+        // PWA Önce / Sonra Fotoğraf Kanıtları
+        [MaxLength(400)]
+        public string? BeforePhotoPath { get; set; }
+
+        [MaxLength(400)]
+        public string? AfterPhotoPath { get; set; }
+
+        // Günlük Masraf & Ödeme Talimatı
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? CostAmount { get; set; }
+
+        [MaxLength(40)]
+        public string? CostType { get; set; }
+
+        [MaxLength(150)]
+        public string? PaymentRecipient { get; set; }
+
+        [MaxLength(30)]
+        public string? PaymentStatus { get; set; }
     }
 }

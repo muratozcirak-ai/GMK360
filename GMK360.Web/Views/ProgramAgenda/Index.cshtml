@@ -1,19 +1,29 @@
+@using GMK360.Core.Entities.Construction
 @using GMK360.Core.Entities.ProgramAgenda
 @{
-    ViewData["Title"] = "Programlanabilir Prosedürlü Ajanda";
+    ViewData["Title"] = "Programlanabilir Prosedürlü Ajanda & Şantiye Defteri";
     Layout = "~/Views/Shared/_Layout.cshtml";
 
     var templates = ViewBag.Templates as List<ProgramAgendaTemplate> ?? new List<ProgramAgendaTemplate>();
     var events = ViewBag.Events as List<ProgramAgendaEvent> ?? new List<ProgramAgendaEvent>();
+    var projects = ViewBag.Projects as List<ConstructionProject> ?? new List<ConstructionProject>();
     string activeModule = ViewBag.ActiveModule as string ?? "all";
     string activeTab = ViewBag.ActiveTab as string ?? "agenda";
     int? selectedTemplateId = ViewBag.SelectedTemplateId as int?;
+    int? selectedRefId = ViewBag.SelectedReferenceId as int?;
+    string? selectedProjectName = ViewBag.SelectedProjectName as string;
     var selectedTemplate = templates.FirstOrDefault(t => t.Id == selectedTemplateId) ?? templates.FirstOrDefault();
 
     var allTasks = events.SelectMany(e => e.Tasks).ToList();
     int pendingCount = allTasks.Count(t => t.Status == "Bekliyor" || t.Status == "Ertelendi");
     int overdueCount = allTasks.Count(t => (t.Status == "Bekliyor" || t.Status == "Ertelendi") && t.DueDate.Date < DateTime.Today);
     int negativeCount = allTasks.Count(t => t.Status == "Olumsuz");
+    int absenceAlertCount = allTasks.Count(t => t.Status == "Bekliyor" && t.DispatchStatus == "Gelemeyecek");
+    int delayedAlertCount = allTasks.Count(t => t.Status == "Bekliyor" && t.DispatchStatus == "Uzadi");
+    decimal totalCost = allTasks.Where(t => t.CostAmount.HasValue).Sum(t => t.CostAmount!.Value);
+    decimal pendingPaymentCost = allTasks.Where(t => t.CostAmount.HasValue && t.PaymentStatus == "OnayBekliyor").Sum(t => t.CostAmount!.Value);
+
+    string refQuery = selectedRefId.HasValue ? $"&referenceId={selectedRefId.Value}" : "";
 
     string ModuleLabel(string mod) => mod switch
     {
@@ -31,6 +41,19 @@
         _ => "bg-secondary text-white"
     };
 
+    string RootCauseLabel(string? rc) => rc switch
+    {
+        "TesisatAriza" => "Tesisat / Boru Patlaması",
+        "GiderTikanmasi" => "Gider Tıkanması",
+        "HavaSarti" => "Hava / Yağış Şartı",
+        "TaseronHatasi" => "Taşeron Hatası",
+        "ProjeRevizyon" => "Proje Revizyonu",
+        "ISGEksik" => "İSG Eksikliği",
+        "ProsedurKurali" => "Prosedür Kuralı",
+        "Diger" => "Diğer Sebep",
+        _ => "Normal Plan"
+    };
+
     string OffsetText(int off) => off < 0 ? $"T{off} Gün" : (off == 0 ? "T=0 (Olay)" : $"T+{off} Gün");
 }
 
@@ -42,9 +65,27 @@
                 <span class="badge bg-dark text-warning rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.72rem;">
                     <i class="bi bi-cpu-fill me-1"></i>BAĞIMSIZ PROSEDÜR &amp; AJANDA MOTORU
                 </span>
+                @if (!string.IsNullOrWhiteSpace(selectedProjectName))
+                {
+                    <span class="badge bg-primary text-white rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.72rem;">
+                        <i class="bi bi-building me-1"></i>@selectedProjectName Defteri
+                    </span>
+                }
                 <span class="badge bg-light text-dark border rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
-                    @templates.Count Şablon &bull; @events.Count Olay &bull; @pendingCount Bekleyen Görev
+                    @templates.Count Şablon &bull; @events.Count Olay &bull; @pendingCount Bekleyen
                 </span>
+                @if (absenceAlertCount > 0)
+                {
+                    <span class="badge bg-danger text-white rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
+                        🚫 @absenceAlertCount Gelemeyecek Bildirimi
+                    </span>
+                }
+                @if (delayedAlertCount > 0)
+                {
+                    <span class="badge bg-warning text-dark border border-warning rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
+                        ⏳ @delayedAlertCount Uzadı / Devir Bekliyor
+                    </span>
+                }
                 @if (overdueCount > 0)
                 {
                     <span class="badge bg-danger text-white rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
@@ -57,19 +98,50 @@
                         <i class="bi bi-shield-exclamation text-danger me-1"></i>@negativeCount Olumsuz Sonuç
                     </span>
                 }
+                @if (totalCost > 0)
+                {
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.72rem;">
+                        💰 Masraf: @totalCost.ToString("N0") ₺ @(pendingPaymentCost > 0 ? $"(Bekleyen Talimat: {pendingPaymentCost:N0} ₺)" : "")
+                    </span>
+                }
             </div>
-            <h4 class="fw-bold text-dark mb-0">Programlanabilir Akıllı Ajanda &amp; İş Prosedürleri</h4>
-            <small class="text-muted">Ana iş için sadece tarih girin; öncesi (T-X), olay anı (T=0), sonrası (T+Y), hava/iklim uyarıları ve olumsuz sonuç kuralları otomatik oluşsun.</small>
+            <h4 class="fw-bold text-dark mb-0">Programlanabilir Akıllı Ajanda &amp; Şantiye Defteri</h4>
+            <small class="text-muted">Prosedürlü olaylar (T-X/T+Y), şablonsuz hızlı işler, akşamdan atama, erken mazeret/devir, köken sebep, PWA fotoğraf ve günlük masraf takibi.</small>
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <!-- Şantiye Bazlı Defter Seçici -->
+            @if (projects.Any())
+            {
+                <select class="form-select form-select-sm rounded-pill fw-bold border-primary" style="width: auto; max-width: 220px;"
+                        onchange="window.location='/ProgramAgenda/Index?module=@activeModule&tab=@activeTab' + (this.value ? ('&referenceId=' + this.value) : '')">
+                    <option value="">Tüm Şantiyeler / Alanlar</option>
+                    @foreach (var pr in projects)
+                    {
+                        if (selectedRefId == pr.Id)
+                        {
+                            <option value="@pr.Id" selected="selected">🏗️ @pr.Name</option>
+                        }
+                        else
+                        {
+                            <option value="@pr.Id">🏗️ @pr.Name</option>
+                        }
+                    }
+                </select>
+            }
+
+            <a href="/ProgramAgenda/Worker@(selectedRefId.HasValue ? $"?referenceId={selectedRefId}" : "")"
+               class="btn btn-sm btn-warning text-dark rounded-pill px-3 fw-bold shadow-xs">
+                <i class="bi bi-phone-fill me-1"></i>Saha PWA (Personel)
+            </a>
+
             <!-- Modül Filtresi -->
             <div class="btn-group btn-group-sm rounded-pill bg-light p-1 border" role="group">
-                <a href="/ProgramAgenda/Index?module=all&tab=@activeTab" class="btn rounded-pill px-2.5 @(activeModule == "all" ? "btn-dark text-white fw-bold" : "btn-light text-muted")">Tümü</a>
-                <a href="/ProgramAgenda/Index?module=Santiye&tab=@activeTab" class="btn rounded-pill px-2.5 @(activeModule == "Santiye" ? "btn-primary text-white fw-bold" : "btn-light text-muted")">Şantiye</a>
-                <a href="/ProgramAgenda/Index?module=BinaYonetimi&tab=@activeTab" class="btn rounded-pill px-2.5 @(activeModule == "BinaYonetimi" ? "btn-success text-white fw-bold" : "btn-light text-muted")">Bina Yönetimi</a>
-                <a href="/ProgramAgenda/Index?module=KiraciTakibi&tab=@activeTab" class="btn rounded-pill px-2.5 @(activeModule == "KiraciTakibi" ? "btn-warning text-dark fw-bold" : "btn-light text-muted")">Kiracı Takibi</a>
-                <a href="/ProgramAgenda/Index?module=Genel&tab=@activeTab" class="btn rounded-pill px-2.5 @(activeModule == "Genel" ? "btn-secondary text-white fw-bold" : "btn-light text-muted")">Genel</a>
+                <a href="/ProgramAgenda/Index?module=all&tab=@activeTab@refQuery" class="btn rounded-pill px-2.5 @(activeModule == "all" ? "btn-dark text-white fw-bold" : "btn-light text-muted")">Tümü</a>
+                <a href="/ProgramAgenda/Index?module=Santiye&tab=@activeTab@refQuery" class="btn rounded-pill px-2.5 @(activeModule == "Santiye" ? "btn-primary text-white fw-bold" : "btn-light text-muted")">Şantiye</a>
+                <a href="/ProgramAgenda/Index?module=BinaYonetimi&tab=@activeTab@refQuery" class="btn rounded-pill px-2.5 @(activeModule == "BinaYonetimi" ? "btn-success text-white fw-bold" : "btn-light text-muted")">Bina Yönetimi</a>
+                <a href="/ProgramAgenda/Index?module=KiraciTakibi&tab=@activeTab@refQuery" class="btn rounded-pill px-2.5 @(activeModule == "KiraciTakibi" ? "btn-warning text-dark fw-bold" : "btn-light text-muted")">Kiracı Takibi</a>
+                <a href="/ProgramAgenda/Index?module=Genel&tab=@activeTab@refQuery" class="btn rounded-pill px-2.5 @(activeModule == "Genel" ? "btn-secondary text-white fw-bold" : "btn-light text-muted")">Genel</a>
             </div>
         </div>
     </div>
@@ -92,15 +164,15 @@
     <!-- ANA SEKMELER -->
     <ul class="nav nav-pills mb-3 gap-2" role="tablist">
         <li class="nav-item" role="presentation">
-            <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda"
+            <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda@refQuery"
                class="nav-link rounded-pill px-4 fw-bold @(activeTab == "agenda" ? "active shadow-xs" : "bg-white border text-dark")">
-                <i class="bi bi-calendar-week me-1"></i>1. Ajanda &amp; Takvim (@events.Count Olay)
+                <i class="bi bi-calendar-week me-1"></i>1. Ajanda &amp; Şantiye Defteri (@events.Count)
             </a>
         </li>
         <li class="nav-item" role="presentation">
-            <a href="/ProgramAgenda/Index?module=@activeModule&tab=templates"
+            <a href="/ProgramAgenda/Index?module=@activeModule&tab=templates@refQuery"
                class="nav-link rounded-pill px-4 fw-bold @(activeTab == "templates" ? "active shadow-xs" : "bg-white border text-dark")">
-                <i class="bi bi-diagram-3-fill me-1"></i>2. İş Şablonları &amp; Prosedür Kurucu (@templates.Count)
+                <i class="bi bi-diagram-3-fill me-1"></i>2. İş Şablonları &amp; Soru-Cevap Kurucu (@templates.Count)
             </a>
         </li>
     </ul>
@@ -108,124 +180,271 @@
     @if (activeTab == "agenda")
     {
         <!-- =============================================================== -->
-        <!-- SEKME 1: PROGRAMLANABİLİR AJANDA & TAKVİM                        -->
+        <!-- SEKME 1: PROGRAMLANABİLİR AJANDA, HIZLI İŞ & MASRAF DEFTERİ     -->
         <!-- =============================================================== -->
         <div class="row g-3">
-            <!-- SOL: YENİ OLAY PLANLA (TARİH GİR -> OTOMATİK DİZ) -->
+            <!-- SOL: İKİ MODLU GİRİŞ PANELİ (PROSEDÜRLÜ OLAY vs ŞABLONSUZ HIZLI İŞ/MASRAF) -->
             <div class="col-lg-4">
                 <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden sticky-lg-top" style="top: 16px;">
-                    <div class="card-header bg-primary text-white p-3">
-                        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-plus me-1"></i>Takvime Yeni İş / Olay Koy (T-0)</h6>
-                        <small class="opacity-75">Şablon seçip tarih girin; öncesi ve sonrası otomatik dizilsin.</small>
+                    <div class="card-header bg-dark text-white p-2.5">
+                        <div class="btn-group w-100 rounded-pill bg-secondary bg-opacity-25 p-1" role="group">
+                            <button type="button" id="btnModeQuick" onclick="switchAgendaEntryMode('quick')"
+                                    class="btn btn-sm rounded-pill fw-bold btn-warning text-dark">
+                                ⚡ Hızlı Tekil İş &amp; Masraf
+                            </button>
+                            <button type="button" id="btnModeTemplate" onclick="switchAgendaEntryMode('template')"
+                                    class="btn btn-sm rounded-pill fw-bold text-white">
+                                📅 Şablondan Olay (T-0)
+                            </button>
+                        </div>
                     </div>
+
                     <div class="card-body p-3">
-                        @if (!templates.Any())
-                        {
-                            <div class="text-center py-3">
-                                <i class="bi bi-journal-plus fs-1 text-muted d-block mb-2"></i>
-                                <div class="small text-muted mb-3">Henüz kayıtlı iş şablonunuz yok. Kendi şablonunuzu oluşturabilir veya örnek prosedürleri tek tıkla yükleyebilirsiniz.</div>
-                                <div class="d-grid gap-2">
-                                    <a href="/ProgramAgenda/Index?tab=templates" class="btn btn-sm btn-outline-primary rounded-pill fw-bold">
-                                        <i class="bi bi-plus-circle me-1"></i>Kendi Şablonumu Oluştur
-                                    </a>
-                                    <form method="post" action="/ProgramAgenda/SeedSamples">
-                                        @Html.AntiForgeryToken()
-                                        <button type="submit" class="btn btn-sm btn-dark w-100 rounded-pill fw-bold">
-                                            <i class="bi bi-magic me-1 text-warning"></i>Örnek Şablonları Yükle (Beton, Kurul, Kiracı)
-                                        </button>
-                                    </form>
-                                </div>
+                        <!-- MOD A: ŞABLONSUZ HIZLI TEKİL İŞ / ARIZA / AKŞAMDAN ATAMA / MASRAF -->
+                        <div id="panelQuickTask">
+                            <div class="small text-muted mb-2">
+                                Şablon kurmadan akşamdan yarının işini atayın, anlık arıza/ara iş açın veya günlük masraf/ödeme talimatı girin.
                             </div>
-                        }
-                        else
-                        {
-                            <form method="post" action="/ProgramAgenda/ScheduleEvent">
+                            <form method="post" action="/ProgramAgenda/CreateQuickTask">
                                 @Html.AntiForgeryToken()
+                                <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                @if (!string.IsNullOrWhiteSpace(selectedProjectName))
+                                {
+                                    <input type="hidden" name="referenceLabel" value="@selectedProjectName" />
+                                }
+
                                 <div class="mb-2">
-                                    <label class="form-label fw-bold small text-dark mb-1">1. İş Şablonu (Prosedür)</label>
-                                    <select name="templateId" id="schedTemplateSelect" class="form-select form-select-sm fw-bold" onchange="previewScheduleDates()">
-                                        @foreach (var tpl in templates)
-                                        {
-                                            if (selectedTemplateId == tpl.Id)
-                                            {
-                                                <option value="@tpl.Id" data-module="@tpl.ModuleCategory" data-name="@tpl.Name" selected="selected">
-                                                    [@ModuleLabel(tpl.ModuleCategory)] @tpl.Name (@tpl.Steps.Count adım)
-                                                </option>
-                                            }
-                                            else
-                                            {
-                                                <option value="@tpl.Id" data-module="@tpl.ModuleCategory" data-name="@tpl.Name">
-                                                    [@ModuleLabel(tpl.ModuleCategory)] @tpl.Name (@tpl.Steps.Count adım)
-                                                </option>
-                                            }
-                                        }
-                                    </select>
+                                    <label class="form-label fw-bold small text-dark mb-1">Ne zaman yapılacak?</label>
+                                    <div class="d-flex gap-1 mb-1.5">
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;"
+                                                onclick="document.getElementById('quickDueDate').value='@DateTime.Today.ToString("yyyy-MM-dd")'">📌 Bugün</button>
+                                        <button type="button" class="btn btn-xs btn-outline-dark rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.72rem;"
+                                                onclick="document.getElementById('quickDueDate').value='@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")'">🌙 Yarın (Akşamdan Atama)</button>
+                                    </div>
+                                    <input type="date" name="dueDate" id="quickDueDate" class="form-control form-control-sm fw-bold"
+                                           value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label fw-bold small text-dark mb-1">Yapılacak İş / Arıza Başlığı *</label>
+                                    <input type="text" name="title" class="form-control form-control-sm fw-semibold"
+                                           placeholder="Örn: Asansör şaftında biriken suyun alınması" required />
                                 </div>
 
                                 <div class="row g-2 mb-2">
                                     <div class="col-6">
-                                        <label class="form-label fw-bold small text-danger mb-1">2. Ana Tarih (T-0)</label>
-                                        <input type="date" name="anchorDate" id="schedAnchorDate" class="form-control form-control-sm fw-bold border-danger"
-                                               value="@DateTime.Today.AddDays(5).ToString("yyyy-MM-dd")" onchange="previewScheduleDates()" required />
+                                        <label class="form-label fw-bold small text-dark mb-1">Kime Atandı? (İsim)</label>
+                                        <input type="text" name="assignedPersonOrTeam" class="form-control form-control-sm"
+                                               placeholder="Örn: Ahmet Usta" />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label fw-bold small text-dark mb-1">Ekip Türü</label>
+                                        <select name="teamType" class="form-select form-select-sm">
+                                            <option value="KendiEkibimiz">👷 Kendi Ekibimiz</option>
+                                            <option value="Taseron">🏗️ Taşeron</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label fw-bold small text-dark mb-1">Sorumlu Rol</label>
+                                        <input type="text" name="assignedRoleName" class="form-control form-control-sm" value="Saha Personeli" />
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label fw-bold small text-dark mb-1">Modül / Alan</label>
-                                        <select name="targetModule" id="schedModuleSelect" class="form-select form-select-sm">
+                                        <select name="targetModule" class="form-select form-select-sm">
                                             <option value="Santiye">Şantiye</option>
-                                            <option value="BinaYonetimi">Bina &amp; Site Yönetimi</option>
+                                            <option value="BinaYonetimi">Bina Yönetimi</option>
                                             <option value="KiraciTakibi">Kiracı Takibi</option>
                                             <option value="Genel">Genel</option>
                                         </select>
                                     </div>
                                 </div>
 
-                                <div class="mb-2">
-                                    <label class="form-label fw-bold small text-dark mb-1">3. Olay Başlığı</label>
-                                    <input type="text" name="eventTitle" id="schedEventTitle" class="form-control form-control-sm"
-                                           placeholder="Örn: A Blok 2. Kat Beton Dökümü / Daire 5 Kira Yenileme" />
+                                <!-- KÖK NEDEN ("BU İŞ NEDEN ÇIKTI?") -->
+                                <div class="p-2 rounded-3 bg-warning bg-opacity-10 border border-warning border-opacity-50 mb-2">
+                                    <label class="form-label fw-bold small text-dark mb-1"><i class="bi bi-search me-1"></i>Bu İş Neden Çıktı? (Sebep)</label>
+                                    <select name="rootCauseCategory" class="form-select form-select-sm mb-1.5">
+                                        <option value="NormalPlan">Normal Günlük Plan / Rutin İş</option>
+                                        <option value="TesisatAriza">Tesisat / Su Borusu Patlaması</option>
+                                        <option value="GiderTikanmasi">Gider / Drenaj Tıkanması</option>
+                                        <option value="HavaSarti">Hava / Yağış Şartı</option>
+                                        <option value="TaseronHatasi">Taşeron / Uygulama Hatası</option>
+                                        <option value="ISGEksik">İSG / Güvenlik Eksikliği</option>
+                                        <option value="ProjeRevizyon">Proje Revizyonu</option>
+                                        <option value="Diger">Diğer Sebep</option>
+                                    </select>
+                                    <input type="text" name="rootCauseNote" class="form-control form-control-sm"
+                                           placeholder="Detay sebep: Örn: Kolon gideri tıkalı olduğu için su şafta doldu" />
                                 </div>
 
-                                <div class="mb-2">
-                                    <label class="form-label fw-bold small text-dark mb-1">İlgili Yer / Blok / Daire / Kişi</label>
-                                    <input type="text" name="referenceLabel" class="form-control form-control-sm"
-                                           placeholder="Örn: Çamlıca Konakları A Blok / Göztepe Apt. D:4" />
+                                <!-- GÜNLÜK MASRAF / ÖDEME TALİMATI -->
+                                <div class="p-2 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25 mb-3">
+                                    <label class="form-label fw-bold small text-success mb-1"><i class="bi bi-cash-coin me-1"></i>Masraf / Ödeme Talimatı (Varsa)</label>
+                                    <div class="row g-1.5 mb-1.5">
+                                        <div class="col-5">
+                                            <input type="number" step="0.01" min="0" name="costAmount" class="form-control form-control-sm" placeholder="Tutar ₺" />
+                                        </div>
+                                        <div class="col-7">
+                                            <select name="costType" class="form-select form-select-sm">
+                                                <option value="Yok">Masraf Yok</option>
+                                                <option value="OdemeTalimati">💳 Ödeme Talimatı (Onay)</option>
+                                                <option value="SahaKasasi">💵 Saha Kasası (Ödendi)</option>
+                                                <option value="FaturaTahakkuk">🧾 Fatura / Tahakkuk</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <input type="text" name="paymentRecipient" class="form-control form-control-sm" placeholder="Kime / Firma adı (varsa)" />
                                 </div>
 
-                                <div class="mb-2">
-                                    <label class="form-label fw-bold small text-dark mb-1">Ekip / Taşeron &amp; İşçi İsimleri (Opsiyonel)</label>
-                                    <input type="text" name="assignedCrewSummary" class="form-control form-control-sm"
-                                           placeholder="Örn: Kalıpçı Ekibi (Ahmet, Mehmet, Ali... 10 Kişi)" />
-                                </div>
-
-                                <div class="mb-3">
-                                    <label class="form-label fw-bold small text-dark mb-1">Hava / İklim Notu (Opsiyonel)</label>
-                                    <input type="text" name="weatherNote" class="form-control form-control-sm"
-                                           placeholder="Örn: 30°C Sıcak / Yağış bekleniyor" />
-                                </div>
-
-                                <!-- CANLI TARİH ÖNİZLEMESİ -->
-                                <div class="p-2.5 rounded-3 bg-light border mb-3">
-                                    <div class="fw-bold small text-dark mb-1"><i class="bi bi-eye text-primary me-1"></i>Oluşacak Otomatik Tarihler:</div>
-                                    <div id="schedulePreviewList" class="small text-muted" style="max-height: 180px; overflow-y: auto; font-size: 0.74rem;"></div>
-                                </div>
-
-                                <button type="submit" class="btn btn-primary w-100 rounded-pill fw-bold shadow-xs">
-                                    <i class="bi bi-check2-circle me-1"></i>Onayla ve Ajandaya Diz
+                                <button type="submit" class="btn btn-warning text-dark w-100 rounded-pill fw-bold shadow-xs">
+                                    <i class="bi bi-plus-circle-fill me-1"></i>Ajandaya İş &amp; Atama Ekle
                                 </button>
                             </form>
-                        }
+                        </div>
+
+                        <!-- MOD B: ŞABLONDAN PROSEDÜRLÜ OLAY PLANLA -->
+                        <div id="panelTemplateSchedule" class="d-none">
+                            @if (!templates.Any())
+                            {
+                                <div class="text-center py-3">
+                                    <i class="bi bi-journal-plus fs-1 text-muted d-block mb-2"></i>
+                                    <div class="small text-muted mb-3">Henüz kayıtlı prosedür şablonunuz yok. Kendi şablonunuzu oluşturabilir veya örnek prosedürleri yükleyebilirsiniz.</div>
+                                    <div class="d-grid gap-2">
+                                        <a href="/ProgramAgenda/Index?tab=templates@refQuery" class="btn btn-sm btn-outline-primary rounded-pill fw-bold">
+                                            <i class="bi bi-plus-circle me-1"></i>Soru-Cevap ile Şablon Oluştur
+                                        </a>
+                                        <form method="post" action="/ProgramAgenda/SeedSamples">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-dark w-100 rounded-pill fw-bold">
+                                                <i class="bi bi-magic me-1 text-warning"></i>Örnek Şablonları Yükle
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <form method="post" action="/ProgramAgenda/ScheduleEvent">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                    <div class="mb-2">
+                                        <label class="form-label fw-bold small text-dark mb-1">1. İş Şablonu (Prosedür)</label>
+                                        <select name="templateId" id="schedTemplateSelect" class="form-select form-select-sm fw-bold" onchange="previewScheduleDates()">
+                                            @foreach (var tpl in templates)
+                                            {
+                                                if (selectedTemplateId == tpl.Id)
+                                                {
+                                                    <option value="@tpl.Id" data-module="@tpl.ModuleCategory" data-name="@tpl.Name" selected="selected">
+                                                        [@ModuleLabel(tpl.ModuleCategory)] @tpl.Name (@tpl.Steps.Count adım)
+                                                    </option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@tpl.Id" data-module="@tpl.ModuleCategory" data-name="@tpl.Name">
+                                                        [@ModuleLabel(tpl.ModuleCategory)] @tpl.Name (@tpl.Steps.Count adım)
+                                                    </option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-6">
+                                            <label class="form-label fw-bold small text-danger mb-1">2. Ana Tarih (T-0)</label>
+                                            <input type="date" name="anchorDate" id="schedAnchorDate" class="form-control form-control-sm fw-bold border-danger"
+                                                   value="@DateTime.Today.AddDays(5).ToString("yyyy-MM-dd")" onchange="previewScheduleDates()" required />
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label fw-bold small text-dark mb-1">Modül / Alan</label>
+                                            <select name="targetModule" id="schedModuleSelect" class="form-select form-select-sm">
+                                                <option value="Santiye">Şantiye</option>
+                                                <option value="BinaYonetimi">Bina &amp; Site Yönetimi</option>
+                                                <option value="KiraciTakibi">Kiracı Takibi</option>
+                                                <option value="Genel">Genel</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-2">
+                                        <label class="form-label fw-bold small text-dark mb-1">3. Olay Başlığı</label>
+                                        <input type="text" name="eventTitle" id="schedEventTitle" class="form-control form-control-sm"
+                                               placeholder="Örn: A Blok 2. Kat Beton Dökümü" />
+                                    </div>
+
+                                    <div class="mb-2">
+                                        <label class="form-label fw-bold small text-dark mb-1">İlgili Yer / Şantiye / Daire</label>
+                                        <input type="text" name="referenceLabel" class="form-control form-control-sm"
+                                               value="@selectedProjectName" placeholder="Örn: Çamlıca Konakları A Blok" />
+                                    </div>
+
+                                    <div class="mb-2">
+                                        <label class="form-label fw-bold small text-dark mb-1">Ekip / Taşeron &amp; İşçi İsimleri</label>
+                                        <input type="text" name="assignedCrewSummary" class="form-control form-control-sm"
+                                               placeholder="Örn: Kalıpçı Ekibi (Ahmet, Mehmet...)" />
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold small text-dark mb-1">Hava / İklim Notu (Opsiyonel)</label>
+                                        <input type="text" name="weatherNote" class="form-control form-control-sm"
+                                               placeholder="Örn: 30°C Sıcak / Yağış bekleniyor" />
+                                    </div>
+
+                                    <!-- CANLI TARİH ÖNİZLEMESİ -->
+                                    <div class="p-2.5 rounded-3 bg-light border mb-3">
+                                        <div class="fw-bold small text-dark mb-1"><i class="bi bi-eye text-primary me-1"></i>Oluşacak Otomatik Tarihler:</div>
+                                        <div id="schedulePreviewList" class="small text-muted" style="max-height: 160px; overflow-y: auto; font-size: 0.74rem;"></div>
+                                    </div>
+
+                                    <button type="submit" class="btn btn-primary w-100 rounded-pill fw-bold shadow-xs">
+                                        <i class="bi bi-check2-circle me-1"></i>Onayla ve Ajandaya Diz
+                                    </button>
+                                </form>
+                            }
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- SAĞ: PLANLANAN OLAYLAR & GÖREV ZAMAN TÜNELİ -->
+            <!-- SAĞ: PLANLANAN OLAYLAR, KÖK NEDEN RAPORU, ERKEN UYARI & GÖREV ZAMAN TÜNELİ -->
             <div class="col-lg-8">
+                @{
+                    var rootCauseGroups = allTasks
+                        .Where(t => !string.IsNullOrWhiteSpace(t.RootCauseCategory) && t.RootCauseCategory != "NormalPlan" && t.RootCauseCategory != "ProsedurKurali")
+                        .GroupBy(t => t.RootCauseCategory!)
+                        .Select(g => new {
+                            Category = g.Key,
+                            Count = g.Count(),
+                            TotalCost = g.Where(x => x.CostAmount.HasValue).Sum(x => x.CostAmount!.Value),
+                            TotalMins = g.Where(x => x.DurationMinutes.HasValue).Sum(x => x.DurationMinutes!.Value)
+                        })
+                        .ToList();
+                }
+
+                @if (rootCauseGroups.Any())
+                {
+                    <div class="card border-0 shadow-xs rounded-4 bg-white p-3 mb-3 border-start border-4 border-warning">
+                        <div class="fw-bold small text-dark mb-2"><i class="bi bi-graph-up-arrow text-warning me-1"></i>Kök Neden &amp; Ara İş Özeti ("Bu İşler Neden Çıktı?")</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach (var rc in rootCauseGroups)
+                            {
+                                <span class="badge bg-warning bg-opacity-10 text-dark border border-warning rounded-pill px-3 py-1.5" style="font-size: 0.74rem;">
+                                    <b>@RootCauseLabel(rc.Category):</b> @rc.Count olay
+                                    @(rc.TotalMins > 0 ? $"• {rc.TotalMins} dk" : "")
+                                    @(rc.TotalCost > 0 ? $"• {rc.TotalCost:N0} ₺" : "")
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+
                 @if (!events.Any())
                 {
                     <div class="card border-0 shadow-xs rounded-4 bg-white p-5 text-center text-muted">
                         <i class="bi bi-calendar2-check fs-1 text-primary opacity-50 d-block mb-2"></i>
-                        <h6 class="fw-bold text-dark">Ajanda şu an tertemiz</h6>
-                        <p class="small mb-0">Soldan bir iş şablonu ve T-0 tarihi seçerek programlanabilir ajandanızı başlatabilirsiniz.</p>
+                        <h6 class="fw-bold text-dark">Bu ajanda şu an tertemiz</h6>
+                        <p class="small mb-0">Soldan ister şablonsuz hızlı bir iş/arıza/masraf ekleyin, ister şablondan prosedürlü olay (T-0) başlatın.</p>
                     </div>
                 }
                 else
@@ -235,15 +454,24 @@
                         int evTotal = ev.Tasks.Count;
                         int evDone = ev.Tasks.Count(t => t.Status == "Tamamlandi" || t.Status == "Olumlu" || t.Status == "MazeretleGecildi");
                         bool hasNegative = ev.Tasks.Any(t => t.Status == "Olumsuz");
+                        bool hasDispatchAlert = ev.Tasks.Any(t => t.Status == "Bekliyor" && (t.DispatchStatus == "Gelemeyecek" || t.DispatchStatus == "Uzadi"));
+                        decimal evCost = ev.Tasks.Where(t => t.CostAmount.HasValue).Sum(t => t.CostAmount!.Value);
 
-                        <div class="card border-0 shadow-sm rounded-4 bg-white mb-3 overflow-hidden @(hasNegative ? "border-start border-4 border-danger" : (ev.Status == "Tamamlandi" ? "border-start border-4 border-success" : "border-start border-4 border-primary"))">
+                        <div class="card border-0 shadow-sm rounded-4 bg-white mb-3 overflow-hidden @(hasNegative || hasDispatchAlert ? "border-start border-4 border-danger" : (ev.IsAdHoc ? "border-start border-4 border-warning" : (ev.Status == "Tamamlandi" ? "border-start border-4 border-success" : "border-start border-4 border-primary")))">
                             <div class="card-header bg-white border-bottom p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <div>
                                     <div class="d-flex align-items-center gap-1.5 flex-wrap mb-1">
                                         <span class="badge @ModuleBadge(ev.TargetModule) rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">@ModuleLabel(ev.TargetModule)</span>
-                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">
-                                            T-0: @ev.AnchorDate.ToString("dd.MM.yyyy dddd")
-                                        </span>
+                                        @if (ev.IsAdHoc)
+                                        {
+                                            <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">⚡ Günlük Defter / Hızlı İşler</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger bg-opacity-10 text-danger border border-danger rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">
+                                                T-0: @ev.AnchorDate.ToString("dd.MM.yyyy dddd")
+                                            </span>
+                                        }
                                         @if (!string.IsNullOrWhiteSpace(ev.ReferenceLabel))
                                         {
                                             <span class="badge bg-light text-dark border rounded-pill px-2 py-0.5" style="font-size: 0.70rem;">
@@ -259,6 +487,12 @@
                                         <span class="badge bg-secondary bg-opacity-10 text-dark border rounded-pill px-2 py-0.5" style="font-size: 0.70rem;">
                                             @evDone / @evTotal Tamamlandı
                                         </span>
+                                        @if (evCost > 0)
+                                        {
+                                            <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">
+                                                💰 @evCost.ToString("N0") ₺
+                                            </span>
+                                        }
                                     </div>
                                     <h5 class="fw-bold text-dark mb-0">@ev.EventTitle</h5>
                                     @if (!string.IsNullOrWhiteSpace(ev.AssignedCrewSummary))
@@ -268,19 +502,24 @@
                                 </div>
 
                                 <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                                    <form method="post" action="/ProgramAgenda/RescheduleEvent" class="d-flex align-items-center gap-1 m-0">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="eventId" value="@ev.Id" />
-                                        <input type="hidden" name="module" value="@activeModule" />
-                                        <input type="date" name="newAnchorDate" value="@ev.AnchorDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: 132px; font-size: 0.72rem;" title="Ana tarihi (T-0) kaydırınca bekleyen tüm görevler otomatik kayar" />
-                                        <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;" title="T-0 tarihini güncelle ve bekleyen adımları kaydır">
-                                            <i class="bi bi-arrow-repeat"></i> Kaydır
-                                        </button>
-                                    </form>
+                                    @if (!ev.IsAdHoc)
+                                    {
+                                        <form method="post" action="/ProgramAgenda/RescheduleEvent" class="d-flex align-items-center gap-1 m-0">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="eventId" value="@ev.Id" />
+                                            <input type="hidden" name="module" value="@activeModule" />
+                                            <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                            <input type="date" name="newAnchorDate" value="@ev.AnchorDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: 132px; font-size: 0.72rem;" title="Ana tarihi (T-0) kaydırınca bekleyen tüm görevler otomatik kayar" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;" title="T-0 tarihini güncelle ve bekleyen adımları kaydır">
+                                                <i class="bi bi-arrow-repeat"></i> Kaydır
+                                            </button>
+                                        </form>
+                                    }
                                     <form method="post" action="/ProgramAgenda/DeleteEvent" class="m-0" onsubmit="return confirm('Bu olay ve alt görevleri kaldırılsın mı?');">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="eventId" value="@ev.Id" />
                                         <input type="hidden" name="module" value="@activeModule" />
+                                        <input type="hidden" name="referenceId" value="@selectedRefId" />
                                         <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0.5" style="font-size: 0.70rem;" title="Olayı Sil">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -294,10 +533,10 @@
                                         <thead class="table-light text-muted small">
                                             <tr>
                                                 <th class="ps-3" style="width: 135px;">Tarih &amp; Zaman</th>
-                                                <th>Görev / Kontrol &amp; Kurallar</th>
-                                                <th style="width: 155px;">Sorumlu</th>
+                                                <th>Görev / Kök Neden / Kanıt &amp; Masraf</th>
+                                                <th style="width: 165px;">Atanan &amp; Bildirim</th>
                                                 <th style="width: 120px;">Durum</th>
-                                                <th class="text-end pe-3" style="width: 220px;">İşlem / Sonuç</th>
+                                                <th class="text-end pe-3" style="width: 245px;">İşlem / Devir / Ödeme</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -307,23 +546,39 @@
                                                 bool isNeg = tk.Status == "Olumsuz";
                                                 bool isOverdue = !isDone && !isNeg && tk.DueDate.Date < DateTime.Today;
                                                 bool isToday = !isDone && !isNeg && tk.DueDate.Date == DateTime.Today;
+                                                bool isAbsence = !isDone && tk.DispatchStatus == "Gelemeyecek";
+                                                bool isExtended = !isDone && tk.DispatchStatus == "Uzadi";
 
-                                                string rowClass = isNeg ? "table-danger" : (isDone ? "table-success bg-opacity-10" : (isToday ? "table-warning bg-opacity-25" : (tk.IsAutoTriggeredByRule ? "table-info bg-opacity-25" : "")));
+                                                string rowClass = (isNeg || isAbsence) ? "table-danger"
+                                                    : (isExtended ? "table-warning"
+                                                    : (isDone ? "table-success bg-opacity-10"
+                                                    : (isToday ? "table-warning bg-opacity-25"
+                                                    : (tk.IsAutoTriggeredByRule ? "table-info bg-opacity-25" : ""))));
 
                                                 <tr class="@rowClass">
                                                     <td class="ps-3">
-                                                        <span class="badge @(tk.OffsetDays < 0 ? "bg-warning text-dark" : (tk.OffsetDays == 0 ? "bg-danger text-white" : "bg-success text-white")) rounded-pill px-2 py-0.5 mb-1">
-                                                            @OffsetText(tk.OffsetDays)
-                                                        </span>
+                                                        @if (!ev.IsAdHoc)
+                                                        {
+                                                            <span class="badge @(tk.OffsetDays < 0 ? "bg-warning text-dark" : (tk.OffsetDays == 0 ? "bg-danger text-white" : "bg-success text-white")) rounded-pill px-2 py-0.5 mb-1">
+                                                                @OffsetText(tk.OffsetDays)
+                                                            </span>
+                                                        }
+                                                        @if (tk.CarryOverCount > 0 && !isDone)
+                                                        {
+                                                            <div><span class="badge bg-warning text-dark border border-dark mb-1" style="font-size: 0.65rem;">🔁 Devreden (@tk.CarryOverCount. Gün)</span></div>
+                                                        }
                                                         <div class="fw-bold @(isOverdue ? "text-danger" : "text-dark")">@tk.DueDate.ToString("dd.MM.yyyy")</div>
-                                                        <small class="text-muted">@tk.DueDate.ToString("ddd") @(isOverdue ? "• Gecikti!" : (isToday ? "• BUGÜN" : ""))</small>
+                                                        <small class="text-muted">@tk.DueDate.ToString("ddd") @(isOverdue ? "• Gecikti!" : (isToday ? "• BUGÜN" : (tk.DueDate.Date == DateTime.Today.AddDays(1) ? "• YARIN" : "")))</small>
                                                     </td>
                                                     <td>
                                                         <div class="d-flex align-items-center gap-1 flex-wrap mb-0.5">
                                                             <span class="badge @(tk.StepType == "Kontrol" ? "bg-danger bg-opacity-10 text-danger border border-danger" : "bg-primary bg-opacity-10 text-primary border border-primary")" style="font-size: 0.66rem;">
                                                                 @(tk.StepType == "Kontrol" ? "Kontrol / Kapı" : "Görev")
                                                             </span>
-                                                            <span class="badge bg-light text-secondary border" style="font-size: 0.66rem;">@tk.CategoryName</span>
+                                                            @if (!string.IsNullOrWhiteSpace(tk.RootCauseCategory) && tk.RootCauseCategory != "NormalPlan")
+                                                            {
+                                                                <span class="badge bg-warning text-dark" style="font-size: 0.66rem;">🔍 @RootCauseLabel(tk.RootCauseCategory)</span>
+                                                            }
                                                             @if (tk.IsMandatoryGate)
                                                             {
                                                                 <span class="badge bg-dark text-warning" style="font-size: 0.66rem;"><i class="bi bi-shield-lock me-1"></i>Kritik Kapı</span>
@@ -332,8 +587,18 @@
                                                             {
                                                                 <span class="badge bg-info text-dark" style="font-size: 0.66rem;">⚡ Kural Üretti</span>
                                                             }
+                                                            @if (tk.DurationMinutes.HasValue)
+                                                            {
+                                                                <span class="badge bg-success bg-opacity-10 text-success border border-success" style="font-size: 0.66rem;">⏱️ @tk.DurationMinutes dk</span>
+                                                            }
                                                         </div>
+
                                                         <div class="fw-bold text-dark @(isDone ? "text-decoration-line-through text-muted" : "")">@tk.Title</div>
+
+                                                        @if (!string.IsNullOrWhiteSpace(tk.RootCauseNote))
+                                                        {
+                                                            <div class="small text-danger"><i class="bi bi-exclamation-diamond me-1"></i><b>Sebep:</b> @tk.RootCauseNote</div>
+                                                        }
                                                         @if (!string.IsNullOrWhiteSpace(tk.RequiredEquipmentOrAsset))
                                                         {
                                                             <div class="text-muted small"><i class="bi bi-tools me-1"></i><b>Gereken:</b> @tk.RequiredEquipmentOrAsset</div>
@@ -342,13 +607,55 @@
                                                         {
                                                             <div class="text-primary small"><i class="bi bi-thermometer-sun me-1"></i><b>İklim Kuralı:</b> @tk.WeatherConditionRule</div>
                                                         }
+                                                        @if (!string.IsNullOrWhiteSpace(tk.DispatchNote))
+                                                        {
+                                                            <div class="small text-danger fw-semibold"><i class="bi bi-megaphone-fill me-1"></i>@tk.DispatchNote</div>
+                                                        }
                                                         @if (!string.IsNullOrWhiteSpace(tk.ResultNote))
                                                         {
                                                             <div class="small text-secondary fst-italic mt-0.5"><i class="bi bi-chat-left-text me-1"></i>@tk.ResultNote</div>
                                                         }
+                                                        @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath) || !string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
+                                                        {
+                                                            <div class="d-flex gap-2 mt-1">
+                                                                @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath))
+                                                                {
+                                                                    <a href="@tk.BeforePhotoPath" target="_blank" class="badge bg-light text-dark border text-decoration-none">📷 Önce Foto</a>
+                                                                }
+                                                                @if (!string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
+                                                                {
+                                                                    <a href="@tk.AfterPhotoPath" target="_blank" class="badge bg-success bg-opacity-10 text-success border border-success text-decoration-none">📷 Bitiş Foto</a>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        @if (tk.CostAmount.HasValue && tk.CostAmount.Value > 0)
+                                                        {
+                                                            <div class="mt-1 d-flex align-items-center gap-1.5 flex-wrap">
+                                                                <span class="badge @(tk.PaymentStatus == "Odendi" ? "bg-success" : "bg-warning text-dark") rounded-pill" style="font-size: 0.68rem;">
+                                                                    💰 @tk.CostAmount.Value.ToString("N2") ₺ • @(tk.CostType == "OdemeTalimati" ? "Ödeme Talimatı" : (tk.CostType == "SahaKasasi" ? "Saha Kasası" : "Fatura"))
+                                                                    (@(tk.PaymentStatus == "Odendi" ? "Ödendi" : "Onay Bekliyor"))
+                                                                    @(!string.IsNullOrWhiteSpace(tk.PaymentRecipient) ? $" → {tk.PaymentRecipient}" : "")
+                                                                </span>
+                                                            </div>
+                                                        }
                                                     </td>
                                                     <td>
-                                                        <span class="badge bg-white text-dark border px-2 py-1">@tk.AssignedRoleName</span>
+                                                        <div class="fw-bold text-dark">@(!string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) ? tk.AssignedPersonOrTeam : tk.AssignedRoleName)</div>
+                                                        <div class="small text-muted" style="font-size: 0.70rem;">
+                                                            @tk.AssignedRoleName • @(tk.TeamType == "Taseron" ? "Taşeron" : "Kendi Ekibimiz")
+                                                        </div>
+                                                        @if (tk.DispatchStatus == "Gelemeyecek")
+                                                        {
+                                                            <span class="badge bg-danger text-white mt-0.5" style="font-size: 0.65rem;">🚫 Gelemeyecek!</span>
+                                                        }
+                                                        else if (tk.DispatchStatus == "Uzadi")
+                                                        {
+                                                            <span class="badge bg-warning text-dark mt-0.5" style="font-size: 0.65rem;">⏳ Uzadı / Bitmedi</span>
+                                                        }
+                                                        else if (tk.DispatchStatus == "KabulEdildi")
+                                                        {
+                                                            <span class="badge bg-success bg-opacity-10 text-success border border-success mt-0.5" style="font-size: 0.65rem;">👍 Görüldü</span>
+                                                        }
                                                     </td>
                                                     <td>
                                                         @if (tk.Status == "Olumlu")
@@ -375,30 +682,30 @@
                                                     <td class="text-end pe-3">
                                                         @if (!isDone && !isNeg)
                                                         {
-                                                            if (tk.RequiresResult)
-                                                            {
-                                                                <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                                            <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                                                @if (tk.RequiresResult)
+                                                                {
                                                                     <form method="post" action="/ProgramAgenda/UpdateTaskStatus" class="m-0">
                                                                         @Html.AntiForgeryToken()
                                                                         <input type="hidden" name="taskId" value="@tk.Id" />
                                                                         <input type="hidden" name="newStatus" value="Olumlu" />
                                                                         <input type="hidden" name="module" value="@activeModule" />
+                                                                        <input type="hidden" name="referenceId" value="@selectedRefId" />
                                                                         <button type="submit" class="btn btn-xs btn-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">👍 Olumlu</button>
                                                                     </form>
                                                                     <button type="button" class="btn btn-xs btn-danger rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;"
                                                                             onclick="submitNegativeOutcome(@tk.Id, '@tk.Title.Replace("'", "\\'")')">
                                                                         ⚠️ Olumsuz
                                                                     </button>
-                                                                </div>
-                                                            }
-                                                            else
-                                                            {
-                                                                <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                                                }
+                                                                else
+                                                                {
                                                                     <form method="post" action="/ProgramAgenda/UpdateTaskStatus" class="m-0">
                                                                         @Html.AntiForgeryToken()
                                                                         <input type="hidden" name="taskId" value="@tk.Id" />
                                                                         <input type="hidden" name="newStatus" value="Tamamlandi" />
                                                                         <input type="hidden" name="module" value="@activeModule" />
+                                                                        <input type="hidden" name="referenceId" value="@selectedRefId" />
                                                                         <button type="submit" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;">✓ Tamamla</button>
                                                                     </form>
                                                                     @if (tk.IsMandatoryGate)
@@ -408,8 +715,25 @@
                                                                             Mazeretle Geç
                                                                         </button>
                                                                     }
-                                                                </div>
-                                                            }
+                                                                }
+
+                                                                <!-- ŞEF HIZLI DEVİR & YENİDEN ATAMA -->
+                                                                <button type="button" class="btn btn-xs btn-outline-dark rounded-pill px-2 py-0.5" style="font-size: 0.68rem;"
+                                                                        title="Başka kişiye / ekibe devret"
+                                                                        onclick="submitReassignPerson(@tk.Id)">
+                                                                    👤 Devret
+                                                                </button>
+                                                                <form method="post" action="/ProgramAgenda/DispatchAction" class="m-0">
+                                                                    @Html.AntiForgeryToken()
+                                                                    <input type="hidden" name="taskId" value="@tk.Id" />
+                                                                    <input type="hidden" name="dispatchAction" value="ErtesiGuneDevret" />
+                                                                    <input type="hidden" name="module" value="@activeModule" />
+                                                                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                                    <button type="submit" class="btn btn-xs btn-outline-warning text-dark rounded-pill px-2 py-0.5" style="font-size: 0.68rem;" title="Ertesi güne bitmeyen iş olarak kaydır">
+                                                                        🔁 Yarına Devret
+                                                                    </button>
+                                                                </form>
+                                                            </div>
                                                         }
                                                         else
                                                         {
@@ -418,7 +742,20 @@
                                                                 <input type="hidden" name="taskId" value="@tk.Id" />
                                                                 <input type="hidden" name="newStatus" value="Bekliyor" />
                                                                 <input type="hidden" name="module" value="@activeModule" />
+                                                                <input type="hidden" name="referenceId" value="@selectedRefId" />
                                                                 <button type="submit" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">Geri Al</button>
+                                                            </form>
+                                                        }
+
+                                                        @if (tk.CostAmount.HasValue && tk.CostAmount.Value > 0 && tk.PaymentStatus != "Odendi")
+                                                        {
+                                                            <form method="post" action="/ProgramAgenda/UpdatePaymentStatus" class="m-0 d-inline ms-1">
+                                                                @Html.AntiForgeryToken()
+                                                                <input type="hidden" name="taskId" value="@tk.Id" />
+                                                                <input type="hidden" name="paymentStatus" value="Odendi" />
+                                                                <input type="hidden" name="module" value="@activeModule" />
+                                                                <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                                <button type="submit" class="btn btn-xs btn-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">💳 Ödendi Yap</button>
                                                             </form>
                                                         }
                                                     </td>
@@ -810,7 +1147,7 @@
                                 <small class="text-muted">@selectedTemplate.Description</small>
                             </div>
                             <div class="d-flex gap-2">
-                                <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda&templateId=@selectedTemplate.Id" class="btn btn-sm btn-success rounded-pill px-3 fw-bold text-white">
+                                <a href="/ProgramAgenda/Index?module=@activeModule&tab=agenda&templateId=@selectedTemplate.Id@refQuery" class="btn btn-sm btn-success rounded-pill px-3 fw-bold text-white">
                                     <i class="bi bi-calendar-plus me-1"></i>Bu Şablonla Tarih Planla
                                 </a>
                                 <form method="post" action="/ProgramAgenda/DeleteTemplate" class="m-0" onsubmit="return confirm('Şablon silinsin mi?');">
@@ -928,13 +1265,24 @@
     .qa-pill.active { background: #ffc107; color: #111; border-color: #ffc107; }
 </style>
 
-<!-- GİZLİ SONUÇ / MAZERET GÖNDERİM FORMU -->
+    <!-- GİZLİ SONUÇ / MAZERET / YENİDEN ATAMA GÖNDERİM FORMLARI -->
 <form id="outcomeSubmitForm" method="post" action="/ProgramAgenda/UpdateTaskStatus" style="display:none;">
     @Html.AntiForgeryToken()
     <input type="hidden" name="taskId" id="outTaskId" />
     <input type="hidden" name="newStatus" id="outNewStatus" />
     <input type="hidden" name="resultNote" id="outResultNote" />
     <input type="hidden" name="module" value="@activeModule" />
+    <input type="hidden" name="referenceId" value="@selectedRefId" />
+</form>
+
+<form id="reassignSubmitForm" method="post" action="/ProgramAgenda/DispatchAction" style="display:none;">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="taskId" id="reTaskId" />
+    <input type="hidden" name="dispatchAction" value="YenidenAta" />
+    <input type="hidden" name="reassignPerson" id="rePerson" />
+    <input type="hidden" name="note" id="reNote" />
+    <input type="hidden" name="module" value="@activeModule" />
+    <input type="hidden" name="referenceId" value="@selectedRefId" />
 </form>
 
 <script>
@@ -991,6 +1339,9 @@
     });
 
     document.addEventListener("DOMContentLoaded", function () {
+        if (new URLSearchParams(window.location.search).has("templateId")) {
+            switchAgendaEntryMode("template");
+        }
         previewScheduleDates();
         updateQaSummary();
     });
@@ -1178,5 +1529,32 @@
         document.getElementById("outNewStatus").value = "MazeretleGecildi";
         document.getElementById("outResultNote").value = note;
         document.getElementById("outcomeSubmitForm").submit();
+    }
+
+    function submitReassignPerson(taskId) {
+        var newPerson = prompt("Bu iş boştaki hangi kişi veya ekibe devredilsin?", "");
+        if (!newPerson || !newPerson.trim()) return;
+        var note = prompt("Varsa kısa devir notu (opsiyonel):", "");
+        document.getElementById("reTaskId").value = taskId;
+        document.getElementById("rePerson").value = newPerson.trim();
+        document.getElementById("reNote").value = note || "";
+        document.getElementById("reassignSubmitForm").submit();
+    }
+
+    function switchAgendaEntryMode(mode) {
+        var pQuick = document.getElementById("panelQuickTask");
+        var pTpl = document.getElementById("panelTemplateSchedule");
+        var bQuick = document.getElementById("btnModeQuick");
+        var bTpl = document.getElementById("btnModeTemplate");
+        if (!pQuick || !pTpl) return;
+
+        var isQuick = (mode === "quick");
+        pQuick.classList.toggle("d-none", !isQuick);
+        pTpl.classList.toggle("d-none", isQuick);
+
+        if (bQuick && bTpl) {
+            bQuick.className = "btn btn-sm rounded-pill fw-bold " + (isQuick ? "btn-warning text-dark" : "text-white");
+            bTpl.className = "btn btn-sm rounded-pill fw-bold " + (!isQuick ? "btn-primary text-white" : "text-white");
+        }
     }
 </script>

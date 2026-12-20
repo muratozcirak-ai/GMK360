@@ -719,6 +719,7 @@ using (var schemaScope = app.Services.CreateScope())
                     [AssignedCrewSummary] nvarchar(500) NULL,
                     [WeatherNote] nvarchar(120) NULL,
                     [Status] nvarchar(30) NOT NULL,
+                    [IsAdHoc] bit NOT NULL DEFAULT 0,
                     [CreatedAt] datetime2 NOT NULL,
                     [UpdatedAt] datetime2 NULL,
                     [IsDeleted] bit NOT NULL,
@@ -726,6 +727,9 @@ using (var schemaScope = app.Services.CreateScope())
                     CONSTRAINT [FK_ProgramAgendaEvents_ProgramAgendaTemplates_TemplateId] FOREIGN KEY ([TemplateId]) REFERENCES [dbo].[ProgramAgendaTemplates] ([Id]) ON DELETE SET NULL
                 );
             END
+            IF COL_LENGTH(N'dbo.ProgramAgendaEvents', N'IsAdHoc') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaEvents] ADD [IsAdHoc] bit NOT NULL DEFAULT 0;
+
             IF OBJECT_ID(N'dbo.ProgramAgendaTasks', N'U') IS NULL
             BEGIN
                 CREATE TABLE [dbo].[ProgramAgendaTasks] (
@@ -748,6 +752,20 @@ using (var schemaScope = app.Services.CreateScope())
                     [ResultNote] nvarchar(600) NULL,
                     [CompletedAt] datetime2 NULL,
                     [IsAutoTriggeredByRule] bit NOT NULL,
+                    [TeamType] nvarchar(30) NOT NULL DEFAULT N'KendiEkibimiz',
+                    [DispatchStatus] nvarchar(40) NOT NULL DEFAULT N'Atandi',
+                    [DispatchNote] nvarchar(400) NULL,
+                    [StartedAt] datetime2 NULL,
+                    [DurationMinutes] int NULL,
+                    [CarryOverCount] int NOT NULL DEFAULT 0,
+                    [RootCauseCategory] nvarchar(60) NULL,
+                    [RootCauseNote] nvarchar(400) NULL,
+                    [BeforePhotoPath] nvarchar(400) NULL,
+                    [AfterPhotoPath] nvarchar(400) NULL,
+                    [CostAmount] decimal(18,2) NULL,
+                    [CostType] nvarchar(40) NULL,
+                    [PaymentRecipient] nvarchar(150) NULL,
+                    [PaymentStatus] nvarchar(30) NULL,
                     [CreatedAt] datetime2 NOT NULL,
                     [UpdatedAt] datetime2 NULL,
                     [IsDeleted] bit NOT NULL,
@@ -756,6 +774,34 @@ using (var schemaScope = app.Services.CreateScope())
                     CONSTRAINT [FK_ProgramAgendaTasks_ProgramAgendaTemplateSteps_TemplateStepId] FOREIGN KEY ([TemplateStepId]) REFERENCES [dbo].[ProgramAgendaTemplateSteps] ([Id])
                 );
             END
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'TeamType') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [TeamType] nvarchar(30) NOT NULL DEFAULT N'KendiEkibimiz';
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'DispatchStatus') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [DispatchStatus] nvarchar(40) NOT NULL DEFAULT N'Atandi';
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'DispatchNote') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [DispatchNote] nvarchar(400) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'StartedAt') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [StartedAt] datetime2 NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'DurationMinutes') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [DurationMinutes] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'CarryOverCount') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [CarryOverCount] int NOT NULL DEFAULT 0;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'RootCauseCategory') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [RootCauseCategory] nvarchar(60) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'RootCauseNote') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [RootCauseNote] nvarchar(400) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'BeforePhotoPath') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [BeforePhotoPath] nvarchar(400) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'AfterPhotoPath') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [AfterPhotoPath] nvarchar(400) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'CostAmount') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [CostAmount] decimal(18,2) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'CostType') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [CostType] nvarchar(40) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'PaymentRecipient') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [PaymentRecipient] nvarchar(150) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'PaymentStatus') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [PaymentStatus] nvarchar(30) NULL;
         ");
         await GMK360.Web.Services.KmkGuideSeederService.EnsureKmkGuidesSeededAsync(schemaDb);
     }

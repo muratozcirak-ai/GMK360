@@ -129,6 +129,23 @@ namespace GMK360.Web.Services
             string newStatus,
             string? resultNote)
         {
+            return await CompleteTaskWithEvidenceAsync(
+                agencyId, taskId, newStatus, resultNote,
+                beforePhotoPath: null, afterPhotoPath: null,
+                costAmount: null, costType: null, paymentRecipient: null);
+        }
+
+        public async Task<(bool Success, string Message, List<ProgramAgendaTask> TriggeredTasks)> CompleteTaskWithEvidenceAsync(
+            int agencyId,
+            int taskId,
+            string newStatus,
+            string? resultNote,
+            string? beforePhotoPath,
+            string? afterPhotoPath,
+            decimal? costAmount,
+            string? costType,
+            string? paymentRecipient)
+        {
             var triggered = new List<ProgramAgendaTask>();
 
             var task = await _context.ProgramAgendaTasks
@@ -139,9 +156,35 @@ namespace GMK360.Web.Services
 
             task.Status = newStatus;
             if (resultNote != null) task.ResultNote = resultNote.Trim();
-            task.CompletedAt = (newStatus == "Tamamlandi" || newStatus == "Olumlu" || newStatus == "Olumsuz" || newStatus == "MazeretleGecildi")
-                ? DateTime.UtcNow
-                : null;
+            if (!string.IsNullOrWhiteSpace(beforePhotoPath)) task.BeforePhotoPath = beforePhotoPath;
+            if (!string.IsNullOrWhiteSpace(afterPhotoPath)) task.AfterPhotoPath = afterPhotoPath;
+
+            if (costAmount.HasValue && costAmount.Value > 0)
+            {
+                task.CostAmount = costAmount.Value;
+                task.CostType = string.IsNullOrWhiteSpace(costType) ? "SahaKasasi" : costType.Trim();
+                if (!string.IsNullOrWhiteSpace(paymentRecipient)) task.PaymentRecipient = paymentRecipient.Trim();
+                task.PaymentStatus = task.CostType == "OdemeTalimati" ? "OnayBekliyor" : (task.CostType == "SahaKasasi" ? "Odendi" : "Bekliyor");
+            }
+
+            bool isClosed = newStatus == "Tamamlandi" || newStatus == "Olumlu" || newStatus == "Olumsuz" || newStatus == "MazeretleGecildi";
+            if (isClosed)
+            {
+                var now = DateTime.UtcNow;
+                task.CompletedAt = now;
+                if (task.StartedAt.HasValue && !task.DurationMinutes.HasValue)
+                {
+                    task.DurationMinutes = Math.Max(1, (int)Math.Round((now - task.StartedAt.Value).TotalMinutes));
+                }
+                if (task.DispatchStatus == "Uzadi" || task.DispatchStatus == "Gelemeyecek" || task.DispatchStatus == "Atandi")
+                {
+                    task.DispatchStatus = "KabulEdildi";
+                }
+            }
+            else
+            {
+                task.CompletedAt = null;
+            }
             task.UpdatedAt = DateTime.UtcNow;
 
             // Karar & Dallanma Motoru: Olumlu / Olumsuz / Gecikti kurallarını çalıştır
@@ -173,6 +216,8 @@ namespace GMK360.Web.Services
                         AssignedPersonOrTeam = task.Event.AssignedCrewSummary,
                         ResultNote = $"Tetikleyen: '{task.Title}' -> {newStatus}. {rule.ActionNotes}",
                         Status = "Bekliyor",
+                        DispatchStatus = "Atandi",
+                        RootCauseCategory = task.RootCauseCategory ?? "ProsedurKurali",
                         IsAutoTriggeredByRule = true,
                         CreatedAt = DateTime.UtcNow
                     };
@@ -181,7 +226,6 @@ namespace GMK360.Web.Services
                 }
             }
 
-            // Olay altındaki tüm görevler tamamlandıysa olayı da tamamlandı say (olumsuz açık yoksa)
             await _context.SaveChangesAsync();
 
             var siblingStatuses = await _context.ProgramAgendaTasks
@@ -202,11 +246,198 @@ namespace GMK360.Web.Services
                 await _context.SaveChangesAsync();
             }
 
+            string durText = task.DurationMinutes.HasValue ? $" (Süre: {task.DurationMinutes.Value} dk)" : "";
             string msg = triggered.Count > 0
-                ? $"Durum '{newStatus}' olarak güncellendi ve kural gereği {triggered.Count} otomatik takip görevi takvime eklendi."
-                : $"Görev durumu '{newStatus}' olarak kaydedildi.";
+                ? $"Durum '{newStatus}' olarak güncellendi{durText} ve kural gereği {triggered.Count} otomatik takip görevi takvime eklendi."
+                : $"Görev durumu '{newStatus}' olarak kaydedildi{durText}.";
 
             return (true, msg, triggered);
+        }
+
+        public async Task<ProgramAgendaTask> CreateAdHocTaskAsync(
+            int agencyId,
+            DateTime dueDate,
+            string title,
+            string targetModule,
+            int? referenceId,
+            string? referenceLabel,
+            string? assignedRoleName,
+            string? assignedPersonOrTeam,
+            string? teamType,
+            string? stepType,
+            string? rootCauseCategory,
+            string? rootCauseNote,
+            decimal? costAmount,
+            string? costType,
+            string? paymentRecipient,
+            bool requiresResult)
+        {
+            string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
+            var targetDay = dueDate.Date;
+
+            // Aynı modül ve proje (ReferenceId) için açık bir şablonsuz defter konteyneri bul veya oluştur
+            var container = await _context.ProgramAgendaEvents
+                .FirstOrDefaultAsync(e =>
+                    e.AgencyId == agencyId &&
+                    !e.IsDeleted &&
+                    e.IsAdHoc &&
+                    e.TargetModule == mod &&
+                    e.ReferenceId == referenceId);
+
+            if (container == null)
+            {
+                container = new ProgramAgendaEvent
+                {
+                    AgencyId = agencyId,
+                    TemplateId = null,
+                    IsAdHoc = true,
+                    EventTitle = string.IsNullOrWhiteSpace(referenceLabel)
+                        ? "Günlük Hızlı İşler, Arıza & Masraf Defteri"
+                        : $"{referenceLabel.Trim()} — Günlük Saha & Masraf Defteri",
+                    TargetModule = mod,
+                    ReferenceId = referenceId,
+                    ReferenceLabel = referenceLabel?.Trim(),
+                    AnchorDate = targetDay,
+                    Status = "Aktif",
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.ProgramAgendaEvents.Add(container);
+                await _context.SaveChangesAsync();
+            }
+            else if (container.Status == "Tamamlandi")
+            {
+                container.Status = "Aktif";
+                container.UpdatedAt = DateTime.UtcNow;
+            }
+
+            string normalizedCostType = string.IsNullOrWhiteSpace(costType) ? "Yok" : costType.Trim();
+            decimal? cleanCost = (costAmount.HasValue && costAmount.Value > 0) ? costAmount.Value : null;
+            string? paymentStatus = cleanCost.HasValue
+                ? (normalizedCostType == "OdemeTalimati" ? "OnayBekliyor" : (normalizedCostType == "SahaKasasi" ? "Odendi" : "Bekliyor"))
+                : null;
+
+            var tk = new ProgramAgendaTask
+            {
+                EventId = container.Id,
+                TemplateStepId = null,
+                Title = title.Trim(),
+                OffsetDays = 0,
+                DueDate = targetDay,
+                CategoryName = (!string.IsNullOrWhiteSpace(rootCauseCategory) && rootCauseCategory != "NormalPlan") ? "AraIsAriza" : "Operasyon",
+                StepType = string.IsNullOrWhiteSpace(stepType) ? "Gorev" : stepType.Trim(),
+                IsMandatoryGate = false,
+                AssignedRoleName = string.IsNullOrWhiteSpace(assignedRoleName) ? "Saha Personeli" : assignedRoleName.Trim(),
+                AssignedPersonOrTeam = assignedPersonOrTeam?.Trim(),
+                TeamType = string.IsNullOrWhiteSpace(teamType) ? "KendiEkibimiz" : teamType.Trim(),
+                DispatchStatus = "Atandi",
+                RootCauseCategory = string.IsNullOrWhiteSpace(rootCauseCategory) ? "NormalPlan" : rootCauseCategory.Trim(),
+                RootCauseNote = rootCauseNote?.Trim(),
+                CostAmount = cleanCost,
+                CostType = cleanCost.HasValue ? normalizedCostType : null,
+                PaymentRecipient = cleanCost.HasValue ? paymentRecipient?.Trim() : null,
+                PaymentStatus = paymentStatus,
+                RequiresResult = requiresResult,
+                Status = "Bekliyor",
+                IsAutoTriggeredByRule = false,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _context.ProgramAgendaTasks.Add(tk);
+            await _context.SaveChangesAsync();
+            return tk;
+        }
+
+        public async Task<(bool Success, string Message)> UpdateTaskDispatchAsync(
+            int agencyId,
+            int taskId,
+            string dispatchAction,
+            string? note,
+            string? reassignPerson,
+            DateTime? rolloverDate,
+            string? beforePhotoPath)
+        {
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+
+            if (task == null) return (false, "Görev bulunamadı.");
+
+            string act = (dispatchAction ?? "").Trim();
+            string cleanNote = note?.Trim() ?? "";
+
+            if (act == "Kabul")
+            {
+                task.DispatchStatus = "KabulEdildi";
+                if (!string.IsNullOrWhiteSpace(cleanNote)) task.DispatchNote = cleanNote;
+                task.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return (true, $"'{task.Title}' görevini gördüğünüz ve başlayacağınız kaydedildi.");
+            }
+            if (act == "Gelemeyecek")
+            {
+                task.DispatchStatus = "Gelemeyecek";
+                task.DispatchNote = string.IsNullOrWhiteSpace(cleanNote) ? "Personel mazeret bildirdi" : cleanNote;
+                task.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return (true, $"Erken uyarı kaydedildi: Şantiye şefinin ekranına kırmızı 'Gelemeyecek' uyarısı düştü.");
+            }
+            if (act == "Basla")
+            {
+                task.StartedAt ??= DateTime.UtcNow;
+                task.DispatchStatus = "KabulEdildi";
+                if (!string.IsNullOrWhiteSpace(beforePhotoPath)) task.BeforePhotoPath = beforePhotoPath;
+                if (!string.IsNullOrWhiteSpace(cleanNote)) task.DispatchNote = cleanNote;
+                task.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return (true, $"'{task.Title}' başlatıldı (Başlangıç saati kaydedildi).");
+            }
+            if (act == "Uzadi")
+            {
+                task.DispatchStatus = "Uzadi";
+                task.DispatchNote = string.IsNullOrWhiteSpace(cleanNote) ? "Mesai saatinde tamamlanamadı / uzadı" : cleanNote;
+                task.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return (true, $"İş 'Mesai Bitmedi / Uzadı' olarak işaretlendi. Şef devredebilir veya ertesi güne aktarabilir.");
+            }
+            if (act == "YenidenAta")
+            {
+                if (string.IsNullOrWhiteSpace(reassignPerson))
+                    return (false, "Lütfen yeni atanacak kişi/ekip adını yazın.");
+                task.AssignedPersonOrTeam = reassignPerson.Trim();
+                task.DispatchStatus = "Atandi";
+                task.DispatchNote = $"[Yeni atama -> {task.AssignedPersonOrTeam}] {cleanNote}".Trim();
+                task.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return (true, $"Görev '{task.AssignedPersonOrTeam}' kişisine/ekibine devredildi.");
+            }
+            if (act == "ErtesiGuneDevret")
+            {
+                var nextDay = (rolloverDate ?? task.DueDate.AddDays(1)).Date;
+                if (nextDay <= task.DueDate.Date) nextDay = task.DueDate.Date.AddDays(1);
+                task.DueDate = nextDay;
+                task.CarryOverCount += 1;
+                task.DispatchStatus = "Atandi";
+                task.Status = "Bekliyor";
+                task.DispatchNote = $"[Dünden Devreden ({task.CarryOverCount}. gün)] {cleanNote}".Trim();
+                task.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return (true, $"Görev {nextDay:dd.MM.yyyy} tarihine 'Dünden Devreden ({task.CarryOverCount}. gün)' olarak aktarıldı.");
+            }
+
+            return (false, "Geçersiz işlem.");
+        }
+
+        public async Task<(bool Success, string Message)> UpdatePaymentStatusAsync(int agencyId, int taskId, string paymentStatus)
+        {
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+
+            if (task == null) return (false, "Görev bulunamadı.");
+            task.PaymentStatus = string.IsNullOrWhiteSpace(paymentStatus) ? "Odendi" : paymentStatus.Trim();
+            task.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return (true, $"Ödeme durumu '{task.PaymentStatus}' olarak güncellendi.");
         }
 
         public async Task<int> SeedSampleTemplatesForAgencyAsync(int agencyId)
