@@ -65,16 +65,19 @@ namespace GMK360.Web.Controllers
 
         private async Task<int> ResolveAgencyIdAsync()
         {
+            if (HttpContext?.Items["TenantAgencyId"] is int tenantAgencyId && tenantAgencyId > 0)
+                return tenantAgencyId;
+
             var userId = _userManager.GetUserId(User);
             if (!string.IsNullOrEmpty(userId))
             {
                 var consultant = await _context.AgencyConsultants
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(c => c.UserId == userId && !c.IsDeleted);
+                    .FirstOrDefaultAsync(c => c.UserId == userId && c.IsActive && !c.IsDeleted);
                 if (consultant != null && consultant.AgencyId > 0)
                     return consultant.AgencyId;
             }
-            var firstAgency = await _context.Agencies.AsNoTracking().OrderBy(a => a.Id).FirstOrDefaultAsync();
+            var firstAgency = await _context.Agencies.AsNoTracking().Where(a => !a.IsDeleted).OrderBy(a => a.Id).FirstOrDefaultAsync();
             return firstAgency?.Id ?? 1;
         }
 
@@ -146,6 +149,12 @@ namespace GMK360.Web.Controllers
                 ? projects.FirstOrDefault(p => p.Id == referenceId.Value)
                 : null;
 
+            if (selectedProject != null)
+            {
+                ViewData["ProjectId"] = selectedProject.Id;
+                ViewData["ProjectName"] = selectedProject.Name;
+            }
+
             ViewBag.Templates = templates;
             ViewBag.Events = events;
             ViewBag.DayTasks = dayTasks;
@@ -163,12 +172,12 @@ namespace GMK360.Web.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> CreateTemplate(string name, string moduleCategory, string? description)
+        public async Task<IActionResult> CreateTemplate(string name, string moduleCategory, string? description, string? module, int? referenceId)
         {
             if (string.IsNullOrWhiteSpace(name))
             {
                 TempData["ErrorMessage"] = "Lütfen şablon adını giriniz.";
-                return RedirectToAction(nameof(Index), new { tab = "templates" });
+                return RedirectToAction(nameof(Index), new { tab = "templates", module = module ?? "all", referenceId });
             }
 
             int agencyId = await ResolveAgencyIdAsync();
@@ -185,12 +194,12 @@ namespace GMK360.Web.Controllers
             _context.ProgramAgendaTemplates.Add(tpl);
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = $"'{tpl.Name}' prosedür şablonu oluşturuldu. Şimdi T-X / T=0 / T+Y adımlarını ekleyebilirsiniz.";
-            return RedirectToAction(nameof(Index), new { tab = "templates", templateId = tpl.Id });
+            TempData["SuccessMessage"] = $"'{tpl.Name}' kuralı oluşturuldu. Şimdi Soru-Cevap ile öncesi/sonrası davranışlarını ekleyebilirsiniz.";
+            return RedirectToAction(nameof(Index), new { tab = "templates", templateId = tpl.Id, module = module ?? "all", referenceId });
         }
 
         [HttpPost]
-        public async Task<IActionResult> DeleteTemplate(int templateId)
+        public async Task<IActionResult> DeleteTemplate(int templateId, string? module, int? referenceId)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var tpl = await _context.ProgramAgendaTemplates.FirstOrDefaultAsync(t => t.Id == templateId && t.AgencyId == agencyId && !t.IsDeleted);
@@ -199,9 +208,9 @@ namespace GMK360.Web.Controllers
                 tpl.IsDeleted = true;
                 tpl.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
-                TempData["SuccessMessage"] = $"'{tpl.Name}' şablonu kaldırıldı.";
+                TempData["SuccessMessage"] = $"'{tpl.Name}' kuralı kaldırıldı.";
             }
-            return RedirectToAction(nameof(Index), new { tab = "templates" });
+            return RedirectToAction(nameof(Index), new { tab = "templates", module = module ?? "all", referenceId });
         }
 
         [HttpPost]
@@ -221,7 +230,9 @@ namespace GMK360.Web.Controllers
             string? negativeRuleTitle,
             string? negativeRuleActionType,
             int? negativeRuleOffsetDays,
-            string? negativeRuleRoleName)
+            string? negativeRuleRoleName,
+            string? module,
+            int? referenceId)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var tpl = await _context.ProgramAgendaTemplates
@@ -232,7 +243,7 @@ namespace GMK360.Web.Controllers
             if (string.IsNullOrWhiteSpace(title))
             {
                 TempData["ErrorMessage"] = "Adım açıklaması boş bırakılamaz.";
-                return RedirectToAction(nameof(Index), new { tab = "templates", templateId });
+                return RedirectToAction(nameof(Index), new { tab = "templates", templateId, module = module ?? "all", referenceId });
             }
 
             int nextOrder = tpl.Steps.Any() ? tpl.Steps.Max(s => s.StepOrder) + 1 : 1;
@@ -270,12 +281,12 @@ namespace GMK360.Web.Controllers
             _context.ProgramAgendaTemplateSteps.Add(step);
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = $"'{step.Title}' ({(offsetDays < 0 ? $"T{offsetDays}" : offsetDays == 0 ? "T=0" : $"T+{offsetDays}")}) adımı şablona eklendi.";
-            return RedirectToAction(nameof(Index), new { tab = "templates", templateId });
+            TempData["SuccessMessage"] = $"'{step.Title}' ({(offsetDays < 0 ? $"T{offsetDays}" : offsetDays == 0 ? "T=0" : $"T+{offsetDays}")}) kurala eklendi.";
+            return RedirectToAction(nameof(Index), new { tab = "templates", templateId, module = module ?? "all", referenceId });
         }
 
         [HttpPost]
-        public async Task<IActionResult> DeleteTemplateStep(int stepId, int templateId)
+        public async Task<IActionResult> DeleteTemplateStep(int stepId, int templateId, string? module, int? referenceId)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var step = await _context.ProgramAgendaTemplateSteps
@@ -287,20 +298,20 @@ namespace GMK360.Web.Controllers
                 step.IsDeleted = true;
                 step.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
-                TempData["SuccessMessage"] = "Adım şablondan çıkarıldı.";
+                TempData["SuccessMessage"] = "Adım kuraldan çıkarıldı.";
             }
-            return RedirectToAction(nameof(Index), new { tab = "templates", templateId });
+            return RedirectToAction(nameof(Index), new { tab = "templates", templateId, module = module ?? "all", referenceId });
         }
 
         [HttpPost]
-        public async Task<IActionResult> SeedSamples()
+        public async Task<IActionResult> SeedSamples(string? module, int? referenceId)
         {
             int agencyId = await ResolveAgencyIdAsync();
             int added = await _agendaService.SeedSampleTemplatesForAgencyAsync(agencyId);
             TempData["SuccessMessage"] = added > 0
-                ? $"{added} adet örnek prosedür şablonu (Beton Dökümü, Grobeton/Demir, Genel Kurul, Kiracı Takibi) şablon kütüphanenize eklendi."
-                : "Örnek şablonlar zaten kütüphanenizde mevcut.";
-            return RedirectToAction(nameof(Index), new { tab = "templates" });
+                ? $"{added} adet örnek prosedür (Beton Dökümü, Grobeton/Demir, Genel Kurul, Kiracı Takibi) kural merkezine eklendi."
+                : "Örnek kurallar zaten mevcut.";
+            return RedirectToAction(nameof(Index), new { tab = "templates", module = module ?? "all", referenceId });
         }
 
         [HttpPost]
