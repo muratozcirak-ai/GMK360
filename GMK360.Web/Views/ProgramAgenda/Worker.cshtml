@@ -6,10 +6,13 @@
 
     var tasks = ViewBag.Tasks as List<ProgramAgendaTask> ?? new List<ProgramAgendaTask>();
     var projects = ViewBag.Projects as List<ConstructionProject> ?? new List<ConstructionProject>();
+    var myObservations = ViewBag.MyObservations as List<ProgramAgendaSiteObservation> ?? new List<ProgramAgendaSiteObservation>();
     string personFilter = ViewBag.PersonFilter as string ?? "";
     int? referenceId = ViewBag.ReferenceId as int?;
     string viewDay = ViewBag.ViewDay as string ?? "upcoming";
     string workerName = ViewBag.WorkerDisplayName as string ?? "Saha Personeli";
+    bool isLockedPersonal = ViewBag.IsLockedPersonalPwa is bool lp && lp;
+    bool canReturnToChiefDesk = ViewBag.CanReturnToChiefDesk is bool cr && cr;
 
     DateTime today = DateTime.Today;
     DateTime tomorrow = today.AddDays(1);
@@ -26,13 +29,21 @@
                 <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.70rem;">
                     <i class="bi bi-phone-fill me-1"></i>SAHA PERSONELİ &amp; TAŞERON PWA
                 </span>
-                <h5 class="fw-bold mb-0 mt-1">Günlük &amp; Yarınki İşlerim</h5>
+                <h5 class="fw-bold mb-0 mt-1">Kişisel Saha Ajandam</h5>
                 <small class="text-white-50">@workerName • @today.ToString("dd.MM.yyyy dddd")</small>
             </div>
-            <a href="/ProgramAgenda/Index@(referenceId.HasValue ? $"?module=Santiye&referenceId={referenceId}" : "")"
-               class="btn btn-sm btn-outline-light rounded-pill px-3 fw-bold">
-                <i class="bi bi-arrow-left me-1"></i>Şef Masası
-            </a>
+            <div class="d-flex gap-1.5 flex-wrap">
+                <button type="button" class="btn btn-sm btn-warning text-dark rounded-pill px-3 fw-bold" data-bs-toggle="collapse" data-bs-target="#newObsCollapse">
+                    📸 Saha Tespiti / Öneri Bildir
+                </button>
+                @if (canReturnToChiefDesk)
+                {
+                    <a href="/ProgramAgenda/Index@(referenceId.HasValue ? $"?module=Santiye&referenceId={referenceId}" : "")"
+                       class="btn btn-sm btn-outline-light rounded-pill px-3 fw-bold">
+                        <i class="bi bi-arrow-left me-1"></i>Şef Defteri
+                    </a>
+                }
+            </div>
         </div>
 
         <div class="d-flex gap-2 flex-wrap small">
@@ -56,13 +67,96 @@
         </div>
     }
 
+    <!-- İSG / YAPI DENETİM / USTA: SAHADAN FOTOĞRAFLI TESPİT / ÖNERİ / ACİL KARAR GÖNDERİMİ -->
+    <div class="collapse mb-3" id="newObsCollapse">
+        <form method="post" action="/ProgramAgenda/SubmitSiteObservation" enctype="multipart/form-data" class="card border-warning border-2 shadow-sm rounded-4 bg-white p-3">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="personFilter" value="@personFilter" />
+            <input type="hidden" name="returnTo" value="worker" />
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold text-dark mb-0">📸 Sahadan Tespit, İSG Açığı veya Öneri Bildir</h6>
+                <span class="badge bg-info bg-opacity-10 text-primary border">Asıl deftere doğrudan düşmez, Şefe onay/iş adayı gider</span>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-md-3">
+                    <label class="form-label fw-bold small mb-1">Kim Bildiriyor?</label>
+                    <select name="reporterRole" class="form-select form-select-sm">
+                        <option value="ISG">İSG Uzmanı</option>
+                        <option value="YapiDenetim">Yapı Denetim</option>
+                        <option value="Usta">Saha Usta / Personel</option>
+                        <option value="EkipBasi">Taşeron Ekip Başı</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label fw-bold small mb-1">Konu Türü</label>
+                    <select name="category" class="form-select form-select-sm">
+                        <option value="ISGRiski">İSG Açığı / Bariyer / Bant</option>
+                        <option value="KaliteHata">İmalat Hatası / Düzeltme</option>
+                        <option value="MalzemeEksik">Malzeme Eksikliği</option>
+                        <option value="Oneri">Saha Önerisi</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label fw-bold small mb-1">Şantiye</label>
+                    <select name="referenceId" class="form-select form-select-sm">
+                        <option value="">Genel / Seçiniz</option>
+                        @foreach (var pr in projects)
+                        {
+                            if (referenceId == pr.Id) { <option value="@pr.Id" selected="selected">@pr.Name</option> }
+                            else { <option value="@pr.Id">@pr.Name</option> }
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label fw-bold small mb-1">Aciliyet</label>
+                    <select name="urgency" class="form-select form-select-sm">
+                        <option value="Normal">Normal</option>
+                        <option value="Acil">Acil (Bugün Çözülmeli)</option>
+                        <option value="Durdurma">⛔ Çok Acil / İş Durdurma</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-md-4">
+                    <input type="text" name="locationNote" class="form-control form-control-sm" placeholder="Neresi? (ör. A Blok 3. Kat Asansör Önü)" />
+                </div>
+                <div class="col-md-8">
+                    <input type="text" name="description" class="form-control form-control-sm fw-semibold" placeholder="Tespit / düzeltme talebi / malzeme eksiğini yazın..." required />
+                </div>
+            </div>
+            <div class="row g-2 align-items-center">
+                <div class="col-md-5">
+                    <input type="file" name="observationPhoto" accept="image/*" capture="environment" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check m-0">
+                        <input class="form-check-input" type="checkbox" name="sendToMeetingNow" value="true" id="obsToMeetingChk" />
+                        <label class="form-check-label small fw-bold text-danger" for="obsToMeetingChk">🏛️ Acil Patron / Karar Masasına da Aç</label>
+                    </div>
+                </div>
+                <div class="col-md-3 d-grid">
+                    <button type="submit" class="btn btn-sm btn-warning text-dark rounded-pill fw-bold">Şefe Gönder</button>
+                </div>
+            </div>
+        </form>
+    </div>
+
     <!-- FİLTRE ÇUBUĞU -->
     <form method="get" action="/ProgramAgenda/Worker" class="card border-0 shadow-xs rounded-4 bg-white p-3 mb-3">
         <div class="row g-2 align-items-end">
-            <div class="col-6 col-md-4">
-                <label class="form-label fw-bold small mb-1">Adın / Ekip / Rol</label>
-                <input type="text" name="person" value="@personFilter" class="form-control form-control-sm" placeholder="Örn: Ahmet, Kalıpçı, İSG..." />
-            </div>
+            @if (!isLockedPersonal)
+            {
+                <div class="col-6 col-md-4">
+                    <label class="form-label fw-bold small mb-1">Kişi / Ekip Başı (Şef Testi)</label>
+                    <input type="text" name="person" value="@personFilter" class="form-control form-control-sm" placeholder="Örn: Ahmet, Kalıpçı, İSG..." />
+                </div>
+            }
+            else
+            {
+                <div class="col-12 col-md-4">
+                    <span class="badge bg-light text-dark border py-2 px-3 w-100 text-start">🔒 Sadece size atanan işler listelenir</span>
+                </div>
+            }
             <div class="col-6 col-md-4">
                 <label class="form-label fw-bold small mb-1">Şantiye</label>
                 <select name="referenceId" class="form-select form-select-sm">
@@ -209,20 +303,39 @@
                             <div class="small text-danger fst-italic mb-2"><i class="bi bi-chat-dots me-1"></i>@tk.DispatchNote</div>
                         }
 
-                        @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath) || !string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
+                        @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath) || !string.IsNullOrWhiteSpace(tk.AfterPhotoPath) || !string.IsNullOrWhiteSpace(tk.FieldQuestionPhotoPath))
                         {
-                            <div class="d-flex gap-2 mb-2">
+                            <div class="d-flex gap-2 mb-2 flex-wrap">
                                 @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath))
                                 {
                                     <a href="@tk.BeforePhotoPath" target="_blank" class="badge bg-light text-dark border text-decoration-none p-2">
-                                        <i class="bi bi-image me-1"></i>Başlangıç Fotoğrafı
+                                        <i class="bi bi-image me-1"></i>Başlangıç / Tespit Foto
                                     </a>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
                                 {
                                     <a href="@tk.AfterPhotoPath" target="_blank" class="badge bg-success bg-opacity-10 text-success border border-success text-decoration-none p-2">
-                                        <i class="bi bi-camera-fill me-1"></i>Bitiş Kanıt Fotoğrafı
+                                        <i class="bi bi-camera-fill me-1"></i>Bitiş Kanıt Foto
                                     </a>
+                                }
+                                @if (tk.ChefReviewed)
+                                {
+                                    <span class="badge bg-success text-white rounded-pill p-2">👁️ Şef Fotoğrafı Gördü</span>
+                                }
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(tk.FieldQuestionNote))
+                        {
+                            <div class="p-2 rounded-3 @(tk.FieldIssueStatus == "CevapBekliyor" ? "bg-danger bg-opacity-10 border border-danger" : "bg-info bg-opacity-10 border border-info") small mb-2">
+                                <div><b>💬 Şefe İletilen Mesaj:</b> @tk.FieldQuestionNote</div>
+                                @if (!string.IsNullOrWhiteSpace(tk.ChefReplyNote))
+                                {
+                                    <div class="text-primary fw-bold mt-1">↳ Şef Cevabı: @tk.ChefReplyNote</div>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger text-white mt-1">Şef cevabı bekleniyor...</span>
                                 }
                             </div>
                         }
@@ -254,9 +367,35 @@
 
                                     <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill fw-bold"
                                             onclick="submitWorkerQuickNote(@tk.Id, 'Uzadi', 'Neden mesai saatinde bitmedi / ne kadar kaldı?')">
-                                        ⏳ Bitmedi / Uzadı
+                                        ⏳ Yarım Kaldı / Uzadı
+                                    </button>
+
+                                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold"
+                                            data-bs-toggle="collapse" data-bs-target="#issueCollapse_@tk.Id">
+                                        💬 Malzeme Yok / Soru Sor
                                     </button>
                                 </div>
+
+                                <!-- İŞ BAŞLAMADAN VEYA SIRASINDA KARŞILIKLI İLETİŞİM (MALZEME YOK / HATA VAR) -->
+                                <form method="post" action="/ProgramAgenda/SubmitFieldQuestion" enctype="multipart/form-data"
+                                      class="collapse p-2 rounded-3 bg-light border" id="issueCollapse_@tk.Id">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="taskId" value="@tk.Id" />
+                                    <input type="hidden" name="returnTo" value="worker" />
+                                    <input type="hidden" name="personFilter" value="@personFilter" />
+                                    <input type="hidden" name="referenceId" value="@referenceId" />
+                                    <div class="row g-1.5 align-items-center">
+                                        <div class="col-md-6">
+                                            <input type="text" name="questionNote" class="form-control form-control-sm" placeholder="Örn: Malzeme gelmedi / zemin hatalı, cevap bekliyorum..." required />
+                                        </div>
+                                        <div class="col-md-4">
+                                            <input type="file" name="issuePhoto" accept="image/*" capture="environment" class="form-control form-control-sm" />
+                                        </div>
+                                        <div class="col-md-2 d-grid">
+                                            <button type="submit" class="btn btn-sm btn-primary rounded-pill fw-bold">Şefe Sor</button>
+                                        </div>
+                                    </div>
+                                </form>
 
                                 <!-- BAŞLA (ÖNCE FOTO İLE) -->
                                 @if (!tk.StartedAt.HasValue)
@@ -293,8 +432,8 @@
                                             <input type="file" name="afterPhoto" accept="image/*" capture="environment" class="form-control form-control-sm" />
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="small fw-bold text-dark d-block mb-1">Kapanış Notu</label>
-                                            <input type="text" name="resultNote" class="form-control form-control-sm" placeholder="Yapılan iş özeti..." />
+                                            <label class="small fw-bold text-dark d-block mb-1">Not &amp; Şefe Öneri</label>
+                                            <input type="text" name="resultNote" class="form-control form-control-sm" placeholder="Bitti özeti veya öneriniz..." />
                                         </div>
                                         <div class="col-md-3">
                                             @if (tk.RequiresResult)
@@ -318,6 +457,27 @@
                     </div>
                 </div>
             }
+        </div>
+    }
+    @if (myObservations.Any())
+    {
+        <div class="card border-0 shadow-xs rounded-4 bg-white p-3 mt-3">
+            <h6 class="fw-bold text-dark small mb-2">📸 Gönderdiğim Saha Tespitleri (@myObservations.Count)</h6>
+            <div class="list-group list-group-flush">
+                @foreach (var mo in myObservations)
+                {
+                    <div class="list-group-item px-0 py-1.5 d-flex justify-content-between align-items-center gap-2 small">
+                        <div class="text-truncate">
+                            <span class="badge bg-light text-dark border me-1">@mo.Urgency</span>
+                            <b>@mo.Description</b>
+                            <span class="text-muted">(@mo.LocationNote)</span>
+                        </div>
+                        <span class="badge @(mo.Status == "DeftereAlindi" ? "bg-success" : (mo.Status == "KararMasasinda" ? "bg-warning text-dark" : "bg-secondary")) rounded-pill">
+                            @(mo.Status == "DeftereAlindi" ? "✓ Şef Deftere Aldı" : (mo.Status == "KararMasasinda" ? "🏛️ Karar Masasında" : "⏳ Şef Onayı Bekliyor"))
+                        </span>
+                    </div>
+                }
+            </div>
         </div>
     }
 </div>

@@ -91,6 +91,9 @@ namespace GMK360.Core.Entities.ProgramAgenda
         [MaxLength(10)]
         public string? ScheduledTime { get; set; }
 
+        // İsteğe bağlı alt prosedür / zincirleme kural bağlantısı (örn. "Demir teste gönderilecek" kendi alt şablonunu tetikleyebilir)
+        public int? LinkedSubTemplateId { get; set; }
+
         public virtual ICollection<ProgramAgendaStepRule> Rules { get; set; } = new List<ProgramAgendaStepRule>();
     }
 
@@ -315,6 +318,28 @@ namespace GMK360.Core.Entities.ProgramAgenda
         public string? AssignedTargetType { get; set; }
 
         public int? AssignedTargetId { get; set; }
+
+        // Şefin bitiş/öneri fotoğrafını görüp onaylaması
+        public bool ChefReviewed { get; set; } = false;
+        public DateTime? ChefReviewedAt { get; set; }
+
+        // İş bitmeden sahadan gelen karşılıklı iletişim (malzeme yok / hata var / soru)
+        [MaxLength(30)]
+        public string? FieldIssueStatus { get; set; } // null, "CevapBekliyor", "Cevaplandi"
+
+        [MaxLength(500)]
+        public string? FieldQuestionNote { get; set; }
+
+        [MaxLength(400)]
+        public string? FieldQuestionPhotoPath { get; set; }
+
+        [MaxLength(500)]
+        public string? ChefReplyNote { get; set; }
+
+        public DateTime? ChefRepliedAt { get; set; }
+
+        // Toplantı & Karar Masası bağlantısı (AgendaRecord.Id)
+        public int? LinkedMeetingRecordId { get; set; }
     }
 
     /// <summary>
@@ -343,5 +368,50 @@ namespace GMK360.Core.Entities.ProgramAgenda
 
         [MaxLength(128)]
         public string? AssigneeUserId { get; set; }
+    }
+
+    /// <summary>
+    /// İSG Uzmanı, Yapı Denetim veya Saha Ustasının asıl deftere yazmadan sahada gezerken
+    /// fotoğraflayıp Şefe / Patrona veya Karar Masasına gönderdiği tespit ve uygunsuzluk bildirimi.
+    /// </summary>
+    public class ProgramAgendaSiteObservation : BaseEntity
+    {
+        public int AgencyId { get; set; }
+
+        public int? ReferenceId { get; set; }
+
+        [Required]
+        [MaxLength(120)]
+        public string ReportedByName { get; set; } = "";
+
+        [Required]
+        [MaxLength(40)]
+        public string ReporterRole { get; set; } = "ISG"; // "ISG", "YapiDenetim", "Usta", "EkipBasi"
+
+        [Required]
+        [MaxLength(40)]
+        public string Category { get; set; } = "ISGRiski"; // "ISGRiski", "KaliteHata", "MalzemeEksik", "Oneri"
+
+        [MaxLength(160)]
+        public string? LocationNote { get; set; }
+
+        [Required]
+        [MaxLength(600)]
+        public string Description { get; set; } = "";
+
+        [MaxLength(400)]
+        public string? PhotoPath { get; set; }
+
+        [Required]
+        [MaxLength(30)]
+        public string Urgency { get; set; } = "Normal"; // "Normal", "Acil", "Durdurma"
+
+        [Required]
+        [MaxLength(30)]
+        public string Status { get; set; } = "Bekliyor"; // "Bekliyor", "DeftereAlindi", "KararMasasinda", "Reddedildi"
+
+        public int? ConvertedTaskId { get; set; }
+
+        public int? LinkedMeetingRecordId { get; set; }
     }
 }

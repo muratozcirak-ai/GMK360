@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using GMK360.Core.Entities.Construction;
 using GMK360.Core.Entities.ProgramAgenda;
 using GMK360.Data.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -70,19 +71,40 @@ namespace GMK360.Web.Services
                 CreatedAt = DateTime.UtcNow
             };
 
+            var visited = new HashSet<int>();
+            await AppendTemplateStepsRecursiveAsync(
+                agencyId, ev, template, anchorDay, assignedCrewSummary, roleMap, visited, depth: 0);
+
+            _context.ProgramAgendaEvents.Add(ev);
+            await _context.SaveChangesAsync();
+            return ev;
+        }
+
+        private async Task AppendTemplateStepsRecursiveAsync(
+            int agencyId,
+            ProgramAgendaEvent ev,
+            ProgramAgendaTemplate template,
+            DateTime baseDate,
+            string? assignedCrewSummary,
+            Dictionary<string, ProgramAgendaRoleAssignment> roleMap,
+            HashSet<int> visitedTemplateIds,
+            int depth)
+        {
+            if (depth > 2 || !visitedTemplateIds.Add(template.Id))
+                return;
+
             foreach (var step in template.Steps.OrderBy(s => s.OffsetDays).ThenBy(s => s.StepOrder))
             {
                 roleMap.TryGetValue((step.DefaultRoleName ?? "").Trim(), out var mappedRole);
-                string? resolvedPerson = mappedRole != null
-                    ? mappedRole.AssigneeName
-                    : (step.OffsetDays == 0 ? assignedCrewSummary?.Trim() : assignedCrewSummary?.Trim());
+                string? resolvedPerson = mappedRole != null ? mappedRole.AssigneeName : assignedCrewSummary?.Trim();
+                DateTime stepDueDate = baseDate.AddDays(step.OffsetDays);
 
                 ev.Tasks.Add(new ProgramAgendaTask
                 {
                     TemplateStepId = step.Id,
-                    Title = step.Title,
-                    OffsetDays = step.OffsetDays,
-                    DueDate = anchorDay.AddDays(step.OffsetDays),
+                    Title = depth == 0 ? step.Title : $"↳ {step.Title}",
+                    OffsetDays = (int)(stepDueDate.Date - ev.AnchorDate.Date).TotalDays,
+                    DueDate = stepDueDate,
                     CategoryName = step.CategoryName,
                     StepType = step.StepType,
                     IsMandatoryGate = step.IsMandatoryGate,
@@ -99,14 +121,22 @@ namespace GMK360.Web.Services
                     IsOvertime = ComputeIsOvertime(step.ScheduledTime),
                     ReminderMinutesBefore = (step.IsMandatoryGate || step.RequiresResult) ? 1440 : null,
                     Status = "Bekliyor",
-                    IsAutoTriggeredByRule = false,
+                    IsAutoTriggeredByRule = depth > 0,
                     CreatedAt = DateTime.UtcNow
                 });
-            }
 
-            _context.ProgramAgendaEvents.Add(ev);
-            await _context.SaveChangesAsync();
-            return ev;
+                if (step.LinkedSubTemplateId.HasValue && step.LinkedSubTemplateId.Value > 0 && !visitedTemplateIds.Contains(step.LinkedSubTemplateId.Value))
+                {
+                    var subTpl = await _context.ProgramAgendaTemplates
+                        .Include(t => t.Steps.Where(s => !s.IsDeleted))
+                        .FirstOrDefaultAsync(t => t.Id == step.LinkedSubTemplateId.Value && t.AgencyId == agencyId && !t.IsDeleted);
+                    if (subTpl != null)
+                    {
+                        await AppendTemplateStepsRecursiveAsync(
+                            agencyId, ev, subTpl, stepDueDate, assignedCrewSummary, roleMap, visitedTemplateIds, depth + 1);
+                    }
+                }
+            }
         }
 
         private static string? NormalizeTime(string? scheduledTime)
@@ -304,6 +334,19 @@ namespace GMK360.Web.Services
             return (true, msg, triggered);
         }
 
+        private static List<string> ExtractStemTokens(string text, System.Globalization.CultureInfo tr)
+        {
+            var stopWords = new HashSet<string> { "ve", "ile", "için", "yapılacak", "yapilacak", "başlanacak", "baslanacak", "edilecek", "kontrol", "prosedürü", "proseduru", "kapsamlı", "kapsamli" };
+            return (text ?? "")
+                .ToLower(tr)
+                .Split(new[] { ' ', '-', '/', ',', '.', '(', ')', '&', '+' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(w => w.Trim())
+                .Where(w => w.Length >= 3 && !stopWords.Contains(w))
+                .Select(w => w.Length > 5 ? w.Substring(0, 5) : (w.Length >= 4 ? w.Substring(0, 4) : w))
+                .Distinct()
+                .ToList();
+        }
+
         private async Task<ProgramAgendaTemplate?> FindMatchingTemplateAsync(int agencyId, string title, string module)
         {
             if (string.IsNullOrWhiteSpace(title)) return null;
@@ -319,6 +362,8 @@ namespace GMK360.Web.Services
             var withSteps = templates.Where(t => t.Steps.Any()).ToList();
             if (!withSteps.Any()) return null;
 
+            var titleStems = ExtractStemTokens(cleanTitle, tr);
+
             return withSteps
                 .Select(t =>
                 {
@@ -328,7 +373,18 @@ namespace GMK360.Web.Services
                     bool ruleContainsTitle = coreName.Length >= 4 && cleanTitle.Length >= 5 && coreName.Contains(cleanTitle);
                     bool moduleMatch = string.Equals(t.ModuleCategory, module, StringComparison.OrdinalIgnoreCase);
 
-                    int score = exactMatch ? 100 : (titleContainsRule ? 60 : (ruleContainsTitle ? 30 : 0));
+                    int score = exactMatch ? 100 : (titleContainsRule ? 70 : (ruleContainsTitle ? 45 : 0));
+
+                    if (score == 0 && titleStems.Any())
+                    {
+                        var ruleStems = ExtractStemTokens(coreName, tr);
+                        int commonStems = titleStems.Count(ts => ruleStems.Any(rs => rs == ts || (rs.Length >= 4 && ts.Length >= 4 && (rs.StartsWith(ts) || ts.StartsWith(rs)))));
+                        if (commonStems >= 2)
+                            score = 55;
+                        else if (commonStems == 1 && titleStems.Any(ts => ts.Length >= 5 && ruleStems.Contains(ts)))
+                            score = 35;
+                    }
+
                     if (score > 0 && moduleMatch) score += 20;
                     return new { Template = t, Score = score };
                 })
@@ -668,6 +724,243 @@ namespace GMK360.Web.Services
             task.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             return (true, $"Ödeme durumu '{task.PaymentStatus}' olarak güncellendi.");
+        }
+
+        public async Task<(bool Success, string Message)> SubmitFieldQuestionAsync(int agencyId, int taskId, string questionNote, string? photoPath)
+        {
+            if (string.IsNullOrWhiteSpace(questionNote))
+                return (false, "Lütfen malzeme eksiği, hata veya sorunuzu yazın.");
+
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+            if (task == null) return (false, "Görev bulunamadı.");
+
+            task.FieldIssueStatus = "CevapBekliyor";
+            task.FieldQuestionNote = questionNote.Trim();
+            if (!string.IsNullOrWhiteSpace(photoPath))
+                task.FieldQuestionPhotoPath = photoPath;
+            task.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return (true, $"Bildirim Şantiye Şefine iletildi ('Cevap Bekliyor').");
+        }
+
+        public async Task<(bool Success, string Message)> SubmitChefReplyAsync(int agencyId, int taskId, string replyNote)
+        {
+            if (string.IsNullOrWhiteSpace(replyNote))
+                return (false, "Lütfen cevap mesajını yazın.");
+
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+            if (task == null) return (false, "Görev bulunamadı.");
+
+            task.FieldIssueStatus = "Cevaplandi";
+            task.ChefReplyNote = replyNote.Trim();
+            task.ChefRepliedAt = DateTime.UtcNow;
+            task.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return (true, "Şef cevabı sahaya/PWA'ya gönderildi.");
+        }
+
+        public async Task<(bool Success, string Message)> MarkTaskReviewedAsync(int agencyId, int taskId)
+        {
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+            if (task == null) return (false, "Görev bulunamadı.");
+
+            task.ChefReviewed = true;
+            task.ChefReviewedAt = DateTime.UtcNow;
+            task.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return (true, "Fotoğraf ve bitiş bilgisi şef tarafından görüldü/onaylandı.");
+        }
+
+        public async Task<(bool Success, string Message, int? MeetingId)> EscalateTaskToMeetingAsync(int agencyId, int taskId, string? extraNote)
+        {
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+            if (task == null) return (false, "Görev bulunamadı.", null);
+
+            string title = $"[Ajanda Karar Talebi] {task.Title}";
+            string desc = $"Şantiye / Olay: {task.Event?.ReferenceLabel ?? task.Event?.EventTitle}\nTarih: {task.DueDate:dd.MM.yyyy} {task.ScheduledTime}\nSorumlu: {task.AssignedPersonOrTeam ?? task.AssignedRoleName}\n"
+                + (!string.IsNullOrWhiteSpace(task.FieldQuestionNote) ? $"Saha Notu / Sorun: {task.FieldQuestionNote}\n" : "")
+                + (!string.IsNullOrWhiteSpace(task.ResultNote) ? $"Sonuç / Öneri: {task.ResultNote}\n" : "")
+                + (!string.IsNullOrWhiteSpace(extraNote) ? $"Acil Karar Konusu: {extraNote.Trim()}" : "");
+
+            string? photo = !string.IsNullOrWhiteSpace(task.AfterPhotoPath) ? task.AfterPhotoPath
+                : (!string.IsNullOrWhiteSpace(task.FieldQuestionPhotoPath) ? task.FieldQuestionPhotoPath : task.BeforePhotoPath);
+
+            var rec = new AgendaRecord
+            {
+                AgencyId = agencyId,
+                ProjectId = task.Event?.ReferenceId,
+                Title = title.Length > 190 ? title.Substring(0, 190) : title,
+                Notes = desc,
+                EventDate = DateTime.Today,
+                ImageUrl = photo ?? "",
+                RecordTypeId = AgendaConstants.TypeSantiyeDenetimi,
+                StatusId = AgendaConstants.StatusPlanlandi,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.AgendaRecords.Add(rec);
+            await _context.SaveChangesAsync();
+
+            _context.AgendaItems.Add(new AgendaItem
+            {
+                AgendaRecordId = rec.Id,
+                OrderNo = 1,
+                TopicTitle = task.Title,
+                PresentationText = desc,
+                ImageUrl = photo ?? "",
+                LiveMeetingNotes = ""
+            });
+
+            task.LinkedMeetingRecordId = rec.Id;
+            task.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return (true, $"'{task.Title}' Toplantı & Karar Masası'na acil konu olarak taşındı.", rec.Id);
+        }
+
+        public async Task<ProgramAgendaSiteObservation> CreateSiteObservationAsync(
+            int agencyId,
+            int? referenceId,
+            string reportedByName,
+            string reporterRole,
+            string category,
+            string? locationNote,
+            string description,
+            string? photoPath,
+            string urgency)
+        {
+            var obs = new ProgramAgendaSiteObservation
+            {
+                AgencyId = agencyId,
+                ReferenceId = referenceId,
+                ReportedByName = string.IsNullOrWhiteSpace(reportedByName) ? "Saha Sorumlusu" : reportedByName.Trim(),
+                ReporterRole = string.IsNullOrWhiteSpace(reporterRole) ? "ISG" : reporterRole.Trim(),
+                Category = string.IsNullOrWhiteSpace(category) ? "ISGRiski" : category.Trim(),
+                LocationNote = locationNote?.Trim(),
+                Description = description.Trim(),
+                PhotoPath = photoPath,
+                Urgency = string.IsNullOrWhiteSpace(urgency) ? "Normal" : urgency.Trim(),
+                Status = "Bekliyor",
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.ProgramAgendaSiteObservations.Add(obs);
+            await _context.SaveChangesAsync();
+            return obs;
+        }
+
+        public async Task<(bool Success, string Message)> ConvertObservationToTaskAsync(
+            int agencyId,
+            int observationId,
+            DateTime dueDate,
+            string? scheduledTime,
+            string? assignedPersonOrTeam,
+            string? assignedTargetType,
+            int? assignedTargetId)
+        {
+            var obs = await _context.ProgramAgendaSiteObservations
+                .FirstOrDefaultAsync(o => o.Id == observationId && o.AgencyId == agencyId && !o.IsDeleted);
+            if (obs == null) return (false, "Saha tespiti bulunamadı.");
+
+            string? refLabel = null;
+            if (obs.ReferenceId.HasValue)
+            {
+                refLabel = await _context.ConstructionProjects.AsNoTracking()
+                    .Where(p => p.Id == obs.ReferenceId.Value && p.AgencyId == agencyId)
+                    .Select(p => p.Name)
+                    .FirstOrDefaultAsync();
+            }
+
+            string title = $"[{obs.ReporterRole}] {obs.Description}";
+            if (title.Length > 215) title = title.Substring(0, 215);
+
+            string rootCat = obs.Category == "ISGRiski" ? "ISGEksik"
+                : (obs.Category == "KaliteHata" ? "TaseronHatasi" : "Diger");
+
+            var tk = await CreateAdHocTaskAsync(
+                agencyId,
+                dueDate,
+                title,
+                "Santiye",
+                obs.ReferenceId,
+                refLabel,
+                obs.ReporterRole,
+                assignedPersonOrTeam,
+                assignedTargetType == "Taseron" ? "Taseron" : "KendiEkibimiz",
+                "Gorev",
+                rootCat,
+                $"{obs.ReportedByName} ({obs.LocationNote ?? "Saha"}) tespiti",
+                null,
+                null,
+                null,
+                requiresResult: true,
+                scheduledTime: scheduledTime,
+                sortOrder: 0,
+                reminderMinutesBefore: obs.Urgency == "Durdurma" || obs.Urgency == "Acil" ? 0 : null,
+                assignedTargetType: assignedTargetType,
+                assignedTargetId: assignedTargetId);
+
+            if (!string.IsNullOrWhiteSpace(obs.PhotoPath))
+            {
+                tk.BeforePhotoPath = obs.PhotoPath;
+                await _context.SaveChangesAsync();
+            }
+
+            obs.Status = "DeftereAlindi";
+            obs.ConvertedTaskId = tk.Id;
+            obs.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return (true, $"Saha tespiti deftere iş olarak alındı ve '{tk.AssignedPersonOrTeam ?? "ekip"}' ajandasına yönlendirildi.");
+        }
+
+        public async Task<(bool Success, string Message, int? MeetingId)> EscalateObservationToMeetingAsync(int agencyId, int observationId, string? extraNote)
+        {
+            var obs = await _context.ProgramAgendaSiteObservations
+                .FirstOrDefaultAsync(o => o.Id == observationId && o.AgencyId == agencyId && !o.IsDeleted);
+            if (obs == null) return (false, "Saha tespiti bulunamadı.", null);
+
+            string title = $"[{obs.ReporterRole} Acil Karar] {obs.Description}";
+            string notes = $"Bildiren: {obs.ReportedByName} ({obs.ReporterRole})\nKonum: {obs.LocationNote ?? "-"}\nAciliyet: {obs.Urgency}\nAçıklama: {obs.Description}\n"
+                + (!string.IsNullOrWhiteSpace(extraNote) ? $"Not: {extraNote.Trim()}" : "");
+
+            var rec = new AgendaRecord
+            {
+                AgencyId = agencyId,
+                ProjectId = obs.ReferenceId,
+                Title = title.Length > 190 ? title.Substring(0, 190) : title,
+                Notes = notes,
+                EventDate = DateTime.Today,
+                ImageUrl = obs.PhotoPath ?? "",
+                RecordTypeId = AgendaConstants.TypeSantiyeDenetimi,
+                StatusId = AgendaConstants.StatusPlanlandi,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.AgendaRecords.Add(rec);
+            await _context.SaveChangesAsync();
+
+            _context.AgendaItems.Add(new AgendaItem
+            {
+                AgendaRecordId = rec.Id,
+                OrderNo = 1,
+                TopicTitle = title.Length > 180 ? title.Substring(0, 180) : title,
+                PresentationText = notes,
+                ImageUrl = obs.PhotoPath ?? "",
+                LiveMeetingNotes = ""
+            });
+
+            obs.Status = "KararMasasinda";
+            obs.LinkedMeetingRecordId = rec.Id;
+            obs.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return (true, "Saha tespiti Toplantı & Karar Masası'na acil karar konusu olarak açıldı.", rec.Id);
         }
 
         public async Task<(bool Success, string Message)> MoveTaskOrderAsync(int agencyId, int taskId, int direction)

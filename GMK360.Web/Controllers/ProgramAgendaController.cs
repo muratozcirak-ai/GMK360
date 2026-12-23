@@ -327,6 +327,14 @@ namespace GMK360.Web.Controllers
         {
             int agencyId = await ResolveAgencyIdAsync();
             var roleCtx = await ResolveAgendaRoleAsync(agencyId, asRole);
+
+            // KESİN YETKİ SINIRI: Asıl Şantiye Defterini sadece Firma Sahibi / Yönetici ve Şantiye Şefi görür.
+            // Diğer tüm çalışanlar, taşeronlar, İSG ve yapı denetim doğrudan kendi kişisel PWA ajandasına yönlendirilir.
+            if (!roleCtx.IsRealBoss && !roleCtx.CanManageDiary)
+            {
+                return RedirectToAction(nameof(Worker), new { referenceId });
+            }
+
             DateTime viewDay = (selectedDate ?? DateTime.Today).Date;
             string mode = (viewMode ?? "daily").ToLowerInvariant();
             if (mode != "weekly" && mode != "monthly") mode = "daily";
@@ -479,6 +487,14 @@ namespace GMK360.Web.Controllers
                 .OrderBy(r => r.RoleName)
                 .ToListAsync();
 
+            var pendingObservations = await _context.ProgramAgendaSiteObservations
+                .AsNoTracking()
+                .Where(o => o.AgencyId == agencyId && !o.IsDeleted && o.Status == "Bekliyor"
+                         && (!referenceId.HasValue || o.ReferenceId == referenceId.Value || o.ReferenceId == null))
+                .OrderByDescending(o => o.Urgency == "Durdurma" ? 2 : (o.Urgency == "Acil" ? 1 : 0))
+                .ThenByDescending(o => o.CreatedAt)
+                .ToListAsync();
+
             // İlk açılışta sol menü katlı açılsın (tek tıkla açılır) -> tertemiz odak ekranı
             ViewData["CollapseSidebar"] = true;
 
@@ -514,6 +530,7 @@ namespace GMK360.Web.Controllers
             ViewBag.WorkerPersonFilter = effectiveWorkerFilter;
             ViewBag.RosterOptions = rosterOptions;
             ViewBag.RoleAssignments = roleAssignments;
+            ViewBag.PendingObservations = pendingObservations;
 
             return View();
         }
@@ -589,6 +606,7 @@ namespace GMK360.Web.Controllers
             int? negativeRuleOffsetDays,
             string? negativeRuleRoleName,
             string? scheduledTime,
+            int? linkedSubTemplateId,
             string? module,
             int? referenceId)
         {
@@ -621,6 +639,7 @@ namespace GMK360.Web.Controllers
                 ExpectedResultDays = expectedResultDays,
                 Instructions = instructions?.Trim(),
                 ScheduledTime = string.IsNullOrWhiteSpace(scheduledTime) ? null : scheduledTime.Trim(),
+                LinkedSubTemplateId = (linkedSubTemplateId.HasValue && linkedSubTemplateId.Value > 0 && linkedSubTemplateId.Value != tpl.Id) ? linkedSubTemplateId.Value : null,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -767,6 +786,8 @@ namespace GMK360.Web.Controllers
             string? scheduledTime = null,
             int sortOrder = 0,
             int? reminderMinutesBefore = null,
+            bool saveAndCreateProcedure = false,
+            bool sendToMeeting = false,
             string? viewMode = null,
             string? asRole = null)
         {
@@ -805,9 +826,34 @@ namespace GMK360.Web.Controllers
                 autoMatchRules, explicitTemplateId, scheduledTime, sortOrder,
                 reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId);
 
+            if (sendToMeeting)
+            {
+                await _agendaService.EscalateTaskToMeetingAsync(agencyId, res.MainTask.Id, rootCauseNote);
+            }
+
+            if (saveAndCreateProcedure)
+            {
+                var newTpl = new ProgramAgendaTemplate
+                {
+                    AgencyId = agencyId,
+                    Name = title.Trim(),
+                    ModuleCategory = "Santiye",
+                    Description = "Ajanda satırından hızlı prosedür olarak açıldı.",
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.ProgramAgendaTemplates.Add(newTpl);
+                await _context.SaveChangesAsync();
+
+                TempData["SuccessMessage"] = $"'{res.MainTask.Title}' ajandaya eklendi ve prosedür şablonu oluşturuldu — şimdi aşağıdaki karttan öncesi/sonrası adımlarını yazabilirsiniz.";
+                return RedirectToAction(nameof(Index), new { tab = "templates", templateId = newTpl.Id, module = targetModule ?? "all", referenceId });
+            }
+
             TempData["SuccessMessage"] = res.MatchedRule
                 ? $"'{res.MainTask.Title}' ({dueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)}) deftere yazıldı. '{res.MatchedTemplateName}' prosedürü eşleşti — {res.BackgroundQueuedCount} ileri/geri adım haftalık & aylık takvime işlendi."
-                : $"'{res.MainTask.Title}' ({res.MainTask.DueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)} • #{res.MainTask.SortOrder}) ajandaya eklendi.";
+                : (sendToMeeting
+                    ? $"'{res.MainTask.Title}' ajandaya yazıldı ve Toplantı & Karar Masası'na acil konu olarak gönderildi."
+                    : $"'{res.MainTask.Title}' ({res.MainTask.DueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)} • #{res.MainTask.SortOrder}) ajandaya eklendi.");
 
             return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd"), viewMode });
         }
@@ -984,11 +1030,186 @@ namespace GMK360.Web.Controllers
             return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
         }
 
+        [HttpPost]
+        public async Task<IActionResult> SubmitFieldQuestion(
+            int taskId,
+            string questionNote,
+            IFormFile? issuePhoto,
+            string? module,
+            int? referenceId,
+            string? selectedDate,
+            string? viewMode,
+            string? returnTo,
+            string? personFilter,
+            string? asRole = null)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            string? photoUrl = await SaveAgendaPhotoAsync(issuePhoto);
+            var res = await _agendaService.SubmitFieldQuestionAsync(agencyId, taskId, questionNote, photoUrl);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+
+            if (string.Equals(returnTo, "worker", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction(nameof(Worker), new { person = personFilter, referenceId });
+
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode, asRole, workerPerson = personFilter });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> SubmitChefReply(
+            int taskId,
+            string replyNote,
+            string? module,
+            int? referenceId,
+            string? selectedDate,
+            string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Cevap yazma yetkisi Şantiye Şefi / Yönetici rolüne aittir.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+            }
+            var res = await _agendaService.SubmitChefReplyAsync(agencyId, taskId, replyNote);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> MarkTaskReviewed(int taskId, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+
+            var res = await _agendaService.MarkTaskReviewedAsync(agencyId, taskId);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> EscalateTaskToMeeting(int taskId, string? extraNote, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Bu işlem için Şantiye Şefi / Yönetici yetkisi gerekir.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+            }
+            var res = await _agendaService.EscalateTaskToMeetingAsync(agencyId, taskId, extraNote);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> SubmitSiteObservation(
+            int? referenceId,
+            string reporterRole,
+            string category,
+            string? locationNote,
+            string description,
+            string urgency,
+            IFormFile? observationPhoto,
+            bool sendToMeetingNow = false,
+            string? personFilter = null,
+            string? returnTo = "worker")
+        {
+            if (string.IsNullOrWhiteSpace(description))
+            {
+                TempData["ErrorMessage"] = "Lütfen tespit veya öneri açıklamasını yazın.";
+                return RedirectToAction(nameof(Worker), new { person = personFilter, referenceId });
+            }
+
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            string reporterName = !string.IsNullOrWhiteSpace(personFilter) ? personFilter.Trim() : roleCtx.UserDisplayName;
+            string? photoUrl = await SaveAgendaPhotoAsync(observationPhoto);
+
+            var obs = await _agendaService.CreateSiteObservationAsync(
+                agencyId, referenceId, reporterName, reporterRole, category, locationNote, description, photoUrl, urgency);
+
+            if (sendToMeetingNow)
+            {
+                await _agendaService.EscalateObservationToMeetingAsync(agencyId, obs.Id, "Sahadan doğrudan acil karar talebi olarak açıldı.");
+                TempData["SuccessMessage"] = "Tespitiniz hem Şantiye Şefine hem de Toplantı & Karar Masası'na acil karar konusu olarak gönderildi.";
+            }
+            else
+            {
+                TempData["SuccessMessage"] = "Saha tespiti / fotoğrafı Şantiye Şefinin onay kutusuna iletildi.";
+            }
+
+            if (string.Equals(returnTo, "index", StringComparison.OrdinalIgnoreCase) && roleCtx.CanManageDiary)
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = "Santiye", referenceId });
+
+            return RedirectToAction(nameof(Worker), new { person = personFilter, referenceId });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> ConvertObservationToTask(
+            int observationId,
+            DateTime dueDate,
+            string? scheduledTime,
+            string? assigneeSelection,
+            string? module,
+            int? referenceId,
+            string? selectedDate,
+            string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+                return RedirectToAction(nameof(Worker), new { referenceId });
+
+            var parsed = ParseAssigneeSelection(assigneeSelection, null);
+            var res = await _agendaService.ConvertObservationToTaskAsync(
+                agencyId, observationId, dueDate, scheduledTime, parsed.DisplayName, parsed.TargetType, parsed.TargetId);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd"), viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> EscalateObservationToMeeting(int observationId, string? extraNote, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+                return RedirectToAction(nameof(Worker), new { referenceId });
+
+            var res = await _agendaService.EscalateObservationToMeetingAsync(agencyId, observationId, extraNote);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> DismissObservation(int observationId, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+                return RedirectToAction(nameof(Worker), new { referenceId });
+
+            var obs = await _context.ProgramAgendaSiteObservations.FirstOrDefaultAsync(o => o.Id == observationId && o.AgencyId == agencyId && !o.IsDeleted);
+            if (obs != null)
+            {
+                obs.Status = "Reddedildi";
+                obs.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                TempData["SuccessMessage"] = "Saha bildirimi kapatıldı.";
+            }
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+        }
+
         public async Task<IActionResult> Worker(string? person = null, int? referenceId = null, string? viewDay = "upcoming")
         {
             int agencyId = await ResolveAgencyIdAsync();
-            var currentUser = await _userManager.GetUserAsync(User);
-            string? myName = currentUser?.DisplayName ?? currentUser?.UserName;
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            bool isLockedPersonal = !roleCtx.IsRealBoss && !roleCtx.CanManageDiary;
+
+            string effectivePerson = isLockedPersonal
+                ? (roleCtx.WorkerName ?? roleCtx.UserDisplayName)
+                : (person?.Trim() ?? "");
 
             var tasksQuery = _context.ProgramAgendaTasks
                 .Include(t => t.Event)
@@ -999,12 +1220,16 @@ namespace GMK360.Web.Controllers
                 tasksQuery = tasksQuery.Where(t => t.Event.ReferenceId == referenceId.Value);
             }
 
-            if (!string.IsNullOrWhiteSpace(person))
+            if (!string.IsNullOrWhiteSpace(effectivePerson))
             {
-                string p = person.Trim();
+                string p = effectivePerson;
+                string? subName = roleCtx.WorkerSubcontractorName;
+                int? wId = roleCtx.WorkerId;
                 tasksQuery = tasksQuery.Where(t =>
+                    (wId.HasValue && t.AssignedTargetType == "Isci" && t.AssignedTargetId == wId.Value) ||
                     (t.AssignedPersonOrTeam != null && t.AssignedPersonOrTeam.Contains(p)) ||
-                    t.AssignedRoleName.Contains(p));
+                    t.AssignedRoleName.Contains(p) ||
+                    (!string.IsNullOrWhiteSpace(subName) && t.AssignedPersonOrTeam != null && t.AssignedPersonOrTeam.Contains(subName)));
             }
 
             DateTime today = DateTime.Today;
@@ -1020,14 +1245,14 @@ namespace GMK360.Web.Controllers
             }
             else
             {
-                // upcoming: gecikenler + bugün + yarın + sonraki 3 gün
-                DateTime horizon = today.AddDays(3);
+                DateTime horizon = today.AddDays(7);
                 tasksQuery = tasksQuery.Where(t => t.DueDate <= horizon);
             }
 
             var tasks = await tasksQuery
                 .OrderBy(t => t.Status == "Bekliyor" ? 0 : 1)
                 .ThenBy(t => t.DueDate)
+                .ThenBy(t => t.ScheduledTime ?? "00:00")
                 .ToListAsync();
 
             var projects = await _context.ConstructionProjects
@@ -1036,12 +1261,24 @@ namespace GMK360.Web.Controllers
                 .OrderByDescending(p => p.Id)
                 .ToListAsync();
 
+            var myObservations = await _context.ProgramAgendaSiteObservations
+                .AsNoTracking()
+                .Where(o => o.AgencyId == agencyId && !o.IsDeleted
+                         && (!referenceId.HasValue || o.ReferenceId == referenceId.Value)
+                         && (!isLockedPersonal || o.ReportedByName == roleCtx.UserDisplayName || o.ReportedByName == effectivePerson))
+                .OrderByDescending(o => o.CreatedAt)
+                .Take(10)
+                .ToListAsync();
+
             ViewBag.Tasks = tasks;
             ViewBag.Projects = projects;
-            ViewBag.PersonFilter = person ?? "";
+            ViewBag.MyObservations = myObservations;
+            ViewBag.PersonFilter = effectivePerson;
             ViewBag.ReferenceId = referenceId;
             ViewBag.ViewDay = viewDay ?? "upcoming";
-            ViewBag.WorkerDisplayName = myName ?? "Saha Personeli";
+            ViewBag.WorkerDisplayName = isLockedPersonal ? effectivePerson : roleCtx.UserDisplayName;
+            ViewBag.IsLockedPersonalPwa = isLockedPersonal;
+            ViewBag.CanReturnToChiefDesk = roleCtx.IsRealBoss || roleCtx.CanManageDiary;
 
             return View();
         }

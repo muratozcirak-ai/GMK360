@@ -25,6 +25,8 @@
 
     var rosterOptions = ViewBag.RosterOptions as List<AgendaRosterOption> ?? new List<AgendaRosterOption>();
     var roleAssignments = ViewBag.RoleAssignments as List<ProgramAgendaRoleAssignment> ?? new List<ProgramAgendaRoleAssignment>();
+    var pendingObservations = ViewBag.PendingObservations as List<ProgramAgendaSiteObservation> ?? new List<ProgramAgendaSiteObservation>();
+    var openFieldQuestions = allTasks.Where(t => t.FieldIssueStatus == "CevapBekliyor").OrderBy(t => t.DueDate).ToList();
 
     string roleMode = ViewBag.AgendaRoleMode as string ?? "chef";
     bool isRealBoss = ViewBag.IsRealBoss is bool rb && rb;
@@ -195,13 +197,11 @@
         <div class="d-flex align-items-center gap-2 flex-wrap">
             @if (isRealBoss && activeTab == "agenda")
             {
-                <div class="btn-group btn-group-sm rounded-pill bg-light p-0.5 border" role="group" title="Defter Rol Görünümü Testi">
+                <div class="btn-group btn-group-sm rounded-pill bg-light p-0.5 border" role="group" title="Defter / Saha PWA Geçişi">
                     <a href="@AgendaUrl(tabName: "agenda", roleOverride: "chef")"
-                       class="btn btn-xs rounded-pill px-2 py-0.5 fw-bold @(roleMode == "chef" ? "btn-dark text-white" : "btn-light text-muted")" style="font-size: 0.70rem;">👷 Şef</a>
-                    <a href="@AgendaUrl(tabName: "agenda", roleOverride: "viewer")"
-                       class="btn btn-xs rounded-pill px-2 py-0.5 fw-bold @(roleMode == "viewer" ? "btn-info text-dark" : "btn-light text-muted")" style="font-size: 0.70rem;">👁️ Okuyucu</a>
-                    <a href="@AgendaUrl(tabName: "agenda", roleOverride: "worker")"
-                       class="btn btn-xs rounded-pill px-2 py-0.5 fw-bold @(roleMode == "worker" ? "btn-warning text-dark" : "btn-light text-muted")" style="font-size: 0.70rem;">🛠️ Usta / Taşeron</a>
+                       class="btn btn-xs rounded-pill px-2 py-0.5 fw-bold @(roleMode == "chef" ? "btn-dark text-white" : "btn-light text-muted")" style="font-size: 0.70rem;">👷 Şef (Asıl Defter)</a>
+                    <a href="/ProgramAgenda/Worker@(selectedRefId.HasValue ? $"?referenceId={selectedRefId}" : "")"
+                       class="btn btn-xs rounded-pill px-2 py-0.5 fw-bold btn-outline-warning text-dark" style="font-size: 0.70rem;">🛠️ Usta / İSG / Taşeron PWA</a>
                 </div>
             }
 
@@ -275,6 +275,131 @@
                             🔔 @rem.DueDate.ToString("dd MMM") @(rem.ScheduledTime ?? "") — @rem.Title
                         </a>
                     }
+                </div>
+            </div>
+        }
+
+        @if (openFieldQuestions.Any())
+        {
+            <div class="card border-danger border-2 rounded-4 shadow-xs mb-2 overflow-hidden">
+                <div class="card-header bg-danger text-white py-1.5 px-3 d-flex justify-content-between align-items-center small">
+                    <span class="fw-bold"><i class="bi bi-chat-dots-fill me-1"></i>Sahadan Cevap Bekleyen Engel / Malzeme Bildirimleri (@openFieldQuestions.Count)</span>
+                    <button type="button" class="btn btn-xs btn-light text-danger rounded-pill px-2 py-0 fw-bold" data-bs-toggle="collapse" data-bs-target="#fieldQuestionsCollapse">Göster / Gizle</button>
+                </div>
+                <div class="collapse show" id="fieldQuestionsCollapse">
+                    <div class="list-group list-group-flush">
+                        @foreach (var fq in openFieldQuestions)
+                        {
+                            <div class="list-group-item p-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                                <div>
+                                    <span class="badge bg-dark text-white me-1">@fq.DueDate.ToString("dd MMM")</span>
+                                    <span class="fw-bold text-dark">@fq.Title</span>
+                                    <span class="badge bg-light text-dark border ms-1">👤 @(!string.IsNullOrWhiteSpace(fq.AssignedPersonOrTeam) ? fq.AssignedPersonOrTeam : fq.AssignedRoleName)</span>
+                                    <div class="text-danger fw-semibold mt-0.5">💬 "@fq.FieldQuestionNote"
+                                        @if (!string.IsNullOrWhiteSpace(fq.FieldQuestionPhotoPath))
+                                        {
+                                            <a href="@fq.FieldQuestionPhotoPath" target="_blank" class="badge bg-light text-primary border ms-1 text-decoration-none">📷 Foto</a>
+                                        }
+                                    </div>
+                                </div>
+                                <form method="post" action="/ProgramAgenda/SubmitChefReply" class="d-flex gap-1 align-items-center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="taskId" value="@fq.Id" />
+                                    <input type="hidden" name="module" value="@activeModule" />
+                                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                    <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                    <input type="hidden" name="viewMode" value="@viewMode" />
+                                    <input type="text" name="replyNote" class="form-control form-control-sm" style="min-width: 220px;" placeholder="Şef cevabını yaz..." required />
+                                    <button type="submit" class="btn btn-sm btn-danger rounded-pill px-2.5 fw-bold text-nowrap">Cevapla</button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (pendingObservations.Any())
+        {
+            <div class="card border-info border-2 rounded-4 shadow-xs mb-2 overflow-hidden">
+                <div class="card-header bg-info bg-opacity-25 text-dark py-1.5 px-3 d-flex justify-content-between align-items-center small">
+                    <span class="fw-bold"><i class="bi bi-camera-fill text-primary me-1"></i>Sahadan Gelen İSG / Yapı Denetim / Usta Tespitleri (@pendingObservations.Count Bekleyen)</span>
+                    <button type="button" class="btn btn-xs btn-dark rounded-pill px-2 py-0 fw-bold" data-bs-toggle="collapse" data-bs-target="#siteObsInboxCollapse">İncele / İşe Çevir</button>
+                </div>
+                <div class="collapse show" id="siteObsInboxCollapse">
+                    <div class="list-group list-group-flush">
+                        @foreach (var obs in pendingObservations)
+                        {
+                            <div class="list-group-item p-2.5 px-3 small">
+                                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                    <div class="d-flex gap-2 align-items-start">
+                                        @if (!string.IsNullOrWhiteSpace(obs.PhotoPath))
+                                        {
+                                            <a href="@obs.PhotoPath" target="_blank" title="Fotoğrafı büyüt">
+                                                <img src="@obs.PhotoPath" alt="Tespit" class="rounded-3 border" style="width: 58px; height: 58px; object-fit: cover;" />
+                                            </a>
+                                        }
+                                        <div>
+                                            <div class="d-flex gap-1 align-items-center flex-wrap mb-0.5">
+                                                <span class="badge @(obs.Urgency == "Durdurma" ? "bg-danger" : (obs.Urgency == "Acil" ? "bg-warning text-dark" : "bg-secondary"))">@obs.Urgency</span>
+                                                <span class="badge bg-dark text-white">@obs.ReporterRole • @obs.ReportedByName</span>
+                                                @if (!string.IsNullOrWhiteSpace(obs.LocationNote))
+                                                {
+                                                    <span class="badge bg-light text-dark border">📍 @obs.LocationNote</span>
+                                                }
+                                                <small class="text-muted">@obs.CreatedAt.ToLocalTime().ToString("dd.MM HH:mm")</small>
+                                            </div>
+                                            <div class="fw-bold text-dark">@obs.Description</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex flex-wrap gap-1.5 align-items-center">
+                                        <form method="post" action="/ProgramAgenda/ConvertObservationToTask" class="d-flex flex-wrap gap-1 align-items-center m-0">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="observationId" value="@obs.Id" />
+                                            <input type="hidden" name="module" value="@activeModule" />
+                                            <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                            <input type="hidden" name="viewMode" value="@viewMode" />
+                                            <input type="date" name="dueDate" value="@viewDayStr" class="form-control form-control-sm" style="width: 126px;" />
+                                            <select name="assigneeSelection" class="form-select form-select-sm" style="max-width: 170px;">
+                                                <option value="">-- Kime Atansın? --</option>
+                                                @foreach (var grp in rosterOptions.GroupBy(x => x.Group))
+                                                {
+                                                    <optgroup label="@grp.Key">
+                                                        @foreach (var ro in grp)
+                                                        {
+                                                            <option value="@ro.Value">@ro.DisplayName</option>
+                                                        }
+                                                    </optgroup>
+                                                }
+                                            </select>
+                                            <button type="submit" class="btn btn-xs btn-success rounded-pill px-2.5 py-1 fw-bold">✅ Deftere İş Olarak Al</button>
+                                        </form>
+
+                                        <form method="post" action="/ProgramAgenda/EscalateObservationToMeeting" class="m-0">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="observationId" value="@obs.Id" />
+                                            <input type="hidden" name="module" value="@activeModule" />
+                                            <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                            <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                            <input type="hidden" name="viewMode" value="@viewMode" />
+                                            <button type="submit" class="btn btn-xs btn-warning text-dark rounded-pill px-2.5 py-1 fw-bold" title="Patron & Toplantı Karar Masasına taşı">🏛️ Karar Masası</button>
+                                        </form>
+
+                                        <form method="post" action="/ProgramAgenda/DismissObservation" class="m-0">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="observationId" value="@obs.Id" />
+                                            <input type="hidden" name="module" value="@activeModule" />
+                                            <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                            <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                            <input type="hidden" name="viewMode" value="@viewMode" />
+                                            <button type="submit" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-1" title="Kapat">✕</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
                 </div>
             </div>
         }
@@ -746,17 +871,72 @@
                                                                 {
                                                                     <div class="small text-danger fw-semibold">@tk.DispatchNote</div>
                                                                 }
-                                                                @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath) || !string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
+                                                                @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath) || !string.IsNullOrWhiteSpace(tk.AfterPhotoPath) || !string.IsNullOrWhiteSpace(tk.FieldQuestionPhotoPath))
                                                                 {
-                                                                    <div class="d-flex gap-2 mt-1">
+                                                                    <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
                                                                         @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath))
                                                                         {
-                                                                            <a href="@tk.BeforePhotoPath" target="_blank" class="badge bg-light text-dark border text-decoration-none">📷 Önce</a>
+                                                                            <a href="@tk.BeforePhotoPath" target="_blank" class="badge bg-light text-dark border text-decoration-none">📷 Başlangıç / Tespit</a>
+                                                                        }
+                                                                        @if (!string.IsNullOrWhiteSpace(tk.FieldQuestionPhotoPath))
+                                                                        {
+                                                                            <a href="@tk.FieldQuestionPhotoPath" target="_blank" class="badge bg-danger bg-opacity-10 text-danger border border-danger text-decoration-none">📷 Engel Foto</a>
                                                                         }
                                                                         @if (!string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
                                                                         {
-                                                                            <a href="@tk.AfterPhotoPath" target="_blank" class="badge bg-success bg-opacity-10 text-success border border-success text-decoration-none">📷 Bitiş</a>
+                                                                            <a href="@tk.AfterPhotoPath" target="_blank" class="badge bg-success bg-opacity-10 text-success border border-success text-decoration-none">📷 Bitiş Fotoğrafı</a>
+                                                                            @if (tk.ChefReviewed)
+                                                                            {
+                                                                                <span class="badge bg-success text-white rounded-pill" style="font-size: 0.64rem;">👁️ Şef Gördü / Onaylı</span>
+                                                                            }
+                                                                            else if (canManageDiary)
+                                                                            {
+                                                                                <form method="post" action="/ProgramAgenda/MarkTaskReviewed" class="m-0 d-inline">
+                                                                                    @Html.AntiForgeryToken()
+                                                                                    <input type="hidden" name="taskId" value="@tk.Id" />
+                                                                                    <input type="hidden" name="module" value="@activeModule" />
+                                                                                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                                                    <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                                                                    <input type="hidden" name="viewMode" value="@viewMode" />
+                                                                                    <button type="submit" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0 fw-bold" style="font-size: 0.64rem;">👁️ Fotoğrafı Gördüm / Onayla</button>
+                                                                                </form>
+                                                                            }
                                                                         }
+                                                                    </div>
+                                                                }
+                                                                @if (!string.IsNullOrWhiteSpace(tk.ResultNote))
+                                                                {
+                                                                    <div class="small text-success fw-semibold mt-0.5">📝 Saha Notu / Öneri: @tk.ResultNote</div>
+                                                                }
+                                                                @if (!string.IsNullOrWhiteSpace(tk.FieldQuestionNote))
+                                                                {
+                                                                    <div class="mt-1 p-1.5 px-2 rounded-3 @(tk.FieldIssueStatus == "CevapBekliyor" ? "bg-danger bg-opacity-10 border border-danger" : "bg-light border") small">
+                                                                        <span class="fw-bold text-danger">💬 Saha Sorusu / Engel:</span> @tk.FieldQuestionNote
+                                                                        @if (!string.IsNullOrWhiteSpace(tk.ChefReplyNote))
+                                                                        {
+                                                                            <div class="text-primary fw-semibold mt-0.5">↳ Şef Cevabı: @tk.ChefReplyNote</div>
+                                                                        }
+                                                                        else if (canManageDiary)
+                                                                        {
+                                                                            <form method="post" action="/ProgramAgenda/SubmitChefReply" class="d-flex gap-1 mt-1">
+                                                                                @Html.AntiForgeryToken()
+                                                                                <input type="hidden" name="taskId" value="@tk.Id" />
+                                                                                <input type="hidden" name="module" value="@activeModule" />
+                                                                                <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                                                <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                                                                <input type="hidden" name="viewMode" value="@viewMode" />
+                                                                                <input type="text" name="replyNote" class="form-control form-control-sm" placeholder="Cevap yaz..." required />
+                                                                                <button type="submit" class="btn btn-xs btn-danger rounded-pill px-2 fw-bold text-nowrap">Gönder</button>
+                                                                            </form>
+                                                                        }
+                                                                    </div>
+                                                                }
+                                                                @if (tk.LinkedMeetingRecordId.HasValue)
+                                                                {
+                                                                    <div class="mt-1">
+                                                                        <a href="/Agenda/MeetingRoom/@tk.LinkedMeetingRecordId.Value" target="_blank" class="badge bg-warning text-dark text-decoration-none rounded-pill" style="font-size: 0.65rem;">
+                                                                            🏛️ Toplantı &amp; Karar Masasına Taşındı (Aç ↗)
+                                                                        </a>
                                                                     </div>
                                                                 }
                                                                 @if (canManageDiary && tk.CostAmount.HasValue && tk.CostAmount.Value > 0)
@@ -864,6 +1044,18 @@
                                                                         </form>
                                                                     }
 
+                                                                    @if (canManageDiary && !tk.LinkedMeetingRecordId.HasValue)
+                                                                    {
+                                                                        <form method="post" action="/ProgramAgenda/EscalateTaskToMeeting" class="m-0">
+                                                                            @Html.AntiForgeryToken()
+                                                                            <input type="hidden" name="taskId" value="@tk.Id" />
+                                                                            <input type="hidden" name="module" value="@activeModule" />
+                                                                            <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                                            <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                                                            <input type="hidden" name="viewMode" value="@viewMode" />
+                                                                            <button type="submit" class="btn btn-xs btn-outline-warning text-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.66rem;" title="Sipariş / acil konu olarak Toplantı & Karar Masasına aktar">🏛️ Karar Masası</button>
+                                                                        </form>
+                                                                    }
                                                                     @if (canManageDiary && tk.CostAmount.HasValue && tk.CostAmount.Value > 0 && tk.PaymentStatus != "Odendi")
                                                                     {
                                                                         <form method="post" action="/ProgramAgenda/UpdatePaymentStatus" class="m-0">
@@ -1101,9 +1293,18 @@
                     <span class="text-muted" style="font-size: 0.70rem;">Prosedür adımları haftalık ve aylık takvime otomatik açılır (kapatırsanız tek iş kalır).</span>
                 </div>
 
-                <!-- OPSİYONEL DETAY (SIRA / SEBEP / MASRAF) -->
+                <!-- PROSEDÜRÜ YOKSA NAZİK HATIRLATMA -->
+                <div class="iq-no-rule-banner d-none mt-1.5 pt-1 border-top d-flex align-items-center justify-content-between flex-wrap gap-2 small">
+                    <span class="text-muted" style="font-size: 0.72rem;">ℹ️ Bu işin kayıtlı prosedürü yok (tek iş olarak kaydedilir).</span>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input iq-create-proc-chk" type="checkbox" name="saveAndCreateProcedure" value="true" />
+                        <label class="form-check-label fw-semibold text-dark" style="font-size: 0.72rem;">+ Kaydet ve Kural Merkezi’nde prosedür olarak aç</label>
+                    </div>
+                </div>
+
+                <!-- OPSİYONEL DETAY (SIRA / SEBEP / MASRAF / KARAR MASASI) -->
                 <div class="iq-extra-panel d-none mt-1.5 pt-1.5 border-top">
-                    <div class="row g-1.5">
+                    <div class="row g-1.5 align-items-center">
                         <div class="col-6 col-md-2">
                             <input type="number" name="sortOrder" class="form-control form-control-sm" placeholder="Sıra #" min="1" />
                         </div>
@@ -1118,12 +1319,18 @@
                                 <option value="Diger">Diğer Sebep</option>
                             </select>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <input type="number" step="0.01" min="0" name="costAmount" class="form-control form-control-sm" placeholder="Masraf Tutarı ₺" />
+                        <div class="col-6 col-md-2">
+                            <input type="number" step="0.01" min="0" name="costAmount" class="form-control form-control-sm" placeholder="Tutar ₺" />
                         </div>
-                        <div class="col-6 col-md-4">
+                        <div class="col-6 col-md-3">
                             <input type="text" name="costType" class="d-none" value="SahaKasasi" />
-                            <input type="text" name="rootCauseNote" class="form-control form-control-sm" placeholder="Detay sebep / ödeme notu..." />
+                            <input type="text" name="rootCauseNote" class="form-control form-control-sm" placeholder="Sipariş / miktar / sebep notu..." />
+                        </div>
+                        <div class="col-12 col-md-2">
+                            <div class="form-check m-0">
+                                <input class="form-check-input" type="checkbox" name="sendToMeeting" value="true" id="iqSendMeeting" />
+                                <label class="form-check-label small fw-bold text-warning-emphasis" for="iqSendMeeting" style="font-size: 0.70rem;">🏛️ Karar Masasına da aç</label>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1284,282 +1491,150 @@
 
                     string HumanOffset(int off) => off < 0 ? $"{Math.Abs(off)} Gün Önce" : (off == 0 ? "Olay Günü (T=0)" : $"{off} Gün Sonra");
 
-                    <!-- 1. SORU-CEVAP (Q&A) PROSEDÜR EKLEME SİHİRBAZI -->
+                    <!-- 1. TEK AÇIK SADE PROSEDÜR ADIMI EKLEME KARTI (GİZLİ SEKME YOK) -->
                     <div class="card border-0 shadow-sm rounded-4 bg-white mb-3 overflow-hidden" id="qaWizardCard">
-                        <div class="card-header bg-dark text-white p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="card-header bg-dark text-white p-2.5 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <div>
-                                <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold mb-1" style="font-size: 0.68rem;">
-                                    <i class="bi bi-stars me-1"></i>SORU - CEVAP SİHİRBAZI
+                                <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold me-2" style="font-size: 0.68rem;">
+                                    <i class="bi bi-stars me-1"></i>PROSEDÜR ADIMI EKLE
                                 </span>
-                                <h6 class="fw-bold mb-0">"@selectedTemplate.Name" Prosedürüne Yeni Adım Programla</h6>
+                                <span class="fw-bold text-white small">"@selectedTemplate.Name" Prosedürüne Yeni Adım</span>
                             </div>
-                            <div class="d-flex gap-1 flex-wrap" id="qaStepPills">
-                                <button type="button" class="btn btn-sm rounded-pill px-2.5 fw-bold qa-pill active" data-step="1" onclick="goQaStep(1)">1. Ne Zaman?</button>
-                                <button type="button" class="btn btn-sm rounded-pill px-2.5 fw-bold qa-pill" data-step="2" onclick="goQaStep(2)">2. Ne Yapılacak?</button>
-                                <button type="button" class="btn btn-sm rounded-pill px-2.5 fw-bold qa-pill" data-step="3" onclick="goQaStep(3)">3. Kim &amp; Şart?</button>
-                                <button type="button" class="btn btn-sm rounded-pill px-2.5 fw-bold qa-pill" data-step="4" onclick="goQaStep(4)">4. Sonuç &amp; Kural</button>
-                            </div>
+                            <span class="text-white-50 small" style="font-size: 0.72rem;">Ne zaman + Ne yapılacak + Kim hepsi açık ekranda</span>
                         </div>
 
-                        <div class="card-body p-3 p-md-4">
-                            <form method="post" action="/ProgramAgenda/AddTemplateStep" id="qaWizardForm" onsubmit="return validateQaForm();">
+                        <div class="card-body p-3">
+                            <form method="post" action="/ProgramAgenda/AddTemplateStep" id="qaWizardForm">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="templateId" value="@selectedTemplate.Id" />
                                 <input type="hidden" name="module" value="@activeModule" />
                                 <input type="hidden" name="referenceId" value="@selectedRefId" />
                                 <input type="hidden" name="offsetDays" id="qaOffsetDaysHidden" value="-3" />
-                                <input type="hidden" name="stepType" id="qaStepTypeHidden" value="Gorev" />
-                                <input type="hidden" name="isMandatoryGate" id="qaMandatoryHidden" value="false" />
-                                <input type="hidden" name="requiresResult" id="qaRequiresResultHidden" value="false" />
 
-                                <!-- ADIM 1: NE ZAMAN? -->
-                                <div class="qa-panel" id="qaPanel1">
-                                    <div class="fw-bold text-dark mb-1" style="font-size: 1rem;">Soru 1: Bu işlem "@selectedTemplate.Name" olayının neresinde yer alır?</div>
-                                    <p class="small text-muted mb-3">Önce hazırlık mı, tam olay günü mü, yoksa olay bittikten sonraki takip mi olduğunu seçin.</p>
-
-                                    <div class="row g-2 mb-3">
-                                        <div class="col-md-4">
-                                            <button type="button" class="btn w-100 text-start p-3 rounded-4 border-2 qa-timing-btn active border-warning bg-warning bg-opacity-10"
-                                                    data-phase="pre" onclick="setQaPhase('pre')">
-                                                <div class="fw-bold text-dark"><i class="bi bi-arrow-left-circle-fill text-warning me-1"></i>Ana İşten ÖNCE</div>
-                                                <small class="text-muted d-block mt-1">Hazırlık, sipariş, randevu, izin ve emniyet önlemi</small>
-                                            </button>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <button type="button" class="btn w-100 text-start p-3 rounded-4 border-2 qa-timing-btn border-light bg-light"
-                                                    data-phase="zero" onclick="setQaPhase('zero')">
-                                                <div class="fw-bold text-dark"><i class="bi bi-record-circle-fill text-danger me-1"></i>TAM OLAY GÜNÜ</div>
-                                                <small class="text-muted d-block mt-1">Asıl işin yapılacağı gün ve başlangıç kontrolleri (T=0)</small>
-                                            </button>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <button type="button" class="btn w-100 text-start p-3 rounded-4 border-2 qa-timing-btn border-light bg-light"
-                                                    data-phase="post" onclick="setQaPhase('post')">
-                                                <div class="fw-bold text-dark"><i class="bi bi-arrow-right-circle-fill text-success me-1"></i>Ana İşten SONRA</div>
-                                                <small class="text-muted d-block mt-1">Sulama, bakım, laboratuvar testi, onay ve teslim takibi</small>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div id="qaDayCountWrap" class="p-3 rounded-4 bg-light border mb-3">
-                                        <label class="form-label fw-bold small text-dark mb-2" id="qaDayCountLabel">Ana olaydan kaç gün ÖNCE yapılsın?</label>
-                                        <div class="d-flex flex-wrap align-items-center gap-2">
-                                            <div class="d-flex flex-wrap gap-1" id="qaQuickDayChips">
-                                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" onclick="setQaDays(1)">1 gün</button>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" onclick="setQaDays(2)">2 gün</button>
-                                                <button type="button" class="btn btn-sm btn-dark rounded-pill px-2.5 qa-day-chip" onclick="setQaDays(3)">3 gün</button>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" onclick="setQaDays(4)">4 gün</button>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" onclick="setQaDays(7)">7 gün</button>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" onclick="setQaDays(14)">14 gün</button>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" onclick="setQaDays(28)">28 gün</button>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" onclick="setQaDays(30)">30 gün</button>
-                                            </div>
-                                            <div class="input-group input-group-sm" style="width: 145px;">
-                                                <input type="number" id="qaDayCountInput" class="form-control fw-bold" value="3" min="1" max="365" oninput="syncQaOffset()" />
-                                                <span class="input-group-text" id="qaDayCountUnit">gün önce</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="row g-2 align-items-center mb-3">
-                                        <div class="col-md-5">
-                                            <label class="form-label fw-bold small text-dark mb-1">Varsayılan Saat (İsteğe bağlı)</label>
-                                            <input type="time" name="scheduledTime" class="form-control form-control-sm" />
-                                        </div>
-                                        <div class="col-md-7 d-flex justify-content-end align-self-end">
-                                            <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" onclick="goQaStep(2)">
-                                                Devam Et (Soru 2) <i class="bi bi-arrow-right ms-1"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- ADIM 2: NE YAPILACAK / KONTROL MÜ? -->
-                                <div class="qa-panel d-none" id="qaPanel2">
-                                    <div class="fw-bold text-dark mb-1" style="font-size: 1rem;">Soru 2: Bu bir yapılacak "Görev" mi, yoksa "Kontrol / Onay Kapısı" mı?</div>
-                                    <p class="small text-muted mb-3">Önce türünü seçip ardından ne yapılacağını günlük dille yazın.</p>
-
-                                    <div class="row g-2 mb-3">
-                                        <div class="col-md-6">
-                                            <button type="button" class="btn w-100 text-start p-3 rounded-4 border-2 qa-type-btn active border-primary bg-primary bg-opacity-10"
-                                                    data-steptype="Gorev" onclick="setQaStepType('Gorev')">
-                                                <div class="fw-bold text-primary"><i class="bi bi-check2-square me-1"></i>Yapılacak Görev (İş / Sipariş / Hazırlık)</div>
-                                                <small class="text-muted d-block mt-1">Örn: Santrali ara, mıcır sipariş et, sulamayı yap</small>
-                                            </button>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <button type="button" class="btn w-100 text-start p-3 rounded-4 border-2 qa-type-btn border-light bg-light"
-                                                    data-steptype="Kontrol" onclick="setQaStepType('Kontrol')">
-                                                <div class="fw-bold text-danger"><i class="bi bi-shield-check me-1"></i>Kontrol / Güvenlik Kapısı</div>
-                                                <small class="text-muted d-block mt-1">Örn: Yol kapanacak mı, emniyet şeridi tamam mı, demir onaylı mı?</small>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div id="qaGateWrap" class="p-2.5 px-3 rounded-3 bg-danger bg-opacity-10 border border-danger border-opacity-25 mb-3 d-none">
-                                        <div class="form-check form-switch mb-0">
-                                            <input class="form-check-input" type="checkbox" id="qaGateSwitch" onchange="syncQaChecks()">
-                                            <label class="form-check-label small fw-bold text-danger" for="qaGateSwitch">
-                                                Kritik Kapı olsun: Onaylanmazsa uyarı versin (gerekirse mazeret notuyla geçilebilir)
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    <div class="mb-3">
-                                        <label class="form-label fw-bold small text-dark mb-1">Tam olarak ne yapılacak / ne kontrol edilecek? *</label>
-                                        <input type="text" name="title" id="qaTitleInput" class="form-control fw-semibold"
-                                               placeholder="Örn: Yol kapanacaksa belediyeden izin al ve numune kalıplarını hazırla" oninput="updateQaSummary()" required />
-                                    </div>
-
-                                    <div class="row g-2 mb-3">
-                                        <div class="col-md-4">
-                                            <label class="form-label fw-bold small text-dark mb-1">Hangi alana giriyor?</label>
-                                            <select name="categoryName" id="qaCategorySelect" class="form-select form-select-sm" onchange="updateQaSummary()">
-                                                <option value="Operasyon">Operasyon / Saha İşi</option>
-                                                <option value="ISG">İş Güvenliği (İSG)</option>
-                                                <option value="Ekipman">Ekipman / Vinç / Tabela</option>
-                                                <option value="KaliteTest">Kalite / Numune / Test</option>
-                                                <option value="ResmiIzin">Resmi İzin / Belediye</option>
-                                                <option value="Idari">İdari / Yönetim / Kiracı</option>
+                                <!-- ANA SATIR: NE ZAMAN + NE YAPILACAK + KİM -->
+                                <div class="row g-2 align-items-end mb-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold small text-dark mb-1">1. Ne Zaman Yapılsın?</label>
+                                        <div class="input-group input-group-sm">
+                                            <select id="qaPhaseSelect" class="form-select fw-bold" onchange="syncSimpleStepOffset()">
+                                                <option value="pre" selected>⬅️ Ana İşten ÖNCE</option>
+                                                <option value="zero">🔴 TAM OLAY GÜNÜ (T=0)</option>
+                                                <option value="post">➡️ Ana İşten SONRA</option>
                                             </select>
-                                        </div>
-                                        <div class="col-md-8">
-                                            <label class="form-label fw-bold small text-dark mb-1">Gereken ekipman, tabela veya belge var mı? (İsteğe bağlı)</label>
-                                            <input type="text" name="requiredEquipmentOrAsset" id="qaEquipInput" class="form-control form-control-sm"
-                                                   placeholder="Örn: 2 adet vibratör, 6 küp kalıp, 100m emniyet şeridi" oninput="updateQaSummary()" />
+                                            <input type="number" id="qaDayCountInput" class="form-control fw-bold" value="3" min="1" max="365" style="max-width: 72px;" oninput="syncSimpleStepOffset()" />
+                                            <span class="input-group-text" id="qaDayCountUnit">gün önce</span>
                                         </div>
                                     </div>
 
-                                    <div class="d-flex justify-content-between">
-                                        <button type="button" class="btn btn-outline-secondary rounded-pill px-3" onclick="goQaStep(1)">
-                                            <i class="bi bi-arrow-left me-1"></i> Geri
-                                        </button>
-                                        <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" onclick="goQaStep(3)">
-                                            Devam Et (Soru 3) <i class="bi bi-arrow-right ms-1"></i>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- ADIM 3: KİM YAPACAK & HAVA/ŞART -->
-                                <div class="qa-panel d-none" id="qaPanel3">
-                                    <div class="fw-bold text-dark mb-1" style="font-size: 1rem;">Soru 3: Bu işi kim yapacak? Hava veya özel şart uyarısı var mı?</div>
-                                    <p class="small text-muted mb-3">Aşağıdan tek tıkla rol seçebilir veya özel isim/ekip yazabilirsiniz.</p>
-
-                                    <div class="mb-3">
-                                        <label class="form-label fw-bold small text-dark mb-1">Sorumlu Kişi / Rol</label>
-                                        <div class="d-flex flex-wrap gap-1 mb-2">
-                                            @foreach (var rName in new[] { "Şantiye Şefi", "Saha Formeni", "İSG Uzmanı", "Satın Alma", "Kalıpçıbaşı", "Kalite / Lab Sorumlusu", "Bina Yöneticisi", "Avukat / Emlak" })
-                                            {
-                                                <button type="button" class="btn btn-xs btn-outline-dark rounded-pill px-2.5 py-1" style="font-size: 0.72rem;"
-                                                        onclick="setQaRole('@rName')">@rName</button>
-                                            }
-                                        </div>
-                                        <input type="text" name="defaultRoleName" id="qaRoleInput" class="form-control form-control-sm fw-bold" value="Şantiye Şefi" oninput="updateQaSummary()" />
+                                    <div class="col-md-5">
+                                        <label class="form-label fw-bold small text-dark mb-1">2. Ne Yapılacak? (Görev / Kontrol Adımı) *</label>
+                                        <input type="text" name="title" id="qaTitleInput" class="form-control form-control-sm fw-semibold"
+                                               placeholder="Örn: Demir teste gönderilecek, Beton santrali randevusu..." required />
                                     </div>
 
-                                    <div class="mb-3">
-                                        <label class="form-label fw-bold small text-dark mb-1">Hava durumu veya özel şart notu gösterilsin mi? (İsteğe bağlı)</label>
-                                        <div class="d-flex flex-wrap gap-1 mb-2">
-                                            <button type="button" class="btn btn-xs btn-outline-info text-dark rounded-pill px-2.5 py-0.5" style="font-size: 0.70rem;"
-                                                    onclick="setQaWeather('Sıcaklık 28°C üstü ise sulama sıklığını artır')">☀️ Sıcak (&gt;28°C) sulama</button>
-                                            <button type="button" class="btn btn-xs btn-outline-info text-dark rounded-pill px-2.5 py-0.5" style="font-size: 0.70rem;"
-                                                    onclick="setQaWeather('Sıcaklık 5°C altı ise don koruma örtüsü ve ısıtma uygula')">❄️ Soğuk (&lt;5°C) don koruma</button>
-                                            <button type="button" class="btn btn-xs btn-outline-info text-dark rounded-pill px-2.5 py-0.5" style="font-size: 0.70rem;"
-                                                    onclick="setQaWeather('Şiddetli rüzgarda vinç çalışmasını durdur')">💨 Rüzgar / Vinç uyarısı</button>
-                                        </div>
-                                        <input type="text" name="weatherConditionRule" id="qaWeatherInput" class="form-control form-control-sm"
-                                               placeholder="Örn: Yağışlı havada dış cephe / döküm öncesi tekrar onay al" oninput="updateQaSummary()" />
-                                    </div>
-
-                                    <div class="d-flex justify-content-between">
-                                        <button type="button" class="btn btn-outline-secondary rounded-pill px-3" onclick="goQaStep(2)">
-                                            <i class="bi bi-arrow-left me-1"></i> Geri
-                                        </button>
-                                        <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" onclick="goQaStep(4)">
-                                            Son Soruya Geç (4/4) <i class="bi bi-arrow-right ms-1"></i>
-                                        </button>
+                                    <div class="col-md-3">
+                                        <label class="form-label fw-bold small text-dark mb-1">3. Hangi Makam / Ekip?</label>
+                                        <input type="text" name="defaultRoleName" id="qaRoleInput" list="stepMakamList" class="form-control form-control-sm fw-bold" value="Şantiye Şefi" />
+                                        <datalist id="stepMakamList">
+                                            <option value="Şantiye Şefi"></option>
+                                            <option value="Satın Alma"></option>
+                                            <option value="Kalite / Laboratuvar Sorumlusu"></option>
+                                            <option value="İSG Uzmanı"></option>
+                                            <option value="Kalıpçıbaşı / Taşeron"></option>
+                                            <option value="Demir Taşeronu"></option>
+                                            <option value="Saha Formeni"></option>
+                                            <option value="Saha Düz İşçi / Personel"></option>
+                                        </datalist>
                                     </div>
                                 </div>
 
-                                <!-- ADIM 4: SONUÇ BEKLER Mİ & OLUMSUZSA NE OLUR? -->
-                                <div class="qa-panel d-none" id="qaPanel4">
-                                    <div class="fw-bold text-dark mb-1" style="font-size: 1rem;">Soru 4: Bu adım bitince "Olumlu / Olumsuz" sonucu beklenecek mi?</div>
-                                    <p class="small text-muted mb-3">Örneğin laboratuvar testi, belediye izni veya kiracı yanıtı gibi işlerde olumsuz çıkarsa otomatik aksiyon tanımlayabilirsiniz.</p>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-3 fw-semibold"
+                                            data-bs-toggle="collapse" data-bs-target="#stepAdvancedCollapse">
+                                        ⚙️ Test Sonucu / Olumsuz Kuralı / Alt Prosedür Bağla (İsteğe Bağlı)
+                                    </button>
+                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-bold text-white shadow-xs">
+                                        <i class="bi bi-plus-circle me-1"></i>Adımı Prosedüre Ekle
+                                    </button>
+                                </div>
 
-                                    <div class="row g-2 mb-3">
-                                        <div class="col-md-6">
-                                            <button type="button" class="btn w-100 text-start p-3 rounded-4 border-2 qa-result-btn active border-success bg-success bg-opacity-10"
-                                                    data-res="false" onclick="setQaRequiresResult(false)">
-                                                <div class="fw-bold text-success"><i class="bi bi-check-circle-fill me-1"></i>Hayır, normal "Tamamlandı" denip geçilsin</div>
-                                                <small class="text-muted d-block mt-1">Standart iş veya kontrol maddesi</small>
-                                            </button>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <button type="button" class="btn w-100 text-start p-3 rounded-4 border-2 qa-result-btn border-light bg-light"
-                                                    data-res="true" onclick="setQaRequiresResult(true)">
-                                                <div class="fw-bold text-danger"><i class="bi bi-diagram-2-fill me-1"></i>Evet, "Olumlu / Olumsuz" sonucu beklensin</div>
-                                                <small class="text-muted d-block mt-1">Olumsuz seçilirse sistem otomatik yeni görev açar</small>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div id="qaNegativeRuleWrap" class="p-3 rounded-4 bg-danger bg-opacity-10 border border-danger border-opacity-25 mb-3 d-none">
-                                        <div class="row g-2 mb-2">
-                                            <div class="col-md-4">
-                                                <label class="form-label fw-bold small text-dark mb-1">Sonuç kaç günde belli olur?</label>
-                                                <div class="input-group input-group-sm">
-                                                    <input type="number" name="expectedResultDays" id="qaExpectedDays" class="form-control fw-bold" value="2" min="0" />
-                                                    <span class="input-group-text">Gün</span>
-                                                </div>
-                                            </div>
-                                            <div class="col-md-8">
-                                                <label class="form-label fw-bold small text-danger mb-1">Sonuç OLUMSUZ çıkarsa sistem ne yapsın?</label>
-                                                <input type="text" name="negativeRuleTitle" id="qaNegTitleInput" class="form-control form-control-sm"
-                                                       placeholder="Örn: 28 günlük karot testi planla ve üst kat dökümünü beklet" oninput="updateQaSummary()" />
-                                            </div>
-                                        </div>
-                                        <div class="row g-2">
-                                            <div class="col-md-5">
-                                                <label class="form-label fw-bold small text-dark mb-1">Otomatik davranış</label>
-                                                <select name="negativeRuleActionType" class="form-select form-select-sm">
-                                                    <option value="YeniGorevAc">Ajandaya Yeni Takip Görevi Aç</option>
-                                                    <option value="SonrakiAdimiDurdur">Sonraki Adımı Durdur (Kilit)</option>
-                                                    <option value="KritikUyari">Yöneticiye Kritik Uyarı Düş</option>
+                                <!-- İSTEĞE BAĞLI DETAYLAR: KONTROL, TEST SONUCU, OLUMSUZ KURALI VE ALT PROSEDÜR -->
+                                <div class="collapse mt-2 pt-2 border-top bg-light p-2.5 rounded-3" id="stepAdvancedCollapse">
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-md-3">
+                                            <label class="form-label fw-bold small mb-1">Adım Türü &amp; Alan</label>
+                                            <div class="input-group input-group-sm">
+                                                <select name="stepType" class="form-select">
+                                                    <option value="Gorev">Görev</option>
+                                                    <option value="Kontrol">Kontrol Kapısı</option>
+                                                </select>
+                                                <select name="categoryName" class="form-select">
+                                                    <option value="Operasyon">Operasyon</option>
+                                                    <option value="ISG">İSG</option>
+                                                    <option value="KaliteTest">Test / Kalite</option>
+                                                    <option value="Ekipman">Ekipman</option>
+                                                    <option value="ResmiIzin">Resmi İzin</option>
                                                 </select>
                                             </div>
-                                            <div class="col-md-3">
-                                                <label class="form-label fw-bold small text-dark mb-1">Kaç gün sonraya?</label>
-                                                <div class="input-group input-group-sm">
-                                                    <span class="input-group-text">+</span>
-                                                    <input type="number" name="negativeRuleOffsetDays" class="form-control" value="1" min="0" />
-                                                    <span class="input-group-text">gün</span>
-                                                </div>
+                                        </div>
+                                        <div class="col-md-2">
+                                            <label class="form-label fw-bold small mb-1">Varsayılan Saat</label>
+                                            <input type="time" name="scheduledTime" class="form-control form-control-sm" />
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label fw-bold small mb-1">🔗 Alt Prosedür Zincirle (Opsiyonel)</label>
+                                            <select name="linkedSubTemplateId" class="form-select form-select-sm">
+                                                <option value="">Tek adım kalsın (alt prosedür yok)</option>
+                                                @foreach (var otherTpl in templates.Where(x => x.Id != selectedTemplate.Id))
+                                                {
+                                                    <option value="@otherTpl.Id">↳ "@otherTpl.Name" prosedürünü de aç</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3 d-flex align-items-end">
+                                            <div class="form-check form-switch mb-1">
+                                                <input class="form-check-input" type="checkbox" name="isMandatoryGate" value="true" id="chkMandatorySimple" />
+                                                <label class="form-check-label small fw-bold text-danger" for="chkMandatorySimple">Kritik Kontrol Kapısı</label>
                                             </div>
-                                            <div class="col-md-4">
-                                                <label class="form-label fw-bold small text-dark mb-1">Kime atansın?</label>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-md-6">
+                                            <input type="text" name="requiredEquipmentOrAsset" class="form-control form-control-sm" placeholder="Gereken ekipman / numune / tabela (opsiyonel)" />
+                                        </div>
+                                        <div class="col-md-6">
+                                            <input type="text" name="weatherConditionRule" class="form-control form-control-sm" placeholder="Hava şartı uyarısı (ör: Sıcak >28°C sık sula)" />
+                                        </div>
+                                    </div>
+
+                                    <div class="p-2 rounded-3 bg-danger bg-opacity-10 border border-danger border-opacity-25">
+                                        <div class="form-check form-switch mb-1">
+                                            <input class="form-check-input" type="checkbox" name="requiresResult" value="true" id="chkRequiresResultSimple"
+                                                   onchange="document.getElementById('simpleNegRuleBox').classList.toggle('d-none', !this.checked);" />
+                                            <label class="form-check-label small fw-bold text-danger" for="chkRequiresResultSimple">
+                                                Test / İzin gibi Olumlu–Olumsuz sonuç bekler (Olumsuz çıkarsa aşağıdakini otomatik aç)
+                                            </label>
+                                        </div>
+                                        <div id="simpleNegRuleBox" class="row g-2 mt-1 d-none">
+                                            <div class="col-md-5">
+                                                <input type="text" name="negativeRuleTitle" class="form-control form-control-sm" placeholder="Olumsuzsa yapılacak iş (ör: Karot testi + kat durdur)" />
+                                            </div>
+                                            <div class="col-md-3">
+                                                <select name="negativeRuleActionType" class="form-select form-select-sm">
+                                                    <option value="YeniGorevAc">Yeni Takip Görevi Aç</option>
+                                                    <option value="SonrakiAdimiDurdur">Sonraki Adımı Durdur</option>
+                                                    <option value="KritikUyari">Yöneticiye Uyarı</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-2">
+                                                <input type="number" name="negativeRuleOffsetDays" class="form-control form-control-sm" value="1" min="0" placeholder="+Gün" />
+                                            </div>
+                                            <div class="col-md-2">
                                                 <input type="text" name="negativeRuleRoleName" class="form-control form-control-sm" value="Şantiye Şefi" />
                                             </div>
                                         </div>
                                     </div>
-
-                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                        <button type="button" class="btn btn-outline-secondary rounded-pill px-3" onclick="goQaStep(3)">
-                                            <i class="bi bi-arrow-left me-1"></i> Geri
-                                        </button>
-                                        <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold text-white shadow-xs">
-                                            <i class="bi bi-check2-circle me-1"></i>Şablona Ekle (Kaydet)
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- CANLI TÜRKÇE ÖZET ÇUBUĞU -->
-                                <div class="mt-3 p-2.5 px-3 rounded-3 bg-light border d-flex justify-content-between align-items-center flex-wrap gap-2" style="font-size: 0.78rem;">
-                                    <div id="qaLiveSummary" class="text-dark">
-                                        <i class="bi bi-magic text-primary me-1"></i><b>Canlı Özet:</b> Ana olaydan <b>3 gün önce</b>, <b>Şantiye Şefi</b> için <b>Görev</b> oluşturulacak.
-                                    </div>
-                                    <button type="submit" class="btn btn-xs btn-outline-success rounded-pill px-2.5 fw-bold" style="font-size: 0.72rem;" title="Soruları tamamladıysanız doğrudan kaydedin">
-                                        Hemen Kaydet
-                                    </button>
                                 </div>
                             </form>
                         </div>
@@ -2124,6 +2199,7 @@
 
         var titleInp = form.querySelector(".iq-title-inp");
         var ruleBanner = form.querySelector(".iq-rule-banner");
+        var noRuleBanner = form.querySelector(".iq-no-rule-banner");
         var ruleChk = form.querySelector(".iq-rule-chk");
         var ruleLbl = form.querySelector(".iq-rule-lbl");
         var autoHid = form.querySelector(".iq-auto-rule");
@@ -2133,23 +2209,41 @@
         var extraPanel = form.querySelector(".iq-extra-panel");
         var closeBtn = form.querySelector(".iq-close-btn");
 
+        function stemTokensJs(txt) {
+            var stop = { "ve": 1, "ile": 1, "için": 1, "yapılacak": 1, "yapilacak": 1, "başlanacak": 1, "baslanacak": 1, "edilecek": 1, "prosedürü": 1 };
+            return (txt || "").toLocaleLowerCase("tr-TR").split(/[\s\-\/,\.\(\)&+]+/)
+                .map(function (w) { return w.trim(); })
+                .filter(function (w) { return w.length >= 3 && !stop[w]; })
+                .map(function (w) { return w.length > 5 ? w.substring(0, 5) : (w.length >= 4 ? w.substring(0, 4) : w); });
+        }
+
         function refreshRuleHint() {
-            var val = (titleInp.value || "").trim().toLowerCase();
+            var rawVal = (titleInp.value || "").trim();
+            var val = rawVal.toLocaleLowerCase("tr-TR");
             if (val.length < 3) {
                 ruleBanner.classList.add("d-none");
+                if (noRuleBanner) noRuleBanner.classList.add("d-none");
                 autoHid.value = "false";
                 return;
             }
+            var tStems = stemTokensJs(val);
             var found = ruleMatchList.find(function (r) {
-                var c = (r.core || "").toLowerCase();
-                return c.length >= 3 && (val === c || val.indexOf(c) !== -1 || (val.length >= 5 && c.indexOf(val) !== -1));
+                var c = (r.core || "").toLocaleLowerCase("tr-TR");
+                if (c.length >= 3 && (val === c || val.indexOf(c) !== -1 || (val.length >= 5 && c.indexOf(val) !== -1))) return true;
+                var rStems = stemTokensJs(c);
+                var common = tStems.filter(function (ts) {
+                    return rStems.some(function (rs) { return rs === ts || (rs.length >= 4 && ts.length >= 4 && (rs.indexOf(ts) === 0 || ts.indexOf(rs) === 0)); });
+                });
+                return common.length >= 2 || (common.length === 1 && common[0].length >= 5);
             });
             if (found) {
                 ruleLbl.textContent = "⚙️ \"" + found.core + "\" prosedürü var (" + found.stepCount + " adım) — otomatik aç";
                 ruleBanner.classList.remove("d-none");
+                if (noRuleBanner) noRuleBanner.classList.add("d-none");
                 autoHid.value = ruleChk.checked ? "true" : "false";
             } else {
                 ruleBanner.classList.add("d-none");
+                if (noRuleBanner) noRuleBanner.classList.remove("d-none");
                 autoHid.value = "false";
             }
         }
@@ -2180,6 +2274,30 @@
         });
 
         setTimeout(function () { titleInp.focus(); }, 40);
+    }
+
+    function syncSimpleStepOffset() {
+        var ph = document.getElementById("qaPhaseSelect")?.value || "pre";
+        var dayInp = document.getElementById("qaDayCountInput");
+        var unit = document.getElementById("qaDayCountUnit");
+        var hid = document.getElementById("qaOffsetDaysHidden");
+        if (!dayInp || !hid) return;
+
+        if (ph === "zero") {
+            dayInp.disabled = true;
+            if (unit) unit.textContent = "olay günü";
+            hid.value = "0";
+        } else {
+            dayInp.disabled = false;
+            var d = Math.max(1, parseInt(dayInp.value || "1") || 1);
+            if (ph === "pre") {
+                if (unit) unit.textContent = "gün önce";
+                hid.value = (-d).toString();
+            } else {
+                if (unit) unit.textContent = "gün sonra";
+                hid.value = d.toString();
+            }
+        }
     }
 
     function openWorkerCompleteModal(taskId, taskTitle) {

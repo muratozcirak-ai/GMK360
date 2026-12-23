@@ -681,6 +681,7 @@ using (var schemaScope = app.Services.CreateScope())
                     [ExpectedResultDays] int NULL,
                     [Instructions] nvarchar(600) NULL,
                     [ScheduledTime] nvarchar(10) NULL,
+                    [LinkedSubTemplateId] int NULL,
                     [CreatedAt] datetime2 NOT NULL,
                     [UpdatedAt] datetime2 NULL,
                     [IsDeleted] bit NOT NULL,
@@ -690,6 +691,8 @@ using (var schemaScope = app.Services.CreateScope())
             END
             IF COL_LENGTH(N'dbo.ProgramAgendaTemplateSteps', N'ScheduledTime') IS NULL
                 ALTER TABLE [dbo].[ProgramAgendaTemplateSteps] ADD [ScheduledTime] nvarchar(10) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTemplateSteps', N'LinkedSubTemplateId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTemplateSteps] ADD [LinkedSubTemplateId] int NULL;
             IF OBJECT_ID(N'dbo.ProgramAgendaStepRules', N'U') IS NULL
             BEGIN
                 CREATE TABLE [dbo].[ProgramAgendaStepRules] (
@@ -820,6 +823,45 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [AssignedTargetType] nvarchar(30) NULL;
             IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'AssignedTargetId') IS NULL
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [AssignedTargetId] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'ChefReviewed') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [ChefReviewed] bit NOT NULL DEFAULT 0;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'ChefReviewedAt') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [ChefReviewedAt] datetime2 NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'FieldIssueStatus') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [FieldIssueStatus] nvarchar(30) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'FieldQuestionNote') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [FieldQuestionNote] nvarchar(500) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'FieldQuestionPhotoPath') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [FieldQuestionPhotoPath] nvarchar(400) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'ChefReplyNote') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [ChefReplyNote] nvarchar(500) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'ChefRepliedAt') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [ChefRepliedAt] datetime2 NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'LinkedMeetingRecordId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedMeetingRecordId] int NULL;
+
+            IF OBJECT_ID(N'dbo.ProgramAgendaSiteObservations', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ProgramAgendaSiteObservations] (
+                    [Id] int IDENTITY(1,1) NOT NULL,
+                    [AgencyId] int NOT NULL,
+                    [ReferenceId] int NULL,
+                    [ReportedByName] nvarchar(120) NOT NULL,
+                    [ReporterRole] nvarchar(40) NOT NULL,
+                    [Category] nvarchar(40) NOT NULL,
+                    [LocationNote] nvarchar(160) NULL,
+                    [Description] nvarchar(600) NOT NULL,
+                    [PhotoPath] nvarchar(400) NULL,
+                    [Urgency] nvarchar(30) NOT NULL,
+                    [Status] nvarchar(30) NOT NULL,
+                    [ConvertedTaskId] int NULL,
+                    [LinkedMeetingRecordId] int NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL,
+                    [IsDeleted] bit NOT NULL,
+                    CONSTRAINT [PK_ProgramAgendaSiteObservations] PRIMARY KEY ([Id])
+                );
+            END
 
             IF OBJECT_ID(N'dbo.ProgramAgendaRoleAssignments', N'U') IS NULL
             BEGIN
