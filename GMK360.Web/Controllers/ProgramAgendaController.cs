@@ -802,6 +802,7 @@ namespace GMK360.Web.Controllers
             int sortOrder = 0,
             int? reminderMinutesBefore = null,
             string? taskNote = null,
+            IFormFile? beforePhoto = null,
             bool saveAndCreateProcedure = false,
             bool sendToMeeting = false,
             string? viewMode = null,
@@ -835,12 +836,14 @@ namespace GMK360.Web.Controllers
                 ? teamType
                 : (parsedAssignee.TargetType == "Taseron" ? "Taseron" : "KendiEkibimiz");
 
+            string? beforePhotoUrl = await SaveAgendaPhotoAsync(beforePhoto);
+
             var res = await _agendaService.CreateCleanDiaryEntryAsync(
                 agencyId, dueDate, title, targetModule ?? "Santiye", referenceId, referenceLabel,
                 assignedRoleName, parsedAssignee.DisplayName, resolvedTeamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
                 autoMatchRules, explicitTemplateId, scheduledTime, sortOrder,
-                reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId, taskNote);
+                reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId, taskNote, beforePhotoUrl);
 
             if (sendToMeeting)
             {
@@ -872,6 +875,20 @@ namespace GMK360.Web.Controllers
                     : $"'{res.MainTask.Title}' ({res.MainTask.DueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)} • #{res.MainTask.SortOrder}) ajandaya eklendi.");
 
             return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd"), viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> AssignTaskRoster(int taskId, string assigneeSelection, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+                return RedirectToAction(nameof(Worker), new { referenceId });
+
+            var parsed = ParseAssigneeSelection(assigneeSelection, null);
+            var res = await _agendaService.AssignTaskRosterAsync(agencyId, taskId, parsed.DisplayName, parsed.TargetType, parsed.TargetId);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
         }
 
         [HttpPost]

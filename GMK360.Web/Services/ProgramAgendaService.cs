@@ -418,7 +418,8 @@ namespace GMK360.Web.Services
             int? reminderMinutesBefore = null,
             string? assignedTargetType = null,
             int? assignedTargetId = null,
-            string? taskNote = null)
+            string? taskNote = null,
+            string? beforePhotoPath = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             string? cleanTime = NormalizeTime(scheduledTime);
@@ -470,7 +471,7 @@ namespace GMK360.Web.Services
                             AssignedRoleName = string.IsNullOrWhiteSpace(assignedRoleName) ? "Şantiye Şefi" : assignedRoleName.Trim(),
                             AssignedPersonOrTeam = assignedPersonOrTeam?.Trim(),
                             TeamType = string.IsNullOrWhiteSpace(teamType) ? "KendiEkibimiz" : teamType.Trim(),
-                            DispatchStatus = "Atandi",
+                            DispatchStatus = string.IsNullOrWhiteSpace(assignedPersonOrTeam) ? "Atanmadi" : "Atandi",
                             ScheduledTime = cleanTime,
                             SortOrder = sortOrder > 0 ? sortOrder : 1,
                             IsOvertime = ComputeIsOvertime(cleanTime),
@@ -486,11 +487,16 @@ namespace GMK360.Web.Services
                         mainTask.IsOvertime = ComputeIsOvertime(cleanTime);
                     }
                     if (sortOrder > 0) mainTask.SortOrder = sortOrder;
-                    if (!string.IsNullOrWhiteSpace(assignedPersonOrTeam)) mainTask.AssignedPersonOrTeam = assignedPersonOrTeam.Trim();
+                    if (!string.IsNullOrWhiteSpace(assignedPersonOrTeam))
+                    {
+                        mainTask.AssignedPersonOrTeam = assignedPersonOrTeam.Trim();
+                        mainTask.DispatchStatus = "Atandi";
+                    }
                     if (!string.IsNullOrWhiteSpace(assignedTargetType)) mainTask.AssignedTargetType = assignedTargetType.Trim();
                     if (assignedTargetId.HasValue) mainTask.AssignedTargetId = assignedTargetId.Value;
                     if (reminderMinutesBefore.HasValue) mainTask.ReminderMinutesBefore = reminderMinutesBefore.Value;
                     if (!string.IsNullOrWhiteSpace(taskNote)) mainTask.TaskNote = taskNote.Trim();
+                    if (!string.IsNullOrWhiteSpace(beforePhotoPath)) mainTask.BeforePhotoPath = beforePhotoPath;
                     if (!string.IsNullOrWhiteSpace(teamType)) mainTask.TeamType = teamType.Trim();
                     if (!string.IsNullOrWhiteSpace(rootCauseCategory) && rootCauseCategory != "NormalPlan")
                         mainTask.RootCauseCategory = rootCauseCategory.Trim();
@@ -513,7 +519,7 @@ namespace GMK360.Web.Services
                 agencyId, dueDate, title, mod, referenceId, referenceLabel,
                 assignedRoleName, assignedPersonOrTeam, teamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
-                cleanTime, sortOrder, reminderMinutesBefore, assignedTargetType, assignedTargetId, taskNote);
+                cleanTime, sortOrder, reminderMinutesBefore, assignedTargetType, assignedTargetId, taskNote, beforePhotoPath);
 
             return (false, null, 0, adhocTask);
         }
@@ -540,7 +546,8 @@ namespace GMK360.Web.Services
             int? reminderMinutesBefore,
             string? assignedTargetType,
             int? assignedTargetId,
-            string? taskNote = null)
+            string? taskNote = null,
+            string? beforePhotoPath = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             var targetDay = dueDate.Date;
@@ -611,9 +618,10 @@ namespace GMK360.Web.Services
                 AssignedRoleName = string.IsNullOrWhiteSpace(assignedRoleName) ? "Saha Personeli" : assignedRoleName.Trim(),
                 AssignedPersonOrTeam = assignedPersonOrTeam?.Trim(),
                 TeamType = string.IsNullOrWhiteSpace(teamType) ? "KendiEkibimiz" : teamType.Trim(),
-                DispatchStatus = "Atandi",
+                DispatchStatus = string.IsNullOrWhiteSpace(assignedPersonOrTeam) && string.IsNullOrWhiteSpace(assignedRoleName) ? "Atanmadi" : "Atandi",
                 RootCauseCategory = string.IsNullOrWhiteSpace(rootCauseCategory) ? "NormalPlan" : rootCauseCategory.Trim(),
                 RootCauseNote = rootCauseNote?.Trim(),
+                BeforePhotoPath = beforePhotoPath,
                 CostAmount = cleanCost,
                 CostType = cleanCost.HasValue ? normalizedCostType : null,
                 PaymentRecipient = cleanCost.HasValue ? paymentRecipient?.Trim() : null,
@@ -1020,6 +1028,32 @@ namespace GMK360.Web.Services
             await _context.SaveChangesAsync();
 
             return (true, $"'{tpl.Name}' prosedürü göreve bağlandı ({ev.Tasks.Count} öncesi/sonrası adımı takvime yayıldı).");
+        }
+
+        public async Task<(bool Success, string Message)> AssignTaskRosterAsync(
+            int agencyId,
+            int taskId,
+            string? assigneeName,
+            string? targetType,
+            int? targetId)
+        {
+            if (string.IsNullOrWhiteSpace(assigneeName))
+                return (false, "Lütfen atanacak kişi veya ekibi seçin.");
+
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+            if (task == null) return (false, "Görev bulunamadı.");
+
+            task.AssignedPersonOrTeam = assigneeName.Trim();
+            task.AssignedTargetType = targetType?.Trim();
+            task.AssignedTargetId = targetId;
+            task.TeamType = targetType == "Taseron" ? "Taseron" : "KendiEkibimiz";
+            task.DispatchStatus = "Atandi";
+            task.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return (true, $"'{task.Title}' görevi '{task.AssignedPersonOrTeam}' kişisine atandı.");
         }
 
         public async Task<(bool Success, string Message)> MoveTaskOrderAsync(int agencyId, int taskId, int direction)

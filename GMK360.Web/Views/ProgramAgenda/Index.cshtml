@@ -88,13 +88,6 @@
         return "/ProgramAgenda/Index?" + string.Join("&", qs);
     }
 
-    int? ParseHour(string? tm)
-    {
-        if (string.IsNullOrWhiteSpace(tm)) return null;
-        if (TimeSpan.TryParse(tm.Trim(), out var ts)) return ts.Hours;
-        return null;
-    }
-
     var tomorrowAlerts = ViewBag.TomorrowAlerts as List<ProgramAgendaTask> ?? new List<ProgramAgendaTask>();
     var sameDayEscalations = ViewBag.SameDayEscalations as List<ProgramAgendaTask> ?? new List<ProgramAgendaTask>();
     var escalationIdSet = sameDayEscalations.Select(t => t.Id).ToHashSet();
@@ -111,6 +104,22 @@
     int minMinutes = usedSlots.Any() ? Math.Min(480, usedSlots.Min()) : 480;   // 08:00
     int maxMinutes = usedSlots.Any() ? Math.Max(1080, usedSlots.Max()) : 1080; // 18:00
     if (dayTasks.Any(t => t.IsOvertime) && maxMinutes < 1200) maxMinutes = 1200; // 20:00
+
+    int currentMinutesNow = DateTime.Now.Hour * 60 + DateTime.Now.Minute;
+    bool IsPastEmptySlot(int slotMins, bool hasTasks)
+    {
+        if (hasTasks) return false;
+        if (viewDay.Date < DateTime.Today) return true;
+        if (viewDay.Date == DateTime.Today && (slotMins + 30) <= currentMinutesNow) return true;
+        return false;
+    }
+
+    int hiddenPastSlotsCount = 0;
+    for (int mCheck = minMinutes; mCheck <= maxMinutes; mCheck += 30)
+    {
+        bool hasT = dayTasks.Any(t => t.DueDate.Date == viewDay && ParseSlotMinutes(t.ScheduledTime) == mCheck);
+        if (IsPastEmptySlot(mCheck, hasT)) hiddenPastSlotsCount++;
+    }
 
     var allDayOrOverdueTasks = dayTasks
         .Where(t => !ParseSlotMinutes(t.ScheduledTime).HasValue || t.DueDate.Date < viewDay)
@@ -663,7 +672,8 @@
                                         bool isDone = tk.Status == "Tamamlandi" || tk.Status == "Olumlu" || tk.Status == "MazeretleGecildi";
                                         bool isAbsence = !isDone && tk.DispatchStatus == "Gelemeyecek";
                                         bool isExtended = !isDone && (tk.DispatchStatus == "Uzadi" || tk.IsOvertime);
-                                        string boxCls = isAbsence ? "border-danger bg-danger bg-opacity-10" : (isExtended ? "border-warning bg-warning bg-opacity-25" : (isDone ? "border-success bg-success bg-opacity-10" : "bg-white border"));
+                                        bool isUnassigned = string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) && (string.IsNullOrWhiteSpace(tk.AssignedRoleName) || tk.AssignedRoleName == "Saha Personeli");
+                                        string boxCls = isAbsence ? "border-danger bg-danger bg-opacity-10" : (isExtended ? "border-warning bg-warning bg-opacity-25" : (isDone ? "border-success bg-success bg-opacity-10 opacity-75" : "bg-white border"));
 
                                         <div class="p-2 px-2.5 rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-2 @boxCls" style="font-size: 0.80rem;">
                                             <div class="d-flex align-items-center gap-1.5 flex-wrap">
@@ -710,7 +720,35 @@
                                                     <span class="badge bg-danger text-white">⏰ Onaylanmadı</span>
                                                 }
                                                 <span class="fw-bold text-dark @(isDone ? "text-decoration-line-through text-muted" : "")">@tk.Title</span>
-                                                <span class="badge bg-light text-dark border">👤 @(!string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) ? tk.AssignedPersonOrTeam : tk.AssignedRoleName)</span>
+                                                @if (isDone)
+                                                {
+                                                    <span class="badge bg-success text-white rounded-pill">✅ Yapıldı</span>
+                                                }
+                                                else if (isUnassigned)
+                                                {
+                                                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger rounded-pill">📌 Atanmadı</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill">👤 Atandı: @(!string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) ? tk.AssignedPersonOrTeam : tk.AssignedRoleName)</span>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath) || !string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
+                                                {
+                                                    <div class="d-flex align-items-center gap-1.5">
+                                                        @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath))
+                                                        {
+                                                            <a href="@tk.BeforePhotoPath" target="_blank" class="text-decoration-none d-inline-flex align-items-center gap-1 badge bg-light text-dark border" title="Şefin çektiği önce fotoğrafı">
+                                                                <img src="@tk.BeforePhotoPath" alt="Önce" class="rounded" style="width: 24px; height: 24px; object-fit: cover;" /> Önce
+                                                            </a>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
+                                                        {
+                                                            <a href="@tk.AfterPhotoPath" target="_blank" class="text-decoration-none d-inline-flex align-items-center gap-1 badge bg-success bg-opacity-10 text-success border border-success" title="İşçinin çektiği bitiş fotoğrafı">
+                                                                <img src="@tk.AfterPhotoPath" alt="Sonra" class="rounded" style="width: 24px; height: 24px; object-fit: cover;" /> Sonra
+                                                            </a>
+                                                        }
+                                                    </div>
+                                                }
                                                 @if (!string.IsNullOrWhiteSpace(tk.TaskNote))
                                                 {
                                                     <div class="w-100 small text-secondary mt-0.5 ps-1" style="white-space: pre-line;">📝 @tk.TaskNote</div>
@@ -721,6 +759,30 @@
                                                 }
                                             </div>
                                             <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                @if (canManageDiary && isUnassigned && !isDone && rosterOptions.Any())
+                                                {
+                                                    <form method="post" action="/ProgramAgenda/AssignTaskRoster" class="d-flex align-items-center gap-1 m-0">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="taskId" value="@tk.Id" />
+                                                        <input type="hidden" name="module" value="@activeModule" />
+                                                        <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                        <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                                        <input type="hidden" name="viewMode" value="@viewMode" />
+                                                        <select name="assigneeSelection" class="form-select form-select-sm py-0" style="width: 145px; font-size: 0.68rem;" required>
+                                                            <option value="">👤 Kime Ata?</option>
+                                                            @foreach (var grp in rosterOptions.GroupBy(x => x.Group))
+                                                            {
+                                                                <optgroup label="@grp.Key">
+                                                                    @foreach (var ro in grp)
+                                                                    {
+                                                                        <option value="@ro.Value">@ro.DisplayName</option>
+                                                                    }
+                                                                </optgroup>
+                                                            }
+                                                        </select>
+                                                        <button type="submit" class="btn btn-xs btn-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">Ata</button>
+                                                    </form>
+                                                }
                                                 @if (canManageDiary && !tk.TemplateStepId.HasValue && !tk.IsAutoTriggeredByRule && !isDone && templates.Any())
                                                 {
                                                     <form method="post" action="/ProgramAgenda/AttachProcedureToTask" class="d-flex align-items-center gap-1 m-0">
@@ -796,7 +858,17 @@
                             }
                         </div>
 
-                        <!-- 2. YARIM SAAT DİLİMLERİ (08:00, 08:30, 09:00 .. 18:00 + MESAİ) -->
+                        <!-- 2. YARIM SAAT DİLİMLERİ (BOŞ GEÇMİŞ SAATLER GİZLENİR, DOLU OLANLAR KALIR) -->
+                        @if (hiddenPastSlotsCount > 0)
+                        {
+                            <div class="px-3 py-1 bg-light border-bottom d-flex justify-content-between align-items-center small">
+                                <span class="text-muted" style="font-size: 0.72rem;">🕒 Saati geçen <b>@hiddenPastSlotsCount boş</b> dilim sade görünüm için gizlendi (dolu/yapılan işler her zaman kalır).</span>
+                                <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0" style="font-size: 0.68rem;"
+                                        onclick="document.querySelectorAll('.past-empty-slot').forEach(function(el){ el.classList.toggle('d-none'); });">
+                                    Göster / Gizle
+                                </button>
+                            </div>
+                        }
                         <div class="divide-y">
                             @for (int mins = minMinutes; mins <= maxMinutes; mins += 30)
                             {
@@ -812,8 +884,9 @@
                                     .ThenBy(t => t.SortOrder)
                                     .ThenBy(t => t.Id)
                                     .ToList();
+                                bool hidePastEmpty = IsPastEmptySlot(mins, slotTasks.Any());
 
-                                <div class="d-flex border-bottom @(isOvertimeSlot ? "bg-warning bg-opacity-10" : "")">
+                                <div class="d-flex border-bottom @(isOvertimeSlot ? "bg-warning bg-opacity-10" : "") @(hidePastEmpty ? "past-empty-slot d-none" : "")">
                                     <!-- SOL SAAT SÜTUNU -->
                                     <div class="p-1.5 px-2 border-end text-end flex-shrink-0 @(isOvertimeSlot ? "bg-warning bg-opacity-25" : (isHalfHour ? "bg-white" : "bg-light bg-opacity-75"))"
                                          style="width: 68px; @(canManageDiary ? "cursor: pointer;" : "")"
@@ -856,10 +929,11 @@
                                                         bool isAbsence = !isDone && tk.DispatchStatus == "Gelemeyecek";
                                                         bool isExtended = !isDone && (tk.DispatchStatus == "Uzadi" || tk.IsOvertime);
                                                         bool isRuleStep = tk.TemplateStepId.HasValue || tk.IsAutoTriggeredByRule;
+                                                        bool isUnassigned = string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) && (string.IsNullOrWhiteSpace(tk.AssignedRoleName) || tk.AssignedRoleName == "Saha Personeli");
 
                                                         string cardCls = (isNeg || isAbsence) ? "border-danger bg-danger bg-opacity-10"
                                                             : (isExtended ? "border-warning bg-warning bg-opacity-25"
-                                                            : (isDone ? "border-success bg-success bg-opacity-10" : "border-primary border-opacity-25 bg-primary bg-opacity-10"));
+                                                            : (isDone ? "border-success bg-success bg-opacity-10 opacity-75" : "border-primary border-opacity-25 bg-primary bg-opacity-10"));
 
                                                         <div class="p-2 px-2.5 rounded-3 border d-flex flex-wrap justify-content-between align-items-center gap-2 @cardCls" style="font-size: 0.80rem;">
                                                             <div>
@@ -891,7 +965,22 @@
                                                                         </div>
                                                                     }
                                                                     <span class="badge bg-white text-primary border">@(tk.ScheduledTime ?? slotText)</span>
-                                                                    <span class="badge bg-white text-dark border fw-bold">👤 @(!string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) ? tk.AssignedPersonOrTeam : tk.AssignedRoleName)</span>
+                                                                    @if (isDone)
+                                                                    {
+                                                                        <span class="badge bg-success text-white rounded-pill">✅ Yapıldı</span>
+                                                                    }
+                                                                    else if (isUnassigned)
+                                                                    {
+                                                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger rounded-pill">📌 Atanmadı</span>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span class="badge bg-white text-dark border fw-bold">👤 Atandı: @(!string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) ? tk.AssignedPersonOrTeam : tk.AssignedRoleName)</span>
+                                                                    }
+                                                                    @if (tk.StartedAt.HasValue && !isDone)
+                                                                    {
+                                                                        <span class="badge bg-primary text-white" style="font-size: 0.64rem;">▶ Başladı</span>
+                                                                    }
                                                                     <span class="badge bg-light text-secondary border" style="font-size: 0.64rem;">@(tk.TeamType == "Taseron" ? "Taşeron" : "Ekip")</span>
                                                                     @if (isRuleStep)
                                                                     {
@@ -936,18 +1025,27 @@
                                                                 }
                                                                 @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath) || !string.IsNullOrWhiteSpace(tk.AfterPhotoPath) || !string.IsNullOrWhiteSpace(tk.FieldQuestionPhotoPath))
                                                                 {
-                                                                    <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+                                                                    <div class="d-flex align-items-center gap-2 mt-1.5 flex-wrap">
                                                                         @if (!string.IsNullOrWhiteSpace(tk.BeforePhotoPath))
                                                                         {
-                                                                            <a href="@tk.BeforePhotoPath" target="_blank" class="badge bg-light text-dark border text-decoration-none">📷 Başlangıç / Tespit</a>
+                                                                            <a href="@tk.BeforePhotoPath" target="_blank" class="d-inline-flex align-items-center gap-1.5 p-1 px-2 rounded-3 bg-light text-dark border text-decoration-none" title="Şefin eklediği Önce fotoğrafı">
+                                                                                <img src="@tk.BeforePhotoPath" alt="Önce" class="rounded" style="width: 38px; height: 38px; object-fit: cover;" />
+                                                                                <span class="small fw-semibold" style="font-size: 0.70rem;">📷 Önce</span>
+                                                                            </a>
                                                                         }
                                                                         @if (!string.IsNullOrWhiteSpace(tk.FieldQuestionPhotoPath))
                                                                         {
-                                                                            <a href="@tk.FieldQuestionPhotoPath" target="_blank" class="badge bg-danger bg-opacity-10 text-danger border border-danger text-decoration-none">📷 Engel Foto</a>
+                                                                            <a href="@tk.FieldQuestionPhotoPath" target="_blank" class="d-inline-flex align-items-center gap-1.5 p-1 px-2 rounded-3 bg-danger bg-opacity-10 text-danger border border-danger text-decoration-none">
+                                                                                <img src="@tk.FieldQuestionPhotoPath" alt="Engel" class="rounded" style="width: 38px; height: 38px; object-fit: cover;" />
+                                                                                <span class="small fw-semibold" style="font-size: 0.70rem;">📷 Engel</span>
+                                                                            </a>
                                                                         }
                                                                         @if (!string.IsNullOrWhiteSpace(tk.AfterPhotoPath))
                                                                         {
-                                                                            <a href="@tk.AfterPhotoPath" target="_blank" class="badge bg-success bg-opacity-10 text-success border border-success text-decoration-none">📷 Bitiş Fotoğrafı</a>
+                                                                            <a href="@tk.AfterPhotoPath" target="_blank" class="d-inline-flex align-items-center gap-1.5 p-1 px-2 rounded-3 bg-success bg-opacity-10 text-success border border-success text-decoration-none" title="Çalışanın yüklediği Sonra / Bitiş fotoğrafı">
+                                                                                <img src="@tk.AfterPhotoPath" alt="Sonra" class="rounded" style="width: 38px; height: 38px; object-fit: cover;" />
+                                                                                <span class="small fw-bold" style="font-size: 0.70rem;">📷 Sonra (Yapıldı)</span>
+                                                                            </a>
                                                                             @if (tk.ChefReviewed)
                                                                             {
                                                                                 <span class="badge bg-success text-white rounded-pill" style="font-size: 0.64rem;">👁️ Şef Gördü / Onaylı</span>
@@ -961,7 +1059,7 @@
                                                                                     <input type="hidden" name="referenceId" value="@selectedRefId" />
                                                                                     <input type="hidden" name="selectedDate" value="@viewDayStr" />
                                                                                     <input type="hidden" name="viewMode" value="@viewMode" />
-                                                                                    <button type="submit" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0 fw-bold" style="font-size: 0.64rem;">👁️ Fotoğrafı Gördüm / Onayla</button>
+                                                                                    <button type="submit" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.66rem;">👁️ Fotoğrafı Gördüm / Onayla</button>
                                                                                 </form>
                                                                             }
                                                                         }
@@ -1014,6 +1112,30 @@
                                                             </div>
 
                                                             <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                                @if (canManageDiary && isUnassigned && !isDone && rosterOptions.Any())
+                                                                {
+                                                                    <form method="post" action="/ProgramAgenda/AssignTaskRoster" class="d-flex align-items-center gap-1 m-0">
+                                                                        @Html.AntiForgeryToken()
+                                                                        <input type="hidden" name="taskId" value="@tk.Id" />
+                                                                        <input type="hidden" name="module" value="@activeModule" />
+                                                                        <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                                        <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                                                        <input type="hidden" name="viewMode" value="@viewMode" />
+                                                                        <select name="assigneeSelection" class="form-select form-select-sm py-0" style="width: 135px; font-size: 0.66rem;" required>
+                                                                            <option value="">👤 Kime Ata?</option>
+                                                                            @foreach (var grp in rosterOptions.GroupBy(x => x.Group))
+                                                                            {
+                                                                                <optgroup label="@grp.Key">
+                                                                                    @foreach (var ro in grp)
+                                                                                    {
+                                                                                        <option value="@ro.Value">@ro.DisplayName</option>
+                                                                                    }
+                                                                                </optgroup>
+                                                                            }
+                                                                        </select>
+                                                                        <button type="submit" class="btn btn-xs btn-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.66rem;">Ata</button>
+                                                                    </form>
+                                                                }
                                                                 @if (canUpdateProgress)
                                                                 {
                                                                     if (!isDone && !isNeg)
@@ -1147,7 +1269,7 @@
 
                                             @if (canManageDiary)
                                             {
-                                                <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5 text-muted flex-shrink-0" style="font-size: 0.68rem;"
+                                                <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5 text-muted flex-shrink-0 iq-slot-add-btn" style="font-size: 0.68rem;"
                                                         onclick="openInlineEntry('inlineSlot_@slotKey', '@viewDayStr', '@slotText', false)" title="@slotText altına iş / kişi ekle">
                                                     + @slotText @(slotTasks.Any() ? "(altına ekle)" : "")
                                                 </button>
@@ -1304,7 +1426,7 @@
         </datalist>
 
         <template id="inlineQuickAddTpl">
-            <form method="post" action="/ProgramAgenda/CreateQuickTask" class="bg-light border border-primary rounded-3 p-2 shadow-xs">
+            <form method="post" action="/ProgramAgenda/CreateQuickTask" enctype="multipart/form-data" class="bg-light border border-primary rounded-3 p-2 shadow-xs">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="referenceId" value="@selectedRefId" />
                 <input type="hidden" name="targetModule" value="@(activeModule == "all" ? "Santiye" : activeModule)" />
@@ -1318,14 +1440,14 @@
                 }
 
                 <div class="row g-1.5 align-items-center">
-                    <div class="col-md-6">
+                    <div class="col-md-5">
                         <input type="text" name="title" list="diaryRuleSuggestions"
                                class="form-control form-control-sm fw-semibold iq-title-inp"
-                               placeholder="Ne yapılacak? (ör. Beton Dökümü, Demirciler 08:00...)" required />
+                               placeholder="Ne yapılacak? (ör. 4. kat temizliği, Beton Dökümü...)" required />
                     </div>
-                    <div class="col-7 col-md-4">
+                    <div class="col-7 col-md-3">
                         <select name="assigneeSelection" class="form-select form-select-sm iq-assignee-sel">
-                            <option value="">👤 Kime? (Seç / Boş)</option>
+                            <option value="">📌 Atanmadı (Sabah Seç)</option>
                             @foreach (var grp in rosterOptions.GroupBy(x => x.Group))
                             {
                                 <optgroup label="@grp.Key">
@@ -1339,7 +1461,11 @@
                         </select>
                         <input type="text" name="assignedPersonOrTeam" class="form-control form-control-sm mt-1 d-none iq-custom-person" placeholder="Kişi / ekip adı..." />
                     </div>
-                    <div class="col-5 col-md-2 d-flex gap-1 justify-content-end">
+                    <div class="col-5 col-md-4 d-flex gap-1 justify-content-end align-items-center">
+                        <label class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1 mb-0 text-nowrap iq-photo-lbl" style="cursor: pointer; font-size: 0.72rem;" title="Yapılacak yerin fotoğrafını çek/ekle">
+                            📷 Foto
+                            <input type="file" name="beforePhoto" accept="image/*" capture="environment" class="d-none iq-photo-inp" />
+                        </label>
                         <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 iq-extra-btn" title="Sıra / Sebep / Masraf / Karar Masası">+</button>
                         <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 fw-bold flex-fill">Kaydet</button>
                         <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 iq-close-btn" title="Vazgeç">✕</button>
@@ -2230,6 +2356,18 @@
 
     var _activeInlineContainer = null;
     var _activeEmptyPlaceholder = null;
+    var _activeSlotAddBtn = null;
+
+    function restoreSlotTriggers() {
+        if (_activeEmptyPlaceholder) {
+            _activeEmptyPlaceholder.classList.remove("d-none");
+            _activeEmptyPlaceholder = null;
+        }
+        if (_activeSlotAddBtn) {
+            _activeSlotAddBtn.classList.remove("d-none");
+            _activeSlotAddBtn = null;
+        }
+    }
 
     function openInlineEntry(containerId, dateStr, timeStr, isCompact) {
         var target = document.getElementById(containerId);
@@ -2240,29 +2378,28 @@
         if (_activeInlineContainer === target && !target.classList.contains("d-none")) {
             target.innerHTML = "";
             target.classList.add("d-none");
-            if (_activeEmptyPlaceholder) {
-                _activeEmptyPlaceholder.classList.remove("d-none");
-                _activeEmptyPlaceholder = null;
-            }
+            restoreSlotTriggers();
             _activeInlineContainer = null;
             return;
         }
 
-        // Önceki açık kutuyu temizle ve boş yazısını geri getir
+        // Önceki açık kutuyu temizle ve gizlenen metin/butonu geri getir
         if (_activeInlineContainer && _activeInlineContainer !== target) {
             _activeInlineContainer.innerHTML = "";
             _activeInlineContainer.classList.add("d-none");
         }
-        if (_activeEmptyPlaceholder) {
-            _activeEmptyPlaceholder.classList.remove("d-none");
-            _activeEmptyPlaceholder = null;
-        }
+        restoreSlotTriggers();
 
         var slotBox = target.closest(".iq-slot-box");
         var emptyEl = slotBox ? slotBox.querySelector(".iq-slot-empty") : null;
+        var addBtnEl = slotBox ? slotBox.querySelector(".iq-slot-add-btn") : null;
         if (emptyEl) {
             emptyEl.classList.add("d-none");
             _activeEmptyPlaceholder = emptyEl;
+        }
+        if (addBtnEl) {
+            addBtnEl.classList.add("d-none");
+            _activeSlotAddBtn = addBtnEl;
         }
 
         target.innerHTML = "";
@@ -2281,6 +2418,18 @@
 
         form.querySelector(".iq-due-date").value = dateStr || "@viewDayStr";
         form.querySelector(".iq-time").value = timeStr || "";
+
+        var photoInp = form.querySelector(".iq-photo-inp");
+        var photoLbl = form.querySelector(".iq-photo-lbl");
+        if (photoInp && photoLbl) {
+            photoInp.addEventListener("change", function () {
+                if (this.files && this.files.length > 0) {
+                    photoLbl.classList.remove("btn-outline-primary");
+                    photoLbl.classList.add("btn-primary", "text-white");
+                    photoLbl.childNodes[0].textContent = "📷 Seçildi ";
+                }
+            });
+        }
 
         var noteInp = form.querySelector(".iq-note-inp");
         if (noteInp) {
@@ -2363,10 +2512,7 @@
         closeBtn.addEventListener("click", function () {
             target.innerHTML = "";
             target.classList.add("d-none");
-            if (_activeEmptyPlaceholder) {
-                _activeEmptyPlaceholder.classList.remove("d-none");
-                _activeEmptyPlaceholder = null;
-            }
+            restoreSlotTriggers();
             _activeInlineContainer = null;
         });
 
