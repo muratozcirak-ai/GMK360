@@ -447,16 +447,29 @@ namespace GMK360.Web.Controllers
                 .Take(14)
                 .ToList();
 
-            // Zamanı gelen Google Takvim tipi alarmlar / hatırlatıcılar
-            DateTime nowPlus24h = DateTime.Now.AddHours(24);
-            var activeReminders = allTasks
-                .Where(tk => tk.Status != "Tamamlandi" && tk.Status != "Olumlu" && tk.Status != "MazeretleGecildi"
-                          && tk.ReminderMinutesBefore.HasValue)
-                .Select(tk => new { Task = tk, TriggerAt = ComputeTaskReminderTriggerTime(tk) })
-                .Where(x => x.TriggerAt.HasValue && x.TriggerAt.Value <= nowPlus24h)
-                .OrderBy(x => x.Task.DueDate)
-                .Select(x => x.Task)
+            // Otomatik Akıllı 2 Aşamalı Uyarı:
+            // 1) Yarın günü gelen her iş için 1 gün önceden otomatik ön uyarı ("Yarın randevu / iş var")
+            // 2) Bugün günü gelip Saat 15:00'e kadar (veya saatli işlerde 1 saat kala) hâlâ Bitti denmemiş işler
+            DateTime todayDate = DateTime.Today;
+            DateTime tomorrowDate = todayDate.AddDays(1);
+            DateTime nowLocal = DateTime.Now;
+
+            var tomorrowAlerts = allTasks
+                .Where(tk => (tk.Status == "Bekliyor" || tk.Status == "Ertelendi") && tk.DueDate.Date == tomorrowDate)
+                .OrderBy(tk => string.IsNullOrWhiteSpace(tk.ScheduledTime) ? "00:00" : tk.ScheduledTime)
+                .ThenBy(tk => tk.SortOrder)
                 .ToList();
+
+            var sameDayEscalations = allTasks
+                .Where(tk => (tk.Status == "Bekliyor" || tk.Status == "Ertelendi") && tk.DueDate.Date == todayDate && (
+                    nowLocal.Hour >= 15 ||
+                    (!string.IsNullOrWhiteSpace(tk.ScheduledTime) && TimeSpan.TryParse(tk.ScheduledTime.Trim(), out var st) && nowLocal >= todayDate.Add(st).AddHours(-1))
+                ))
+                .OrderBy(tk => string.IsNullOrWhiteSpace(tk.ScheduledTime) ? "00:00" : tk.ScheduledTime)
+                .ThenBy(tk => tk.SortOrder)
+                .ToList();
+
+            var activeReminders = tomorrowAlerts;
 
             var futureRuleQueue = allTasks
                 .Where(tk => tk.DueDate.Date > viewDay && (tk.Status == "Bekliyor" || tk.Status == "Ertelendi"))
@@ -505,6 +518,8 @@ namespace GMK360.Web.Controllers
             ViewBag.MonthTasks = monthTasks;
             ViewBag.UpcomingTasks = upcomingTasks;
             ViewBag.ActiveReminders = activeReminders;
+            ViewBag.TomorrowAlerts = tomorrowAlerts;
+            ViewBag.SameDayEscalations = sameDayEscalations;
             ViewBag.WeekStart = weekStart;
             ViewBag.MonthFirst = monthFirst;
             ViewBag.GridStart = gridStart;
@@ -786,6 +801,7 @@ namespace GMK360.Web.Controllers
             string? scheduledTime = null,
             int sortOrder = 0,
             int? reminderMinutesBefore = null,
+            string? taskNote = null,
             bool saveAndCreateProcedure = false,
             bool sendToMeeting = false,
             string? viewMode = null,
@@ -824,7 +840,7 @@ namespace GMK360.Web.Controllers
                 assignedRoleName, parsedAssignee.DisplayName, resolvedTeamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
                 autoMatchRules, explicitTemplateId, scheduledTime, sortOrder,
-                reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId);
+                reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId, taskNote);
 
             if (sendToMeeting)
             {
@@ -856,6 +872,19 @@ namespace GMK360.Web.Controllers
                     : $"'{res.MainTask.Title}' ({res.MainTask.DueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)} • #{res.MainTask.SortOrder}) ajandaya eklendi.");
 
             return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd"), viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> AttachProcedureToTask(int taskId, int? templateId, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+                return RedirectToAction(nameof(Worker), new { referenceId });
+
+            var res = await _agendaService.AttachProcedureToTaskAsync(agencyId, taskId, templateId);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
         }
 
         [HttpPost]

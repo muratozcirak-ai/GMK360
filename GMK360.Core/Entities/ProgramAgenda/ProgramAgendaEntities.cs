@@ -340,6 +340,10 @@ namespace GMK360.Core.Entities.ProgramAgenda
 
         // Toplantı & Karar Masası bağlantısı (AgendaRecord.Id)
         public int? LinkedMeetingRecordId { get; set; }
+
+        // Yazdıkça büyüyen uzun hatırlatma / talimat notu
+        [MaxLength(1500)]
+        public string? TaskNote { get; set; }
     }
 
     /// <summary>

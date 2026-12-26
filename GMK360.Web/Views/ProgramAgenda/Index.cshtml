@@ -95,13 +95,25 @@
         return null;
     }
 
-    var usedHours = dayTasks.Select(t => ParseHour(t.ScheduledTime)).Where(h => h.HasValue).Select(h => h!.Value).ToList();
-    int minHour = usedHours.Any() ? Math.Min(8, usedHours.Min()) : 8;
-    int maxHour = usedHours.Any() ? Math.Max(18, usedHours.Max()) : 18;
-    if (dayTasks.Any(t => t.IsOvertime) && maxHour < 20) maxHour = 20;
+    var tomorrowAlerts = ViewBag.TomorrowAlerts as List<ProgramAgendaTask> ?? new List<ProgramAgendaTask>();
+    var sameDayEscalations = ViewBag.SameDayEscalations as List<ProgramAgendaTask> ?? new List<ProgramAgendaTask>();
+    var escalationIdSet = sameDayEscalations.Select(t => t.Id).ToHashSet();
+
+    int? ParseSlotMinutes(string? tm)
+    {
+        if (string.IsNullOrWhiteSpace(tm)) return null;
+        if (TimeSpan.TryParse(tm.Trim(), out var ts))
+            return (ts.Hours * 60) + (ts.Minutes >= 30 ? 30 : 0);
+        return null;
+    }
+
+    var usedSlots = dayTasks.Select(t => ParseSlotMinutes(t.ScheduledTime)).Where(m => m.HasValue).Select(m => m!.Value).ToList();
+    int minMinutes = usedSlots.Any() ? Math.Min(480, usedSlots.Min()) : 480;   // 08:00
+    int maxMinutes = usedSlots.Any() ? Math.Max(1080, usedSlots.Max()) : 1080; // 18:00
+    if (dayTasks.Any(t => t.IsOvertime) && maxMinutes < 1200) maxMinutes = 1200; // 20:00
 
     var allDayOrOverdueTasks = dayTasks
-        .Where(t => !ParseHour(t.ScheduledTime).HasValue || t.DueDate.Date < viewDay)
+        .Where(t => !ParseSlotMinutes(t.ScheduledTime).HasValue || t.DueDate.Date < viewDay)
         .OrderBy(t => t.SortOrder)
         .ThenBy(t => t.Id)
         .ToList();
@@ -235,11 +247,6 @@
                     </a>
                 </div>
             }
-
-            <a href="/ProgramAgenda/Worker@(selectedRefId.HasValue ? $"?referenceId={selectedRefId}" : "")"
-               class="btn btn-sm btn-warning text-dark rounded-pill px-2.5 fw-bold" title="Saha Personeli &amp; Taşeron PWA">
-                <i class="bi bi-phone-fill me-1"></i>PWA
-            </a>
         </div>
     </div>
 
@@ -261,18 +268,34 @@
     @if (activeTab == "agenda")
     {
         <!-- =============================================================== -->
-        <!-- AKTİF HATIRLATICILAR & ROL TEST ÇUBUĞU                          -->
+        <!-- OTOMATİK 2 AŞAMALI AKILLI UYARI (1 GÜN ÖNCE + SAAT 15:00+)      -->
         <!-- =============================================================== -->
-        @if (activeReminders.Any())
+        @if (sameDayEscalations.Any())
+        {
+            <div class="alert alert-danger border-danger rounded-4 shadow-xs py-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <span class="fw-bold"><i class="bi bi-alarm-fill me-1"></i>Saat 15:00 / Süre Yaklaştı — Hâlâ "Bitti" Onaylanmadı (@sameDayEscalations.Count):</span>
+                    @foreach (var esc in sameDayEscalations.Take(4))
+                    {
+                        <a href="@AgendaUrl(d: esc.DueDate.ToString("yyyy-MM-dd"), vm: "daily", tabName: "agenda")"
+                           class="badge bg-white text-danger border border-danger text-decoration-none px-2 py-1">
+                            ⏰ @(esc.ScheduledTime ?? "Bugün") — @esc.Title (@(!string.IsNullOrWhiteSpace(esc.AssignedPersonOrTeam) ? esc.AssignedPersonOrTeam : esc.AssignedRoleName))
+                        </a>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (tomorrowAlerts.Any())
         {
             <div class="alert alert-warning border-warning rounded-4 shadow-xs py-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2 small">
                 <div class="d-flex align-items-center flex-wrap gap-2">
-                    <span class="fw-bold text-dark"><i class="bi bi-bell-fill text-danger me-1"></i>Yaklaşan Hatırlatıcılar (@activeReminders.Count):</span>
-                    @foreach (var rem in activeReminders.Take(4))
+                    <span class="fw-bold text-dark"><i class="bi bi-bell-fill text-danger me-1"></i>Yarın Yapılacaklar — 1 Gün Önce Uyarısı (@tomorrowAlerts.Count):</span>
+                    @foreach (var tmr in tomorrowAlerts.Take(4))
                     {
-                        <a href="@AgendaUrl(d: rem.DueDate.ToString("yyyy-MM-dd"), vm: "daily", tabName: "agenda")"
+                        <a href="@AgendaUrl(d: tmr.DueDate.ToString("yyyy-MM-dd"), vm: "daily", tabName: "agenda")"
                            class="badge bg-white text-dark border border-warning text-decoration-none px-2 py-1">
-                            🔔 @rem.DueDate.ToString("dd MMM") @(rem.ScheduledTime ?? "") — @rem.Title
+                            🔔 Yarın @(tmr.ScheduledTime ?? "") — @tmr.Title
                         </a>
                     }
                 </div>
@@ -437,8 +460,8 @@
         <!-- 2 SÜTUNLU AJANDA: SOLDA SATIR İÇİ AJANDA | SAĞDA MİNİ TAKVİM    -->
         <!-- =============================================================== -->
         <div class="row g-2 align-items-start">
-            <!-- SOL ANA ALAN -->
-            <div class="col-lg-8 col-xl-9">
+            <!-- SOL ANA ALAN (10" TABLET VE TELEFONDA %100 TAM GENİŞLİK) -->
+            <div class="col-12 col-xl-9">
                 <!-- TARİH GEZİNTİ ÇUBUĞU (YUKARIDA FORM YOK — HER İŞLEM SATIRDA!) -->
                 <div class="card border-0 shadow-xs rounded-4 bg-white p-2 px-3 mb-2">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -468,14 +491,18 @@
                             @if (canManageDiary && futureRuleQueue.Count > 0)
                             {
                                 <a href="@(AgendaUrl(tabName: "templates") + "#queuedRulesCollapse")"
-                                   class="badge bg-light text-secondary border rounded-pill text-decoration-none px-2.5 py-1" style="font-size: 0.72rem;">
+                                   class="badge bg-light text-secondary border rounded-pill text-decoration-none px-2.5 py-1 d-none d-sm-inline-block" style="font-size: 0.72rem;">
                                     ⚙️ İleri tarihli @futureRuleQueue.Count prosedür adımı
                                 </a>
                             }
                             @if (canManageDiary && viewMode == "daily")
                             {
-                                <span class="text-muted small d-none d-md-inline" style="font-size: 0.72rem;">💡 İş yazmak için doğrudan istediğiniz saat satırına tıklayın</span>
+                                <span class="text-muted small d-none d-xxl-inline" style="font-size: 0.72rem;">💡 İş yazmak için doğrudan istediğiniz saat satırına tıklayın</span>
                             }
+                            <button type="button" class="btn btn-sm btn-dark text-warning rounded-pill px-2.5 fw-bold d-xl-none"
+                                    data-bs-toggle="offcanvas" data-bs-target="#rightCalendarDrawer">
+                                📅 Takvim &amp; Yaklaşanlar
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -678,14 +705,41 @@
                                                 {
                                                     <span class="badge bg-warning bg-opacity-25 text-dark border border-warning" style="font-size: 0.65rem;">🔔 @ReminderLabel(tk.ReminderMinutesBefore)</span>
                                                 }
+                                                @if (escalationIdSet.Contains(tk.Id))
+                                                {
+                                                    <span class="badge bg-danger text-white">⏰ Onaylanmadı</span>
+                                                }
                                                 <span class="fw-bold text-dark @(isDone ? "text-decoration-line-through text-muted" : "")">@tk.Title</span>
                                                 <span class="badge bg-light text-dark border">👤 @(!string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) ? tk.AssignedPersonOrTeam : tk.AssignedRoleName)</span>
+                                                @if (!string.IsNullOrWhiteSpace(tk.TaskNote))
+                                                {
+                                                    <div class="w-100 small text-secondary mt-0.5 ps-1" style="white-space: pre-line;">📝 @tk.TaskNote</div>
+                                                }
                                                 @if (canManageDiary && tk.CostAmount.HasValue && tk.CostAmount.Value > 0)
                                                 {
                                                     <span class="badge @(tk.PaymentStatus == "Odendi" ? "bg-success" : "bg-warning text-dark")">💰 @tk.CostAmount.Value.ToString("N0") ₺</span>
                                                 }
                                             </div>
                                             <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                @if (canManageDiary && !tk.TemplateStepId.HasValue && !tk.IsAutoTriggeredByRule && !isDone && templates.Any())
+                                                {
+                                                    <form method="post" action="/ProgramAgenda/AttachProcedureToTask" class="d-flex align-items-center gap-1 m-0">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="taskId" value="@tk.Id" />
+                                                        <input type="hidden" name="module" value="@activeModule" />
+                                                        <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                        <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                                        <input type="hidden" name="viewMode" value="@viewMode" />
+                                                        <select name="templateId" class="form-select form-select-sm py-0" style="width: 135px; font-size: 0.68rem;">
+                                                            <option value="">⚙️ Otomatik Eşle</option>
+                                                            @foreach (var pt in templates)
+                                                            {
+                                                                <option value="@pt.Id">@pt.Name.Split('(')[0].Trim()</option>
+                                                            }
+                                                        </select>
+                                                        <button type="submit" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;" title="Bu işe prosedür bağla">Bağla</button>
+                                                    </form>
+                                                }
                                                 @if (canUpdateProgress)
                                                 {
                                                     if (!isDone)
@@ -742,14 +796,18 @@
                             }
                         </div>
 
-                        <!-- 2. SAAT SATIRLARI (08:00..18:00 + DİNAMİK MESAİ 19:00+) -->
+                        <!-- 2. YARIM SAAT DİLİMLERİ (08:00, 08:30, 09:00 .. 18:00 + MESAİ) -->
                         <div class="divide-y">
-                            @for (int hr = minHour; hr <= maxHour; hr++)
+                            @for (int mins = minMinutes; mins <= maxMinutes; mins += 30)
                             {
-                                string hrText = $"{hr:00}:00";
-                                bool isOvertimeSlot = hr >= 19 || hr <= 6;
+                                int hr = mins / 60;
+                                int mn = mins % 60;
+                                string slotText = $"{hr:00}:{mn:00}";
+                                string slotKey = $"{hr:00}{mn:00}";
+                                bool isHalfHour = mn == 30;
+                                bool isOvertimeSlot = hr >= 19 || hr < 7;
                                 var slotTasks = dayTasks
-                                    .Where(t => t.DueDate.Date == viewDay && ParseHour(t.ScheduledTime) == hr)
+                                    .Where(t => t.DueDate.Date == viewDay && ParseSlotMinutes(t.ScheduledTime) == mins)
                                     .OrderBy(t => t.ScheduledTime)
                                     .ThenBy(t => t.SortOrder)
                                     .ThenBy(t => t.Id)
@@ -757,35 +815,35 @@
 
                                 <div class="d-flex border-bottom @(isOvertimeSlot ? "bg-warning bg-opacity-10" : "")">
                                     <!-- SOL SAAT SÜTUNU -->
-                                    <div class="p-2.5 px-3 border-end text-end flex-shrink-0 @(isOvertimeSlot ? "bg-warning bg-opacity-25" : "bg-light bg-opacity-50")"
-                                         style="width: 92px; @(canManageDiary ? "cursor: pointer;" : "")"
-                                         @if (canManageDiary) { <text>onclick="openInlineEntry('inlineSlot_@hr', '@viewDayStr', '@hrText', false)" title="Doğrudan bu satırda iş ekle"</text> }>
-                                        <div class="fw-bold @(isOvertimeSlot ? "text-danger" : "text-dark")" style="font-size: 0.85rem;">@hrText</div>
-                                        @if (isOvertimeSlot)
+                                    <div class="p-1.5 px-2 border-end text-end flex-shrink-0 @(isOvertimeSlot ? "bg-warning bg-opacity-25" : (isHalfHour ? "bg-white" : "bg-light bg-opacity-75"))"
+                                         style="width: 68px; @(canManageDiary ? "cursor: pointer;" : "")"
+                                         @if (canManageDiary) { <text>onclick="openInlineEntry('inlineSlot_@slotKey', '@viewDayStr', '@slotText', false)" title="Doğrudan @slotText satırında iş ekle"</text> }>
+                                        <div class="@(isOvertimeSlot ? "fw-bold text-danger" : (isHalfHour ? "text-muted fw-semibold" : "fw-bold text-dark"))" style="font-size: @(isHalfHour ? "0.75rem" : "0.84rem");">@slotText</div>
+                                        @if (isOvertimeSlot && !isHalfHour)
                                         {
-                                            <span class="badge bg-danger text-white" style="font-size: 0.60rem;">🌙 Mesai</span>
+                                            <span class="badge bg-danger text-white" style="font-size: 0.56rem;">Mesai</span>
                                         }
-                                        else if (hr == 8)
+                                        else if (hr == 8 && !isHalfHour)
                                         {
-                                            <span class="text-muted" style="font-size: 0.64rem;">İş Başı</span>
+                                            <span class="text-muted" style="font-size: 0.60rem;">İş Başı</span>
                                         }
                                     </div>
 
-                                    <!-- SAĞ GÖREV & SATIR İÇİ YAZIM ALANI -->
-                                    <div class="flex-grow-1 p-2 px-3 d-flex flex-column gap-1.5">
+                                    <!-- SAĞ GÖREV & SATIR İÇİ YAZIM ALANI (AYNI SAATTE ALT ALTA ÇOKLU KİŞİ) -->
+                                    <div class="flex-grow-1 p-1.5 px-2 px-md-3 d-flex flex-column gap-1.5 iq-slot-box">
                                         <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
                                             @if (!slotTasks.Any())
                                             {
                                                 if (canManageDiary)
                                                 {
-                                                    <div class="text-muted small opacity-50 flex-grow-1" style="font-size: 0.76rem; cursor: pointer;"
-                                                         onclick="openInlineEntry('inlineSlot_@hr', '@viewDayStr', '@hrText', false)">
-                                                        — Boş saat (doğrudan bu satıra yazmak için tıklayın)
+                                                    <div class="iq-slot-empty text-muted small opacity-50 flex-grow-1" style="font-size: 0.74rem; cursor: pointer;"
+                                                         onclick="openInlineEntry('inlineSlot_@slotKey', '@viewDayStr', '@slotText', false)">
+                                                        — Boş (@slotText satırına yaz)
                                                     </div>
                                                 }
                                                 else
                                                 {
-                                                    <div class="text-muted small opacity-50 flex-grow-1" style="font-size: 0.76rem;">—</div>
+                                                    <div class="iq-slot-empty text-muted small opacity-50 flex-grow-1" style="font-size: 0.74rem;">—</div>
                                                 }
                                             }
                                             else
@@ -832,16 +890,16 @@
                                                                             </form>
                                                                         </div>
                                                                     }
-                                                                    <span class="badge bg-white text-primary border">@(tk.ScheduledTime ?? hrText)</span>
+                                                                    <span class="badge bg-white text-primary border">@(tk.ScheduledTime ?? slotText)</span>
                                                                     <span class="badge bg-white text-dark border fw-bold">👤 @(!string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) ? tk.AssignedPersonOrTeam : tk.AssignedRoleName)</span>
                                                                     <span class="badge bg-light text-secondary border" style="font-size: 0.64rem;">@(tk.TeamType == "Taseron" ? "Taşeron" : "Ekip")</span>
                                                                     @if (isRuleStep)
                                                                     {
                                                                         <span class="badge bg-info bg-opacity-25 text-dark border border-info" style="font-size: 0.64rem;">⚙️ Prosedür</span>
                                                                     }
-                                                                    @if (tk.ReminderMinutesBefore.HasValue)
+                                                                    @if (escalationIdSet.Contains(tk.Id))
                                                                     {
-                                                                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning" style="font-size: 0.64rem;">🔔 @ReminderLabel(tk.ReminderMinutesBefore)</span>
+                                                                        <span class="badge bg-danger text-white" style="font-size: 0.64rem;">⏰ Onay Bekliyor</span>
                                                                     }
                                                                     @if (!string.IsNullOrWhiteSpace(tk.RootCauseCategory) && tk.RootCauseCategory != "NormalPlan")
                                                                     {
@@ -862,6 +920,11 @@
                                                                 </div>
 
                                                                 <div class="fw-bold text-dark @(isDone ? "text-decoration-line-through text-muted" : "")">@tk.Title</div>
+
+                                                                @if (!string.IsNullOrWhiteSpace(tk.TaskNote))
+                                                                {
+                                                                    <div class="small text-secondary mt-0.5" style="white-space: pre-line;">📝 @tk.TaskNote</div>
+                                                                }
 
                                                                 @if (!string.IsNullOrWhiteSpace(tk.RootCauseNote))
                                                                 {
@@ -1085,22 +1148,22 @@
                                             @if (canManageDiary)
                                             {
                                                 <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5 text-muted flex-shrink-0" style="font-size: 0.68rem;"
-                                                        onclick="openInlineEntry('inlineSlot_@hr', '@viewDayStr', '@hrText', false)" title="Bu satırın içinde iş yaz">
-                                                    + @hrText
+                                                        onclick="openInlineEntry('inlineSlot_@slotKey', '@viewDayStr', '@slotText', false)" title="@slotText altına iş / kişi ekle">
+                                                    + @slotText @(slotTasks.Any() ? "(altına ekle)" : "")
                                                 </button>
                                             }
                                         </div>
 
                                         @if (canManageDiary)
                                         {
-                                            <div id="inlineSlot_@hr" class="d-none"></div>
+                                            <div id="inlineSlot_@slotKey" class="d-none"></div>
                                         }
                                     </div>
                                 </div>
                             }
                         </div>
 
-                        @if (canManageDiary && maxHour < 20)
+                        @if (canManageDiary && maxMinutes < 1200)
                         {
                             <div class="p-2 px-3 bg-light text-center border-top">
                                 <button type="button" class="btn btn-xs btn-outline-dark rounded-pill px-3 fw-semibold" style="font-size: 0.72rem;"
@@ -1114,9 +1177,15 @@
                 }
             </div>
 
-            <!-- SAĞ SABİT TAKVİM & RANDEVU PANELİ (MİNİ AYLIK + YAKLAŞAN İŞLER) -->
-            <div class="col-lg-4 col-xl-3">
-                <div class="position-sticky d-flex flex-column gap-2" style="top: 64px;">
+            <!-- SAĞ SABİT TAKVİM & RANDEVU PANELİ (MASAÜSTÜ SABİT | TABLET & CEPTEKİ TEK TIKLA AÇILIR ÇEKMECE) -->
+            <div class="col-xl-3">
+                <div class="offcanvas-xl offcanvas-end" tabindex="-1" id="rightCalendarDrawer" aria-labelledby="rightCalendarDrawerLabel">
+                    <div class="offcanvas-header d-xl-none bg-dark text-white py-2 px-3">
+                        <h6 class="offcanvas-title fw-bold mb-0" id="rightCalendarDrawerLabel">📅 Aylık Takvim &amp; Yaklaşan İşler</h6>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#rightCalendarDrawer"></button>
+                    </div>
+                    <div class="offcanvas-body p-2 p-xl-0 d-block">
+                        <div class="position-sticky d-flex flex-column gap-2" style="top: 64px;">
                     <!-- 1. MİNİ AYLIK TAKVİM (BOŞ / DOLU GÜN RADARI) -->
                     <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
                         <div class="card-header bg-dark text-white p-2.5 px-3 d-flex justify-content-between align-items-center">
@@ -1221,6 +1290,8 @@
                         </div>
                     </div>
                 </div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1247,12 +1318,12 @@
                 }
 
                 <div class="row g-1.5 align-items-center">
-                    <div class="col-md-5">
+                    <div class="col-md-6">
                         <input type="text" name="title" list="diaryRuleSuggestions"
                                class="form-control form-control-sm fw-semibold iq-title-inp"
-                               placeholder="Ne yapılacak? (ör. Beton Dökümü veya normal not...)" required />
+                               placeholder="Ne yapılacak? (ör. Beton Dökümü, Demirciler 08:00...)" required />
                     </div>
-                    <div class="col-6 col-md-3">
+                    <div class="col-7 col-md-4">
                         <select name="assigneeSelection" class="form-select form-select-sm iq-assignee-sel">
                             <option value="">👤 Kime? (Seç / Boş)</option>
                             @foreach (var grp in rosterOptions.GroupBy(x => x.Group))
@@ -1268,20 +1339,18 @@
                         </select>
                         <input type="text" name="assignedPersonOrTeam" class="form-control form-control-sm mt-1 d-none iq-custom-person" placeholder="Kişi / ekip adı..." />
                     </div>
-                    <div class="col-6 col-md-2">
-                        <select name="reminderMinutesBefore" class="form-select form-select-sm">
-                            <option value="">🔔 Hatırlatma Yok</option>
-                            <option value="0">🔔 Tam Saatinde</option>
-                            <option value="60">🔔 1 Saat Önce</option>
-                            <option value="1440">🔔 1 Gün Önce</option>
-                            <option value="4320">🔔 3 Gün Önce</option>
-                        </select>
-                    </div>
-                    <div class="col-12 col-md-2 d-flex gap-1 justify-content-end">
-                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 iq-extra-btn" title="Sebep / Masraf / Sıra">+</button>
+                    <div class="col-5 col-md-2 d-flex gap-1 justify-content-end">
+                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 iq-extra-btn" title="Sıra / Sebep / Masraf / Karar Masası">+</button>
                         <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 fw-bold flex-fill">Kaydet</button>
                         <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 iq-close-btn" title="Vazgeç">✕</button>
                     </div>
+                </div>
+
+                <!-- YAZDIKÇA OTOMATİK BÜYÜYEN HATIRLATMA / TALİMAT NOTU -->
+                <div class="mt-1.5">
+                    <textarea name="taskNote" rows="1" class="form-control form-control-sm iq-note-inp"
+                              style="resize: none; overflow: hidden; font-size: 0.76rem;"
+                              placeholder="📝 Varsa uzun hatırlatma veya detaylı talimat notu (yer kaplamaz, yazdıkça büyür)..."></textarea>
                 </div>
 
                 <!-- PROSEDÜR VARSA SEÇMELİ ÇIKAN BİLGİ SATIRI -->
@@ -2160,6 +2229,7 @@
     ));
 
     var _activeInlineContainer = null;
+    var _activeEmptyPlaceholder = null;
 
     function openInlineEntry(containerId, dateStr, timeStr, isCompact) {
         var target = document.getElementById(containerId);
@@ -2170,14 +2240,29 @@
         if (_activeInlineContainer === target && !target.classList.contains("d-none")) {
             target.innerHTML = "";
             target.classList.add("d-none");
+            if (_activeEmptyPlaceholder) {
+                _activeEmptyPlaceholder.classList.remove("d-none");
+                _activeEmptyPlaceholder = null;
+            }
             _activeInlineContainer = null;
             return;
         }
 
-        // Önceki açık kutuyu temizle
+        // Önceki açık kutuyu temizle ve boş yazısını geri getir
         if (_activeInlineContainer && _activeInlineContainer !== target) {
             _activeInlineContainer.innerHTML = "";
             _activeInlineContainer.classList.add("d-none");
+        }
+        if (_activeEmptyPlaceholder) {
+            _activeEmptyPlaceholder.classList.remove("d-none");
+            _activeEmptyPlaceholder = null;
+        }
+
+        var slotBox = target.closest(".iq-slot-box");
+        var emptyEl = slotBox ? slotBox.querySelector(".iq-slot-empty") : null;
+        if (emptyEl) {
+            emptyEl.classList.add("d-none");
+            _activeEmptyPlaceholder = emptyEl;
         }
 
         target.innerHTML = "";
@@ -2196,6 +2281,14 @@
 
         form.querySelector(".iq-due-date").value = dateStr || "@viewDayStr";
         form.querySelector(".iq-time").value = timeStr || "";
+
+        var noteInp = form.querySelector(".iq-note-inp");
+        if (noteInp) {
+            noteInp.addEventListener("input", function () {
+                this.style.height = "auto";
+                this.style.height = this.scrollHeight + "px";
+            });
+        }
 
         var titleInp = form.querySelector(".iq-title-inp");
         var ruleBanner = form.querySelector(".iq-rule-banner");
@@ -2270,6 +2363,10 @@
         closeBtn.addEventListener("click", function () {
             target.innerHTML = "";
             target.classList.add("d-none");
+            if (_activeEmptyPlaceholder) {
+                _activeEmptyPlaceholder.classList.remove("d-none");
+                _activeEmptyPlaceholder = null;
+            }
             _activeInlineContainer = null;
         });
 

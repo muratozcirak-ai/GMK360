@@ -417,7 +417,8 @@ namespace GMK360.Web.Services
             int sortOrder = 0,
             int? reminderMinutesBefore = null,
             string? assignedTargetType = null,
-            int? assignedTargetId = null)
+            int? assignedTargetId = null,
+            string? taskNote = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             string? cleanTime = NormalizeTime(scheduledTime);
@@ -489,6 +490,7 @@ namespace GMK360.Web.Services
                     if (!string.IsNullOrWhiteSpace(assignedTargetType)) mainTask.AssignedTargetType = assignedTargetType.Trim();
                     if (assignedTargetId.HasValue) mainTask.AssignedTargetId = assignedTargetId.Value;
                     if (reminderMinutesBefore.HasValue) mainTask.ReminderMinutesBefore = reminderMinutesBefore.Value;
+                    if (!string.IsNullOrWhiteSpace(taskNote)) mainTask.TaskNote = taskNote.Trim();
                     if (!string.IsNullOrWhiteSpace(teamType)) mainTask.TeamType = teamType.Trim();
                     if (!string.IsNullOrWhiteSpace(rootCauseCategory) && rootCauseCategory != "NormalPlan")
                         mainTask.RootCauseCategory = rootCauseCategory.Trim();
@@ -511,7 +513,7 @@ namespace GMK360.Web.Services
                 agencyId, dueDate, title, mod, referenceId, referenceLabel,
                 assignedRoleName, assignedPersonOrTeam, teamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
-                cleanTime, sortOrder, reminderMinutesBefore, assignedTargetType, assignedTargetId);
+                cleanTime, sortOrder, reminderMinutesBefore, assignedTargetType, assignedTargetId, taskNote);
 
             return (false, null, 0, adhocTask);
         }
@@ -533,11 +535,12 @@ namespace GMK360.Web.Services
             string? costType,
             string? paymentRecipient,
             bool requiresResult,
-            string? scheduledTime = null,
-            int sortOrder = 0,
-            int? reminderMinutesBefore = null,
-            string? assignedTargetType = null,
-            int? assignedTargetId = null)
+            string? scheduledTime,
+            int sortOrder,
+            int? reminderMinutesBefore,
+            string? assignedTargetType,
+            int? assignedTargetId,
+            string? taskNote = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             var targetDay = dueDate.Date;
@@ -622,6 +625,7 @@ namespace GMK360.Web.Services
                 ReminderMinutesBefore = reminderMinutesBefore,
                 AssignedTargetType = assignedTargetType?.Trim(),
                 AssignedTargetId = assignedTargetId,
+                TaskNote = taskNote?.Trim(),
                 Status = "Bekliyor",
                 IsAutoTriggeredByRule = false,
                 CreatedAt = DateTime.UtcNow
@@ -961,6 +965,61 @@ namespace GMK360.Web.Services
             await _context.SaveChangesAsync();
 
             return (true, "Saha tespiti Toplantı & Karar Masası'na acil karar konusu olarak açıldı.", rec.Id);
+        }
+
+        public async Task<(bool Success, string Message)> AttachProcedureToTaskAsync(int agencyId, int taskId, int? templateId)
+        {
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+            if (task == null) return (false, "Görev bulunamadı.");
+
+            ProgramAgendaTemplate? tpl = null;
+            if (templateId.HasValue && templateId.Value > 0)
+            {
+                tpl = await _context.ProgramAgendaTemplates
+                    .Include(t => t.Steps.Where(s => !s.IsDeleted))
+                    .FirstOrDefaultAsync(t => t.Id == templateId.Value && t.AgencyId == agencyId && !t.IsDeleted);
+            }
+            else
+            {
+                tpl = await FindMatchingTemplateAsync(agencyId, task.Title, task.Event.TargetModule);
+            }
+
+            if (tpl == null || !tpl.Steps.Any())
+                return (false, "Eşleşen veya adımı olan prosedür bulunamadı.");
+
+            var roleMap = await LoadProjectRoleMapAsync(agencyId, task.Event.ReferenceId);
+            DateTime anchorDay = task.DueDate.Date;
+
+            var ev = new ProgramAgendaEvent
+            {
+                AgencyId = agencyId,
+                TemplateId = tpl.Id,
+                EventTitle = task.Title,
+                TargetModule = task.Event.TargetModule,
+                ReferenceId = task.Event.ReferenceId,
+                ReferenceLabel = task.Event.ReferenceLabel,
+                AnchorDate = anchorDay,
+                AssignedCrewSummary = task.AssignedPersonOrTeam,
+                Status = "Aktif",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            var visited = new HashSet<int>();
+            await AppendTemplateStepsRecursiveAsync(agencyId, ev, tpl, anchorDay, task.AssignedPersonOrTeam, roleMap, visited, 0);
+
+            var zeroStep = ev.Tasks.FirstOrDefault(x => x.OffsetDays == 0);
+            if (zeroStep != null)
+            {
+                task.TemplateStepId = zeroStep.TemplateStepId;
+                ev.Tasks.Remove(zeroStep);
+            }
+
+            _context.ProgramAgendaEvents.Add(ev);
+            await _context.SaveChangesAsync();
+
+            return (true, $"'{tpl.Name}' prosedürü göreve bağlandı ({ev.Tasks.Count} öncesi/sonrası adımı takvime yayıldı).");
         }
 
         public async Task<(bool Success, string Message)> MoveTaskOrderAsync(int agencyId, int taskId, int direction)

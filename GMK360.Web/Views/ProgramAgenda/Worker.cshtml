@@ -262,6 +262,26 @@
 
                         <h6 class="fw-bold text-dark mb-1 @(isClosed ? "text-decoration-line-through text-muted" : "")">@tk.Title</h6>
 
+                        @if (!isClosed && isToday && DateTime.Now.Hour >= 15)
+                        {
+                            <div class="alert alert-danger py-1 px-2 rounded-3 small mb-2 fw-bold">
+                                ⏰ Saat 15:00 oldu — bu iş hâlâ "Bitti" olarak işaretlenmedi, bilginize!
+                            </div>
+                        }
+                        else if (!isClosed && isTomorrow)
+                        {
+                            <div class="alert alert-warning py-1 px-2 rounded-3 small mb-2 fw-semibold">
+                                🔔 1 Gün Önce Uyarısı: Yarın bu görev/randevu var (@(tk.ScheduledTime ?? "Gün içi")).
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(tk.TaskNote))
+                        {
+                            <div class="p-2 rounded-3 bg-light border small text-dark mb-2" style="white-space: pre-line;">
+                                📝 <b>Talimat / Not:</b> @tk.TaskNote
+                            </div>
+                        }
+
                         <div class="small text-muted mb-2">
                             <i class="bi bi-person-badge me-1"></i><b>Atanan:</b> @(!string.IsNullOrWhiteSpace(tk.AssignedPersonOrTeam) ? tk.AssignedPersonOrTeam : tk.AssignedRoleName)
                             @if (tk.StartedAt.HasValue)

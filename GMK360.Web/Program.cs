@@ -839,6 +839,8 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [ChefRepliedAt] datetime2 NULL;
             IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'LinkedMeetingRecordId') IS NULL
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedMeetingRecordId] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'TaskNote') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [TaskNote] nvarchar(1500) NULL;
 
             IF OBJECT_ID(N'dbo.ProgramAgendaSiteObservations', N'U') IS NULL
             BEGIN
