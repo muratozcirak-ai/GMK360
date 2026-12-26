@@ -1140,104 +1140,103 @@ namespace GMK360.Web.Services
             var result = new List<PhaseCatalogItemDto>();
             var seenTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            static string MapBudgetPhaseLabel(BudgetPhaseCategory cat) => cat switch
+            static int ResolveFlowOrder(string? tagOrName)
             {
-                BudgetPhaseCategory.ResmiEvraklarVeProsedurler => "Faz 0: Resmi Evrak & İzin",
-                BudgetPhaseCategory.YikimVeZeminHazirligi => "Faz 1: Yıkım & Zemin",
-                BudgetPhaseCategory.TemelVeAltYapi => "Faz 2: Temel & Altyapı",
-                BudgetPhaseCategory.KabaInsaatKarkas => "Faz 3: Kaba Yapı",
-                BudgetPhaseCategory.CatiVeDisCephe => "Faz 4: Çatı & Cephe",
-                BudgetPhaseCategory.InceIslerIcMekan => "Faz 5: İnce İşler",
-                BudgetPhaseCategory.ElektrikVeZayifAkim => "Faz 7: Elektrik & Zayıf Akım",
-                BudgetPhaseCategory.MekanikTesisatVeMakine => "Faz 6: Mekanik & Tesisat",
-                BudgetPhaseCategory.PeyzajVeTeslim => "Faz 8: Peyzaj & Teslim",
-                _ => "Diğer İnşaat İşleri"
-            };
-
-            static string MapWorkflowPhaseLabel(string? phaseCategory, string? taskName)
-            {
-                string tn = (taskName ?? "").ToLowerInvariant();
-                if (tn.Contains("tesisat") || tn.Contains("yangın")) return "Faz 6: Mekanik & Tesisat";
-                if (tn.Contains("elektrik")) return "Faz 7: Elektrik & Zayıf Akım";
-                return (phaseCategory ?? "").Trim() switch
-                {
-                    "Temel" => "Faz 2: Temel & Altyapı",
-                    "TipKat" => "Faz 3: Kaba Yapı",
-                    "Cati" => "Faz 4: Çatı & Cephe",
-                    _ => "Faz 5: İnce İşler"
-                };
+                string s = (tagOrName ?? "").Trim();
+                if (s.Length >= 2 && char.IsDigit(s[0]) && char.IsDigit(s[1]) && int.TryParse(s.Substring(0, 2), out int n))
+                    return n;
+                string low = s.ToLowerInvariant();
+                if (low.Contains("yıkım hazırlık") || low.Contains("yikim hazirlik")) return 1;
+                if (low.Contains("çevre kapan") || low.Contains("cevre kapan")) return 2;
+                if (low.Contains("yıkım") || low.Contains("yikim")) return 3;
+                if (low.Contains("hafriyat") || low.Contains("iksa") || low.Contains("kazık") || low.Contains("kazik")) return 4;
+                if (low.Contains("grobeton") || low.Contains("temel") || low.Contains("subasman")) return 5;
+                if (low.Contains("kalıp") || low.Contains("kalip")) return 6;
+                if (low.Contains("demir")) return 7;
+                if (low.Contains("beton")) return 8;
+                if (low.Contains("duvar") || low.Contains("çatı") || low.Contains("cati") || low.Contains("cephe") || low.Contains("mantolama")) return 9;
+                if (low.Contains("sıva öncesi") || low.Contains("siva oncesi") || low.Contains("basınç") || low.Contains("tesisat") || low.Contains("su testi")) return 10;
+                if (low.Contains("ince") || low.Contains("seramik") || low.Contains("boya") || low.Contains("iskan") || low.Contains("teslim")) return 11;
+                return 50;
             }
 
-            // 1. Önce kullanıcının kendi tanımladığı Prosedürlü Şablonlar (T-X adımları tetikler)
+            static string StageGroupLabel(int order, string? customTag) => order switch
+            {
+                1 => "01. Yıkım Hazırlık (Evrak & Kesimler)",
+                2 => "02. Çevre Kapanması",
+                3 => "03. Yıkım İcra",
+                4 => "04. Hafriyat, İksa & Zemin",
+                5 => "05. Temel, Topraklama & Subasman",
+                6 => "06. Kalıp & Kalıp İçi Tesisat / Elektrik",
+                7 => "07. Demir İşçiliği",
+                8 => "08. Beton Dökümü & Kürlenme",
+                9 => "09. Duvar, Çatı & Dış Cephe",
+                10 => "10. Sıva Öncesi Tesisat, Elektrik & Su Testi",
+                11 => "11. İnce İşler, Son Montaj & İskan",
+                _ => string.IsNullOrWhiteSpace(customTag) ? "⚙️ Diğer Şantiye Prosedürleri" : customTag
+            };
+
+            // 1. Kullanıcının kendi tanımladığı / hazır prosedürler — kesin akış sırasıyla (01..11)
             var templates = await _context.ProgramAgendaTemplates
                 .AsNoTracking()
                 .Include(t => t.Steps.Where(s => !s.IsDeleted))
                 .Where(t => t.AgencyId == agencyId && !t.IsDeleted && t.ModuleCategory == "Santiye")
-                .OrderBy(t => t.PhaseTag ?? "Z")
-                .ThenBy(t => t.Name)
                 .ToListAsync();
 
             foreach (var tpl in templates)
             {
                 string cleanName = tpl.Name.Split('(')[0].Trim();
+                int ord = ResolveFlowOrder(!string.IsNullOrWhiteSpace(tpl.PhaseTag) ? tpl.PhaseTag : cleanName);
                 seenTitles.Add(cleanName);
                 seenTitles.Add(tpl.Name.Trim());
                 result.Add(new PhaseCatalogItemDto
                 {
-                    PhaseLabel = string.IsNullOrWhiteSpace(tpl.PhaseTag) ? "⚙️ Hazır Prosedürler" : tpl.PhaseTag,
+                    PhaseOrder = ord,
+                    PhaseLabel = StageGroupLabel(ord, tpl.PhaseTag),
                     Title = cleanName,
                     DefaultNote = tpl.Description,
                     SourceKind = "Prosedur",
                     HasProcedure = true,
                     TemplateId = tpl.Id,
-                    StepCount = tpl.Steps.Count
+                    StepCount = tpl.Steps.Count,
+                    IsGatekeeper = tpl.Steps.Any(s => s.IsMandatoryGate || s.RequiresResult)
                 });
             }
 
-            // 2. Eski Faz İş Akışı Şablonları (WorkflowTemplates — Deneyim notu ve Kontrol kapısı bilgisiyle)
-            var wfList = await _context.WorkflowTemplates
-                .AsNoTracking()
-                .Where(w => !w.IsDeleted)
-                .OrderBy(w => w.PhaseCategory)
-                .ThenBy(w => w.StepOrder)
-                .ToListAsync();
-
-            foreach (var wf in wfList)
+            // 2. Temiz Şantiye Akış İstasyonları (Prosedürü henüz açılmamışsa bile yazmadan seçilebilsin; çift kayıt yok, 1.1.A kodu yok)
+            var cleanStations = new (int Order, string Title, string Note, bool IsGate)[]
             {
-                if (string.IsNullOrWhiteSpace(wf.TaskName) || !seenTitles.Add(wf.TaskName.Trim()))
-                    continue;
+                (1, "Yıkım Hazırlık (Asbest, Ruhsat & Kesimler)", "Asbest raporu, belediye yıkım ruhsatı ve elektrik/su/doğalgaz kesimleri tamam mı?", true),
+                (2, "Çevre Kapanması", "DXF çevre uzunluğu kadar sac/direk depoda var mı? Montaj & İSG tabelaları.", true),
+                (3, "Yıkıma Başlanacak", "T-3 Çevre kapanması, sulama/toz bastırma ve günlük hafriyat çıkışı.", false),
+                (4, "Hafriyat, İksa & Zemin", "Haritacı aplikasyon & iksa projesi hazırsa hafriyat / fore kazık başlar.", true),
+                (5, "Temel, Topraklama & Subasman", "Grobeton, bohçalama, temel demiri + topraklama/drenaj, temel betonu ve subasman vizesi.", true),
+                (6, "Kalıp & Kalıp İçi Tesisat / Elektrik", "Kalıp bitince tesisat kovan/rezervasyonları ve elektrik kalıp içi borulaması girer.", true),
+                (7, "Demir İşçiliği", "DXF/depo demir kontrolü, çekme testi numunesi, bağlama & paspayı 1. göz onayı.", true),
+                (8, "Beton Dökümü", "Santral randevusu, yol izni, vibratör, numune & 2. göz şef paspayı kontrolü.", true),
+                (9, "Duvar, Çatı & Dış Cephe", "Kaba temizlik, tuğla/ytong duvar, çatı su testi ve iskele İSG onayıyla mantolama.", true),
+                (10, "Sıva Öncesi Tesisat, Elektrik & Su Testi", "Basınç testi ve ıslak hacim 24 saat göllendirme testi geçmeden sıva/şap atılmaz.", true),
+                (11, "İnce İşler, Son Montaj & İskan", "Sıva, şap, müşteri seçimi, seramik/boya/dolap, pano/vitrifiye montajı ve İskan.", false)
+            };
+
+            foreach (var st in cleanStations)
+            {
+                string shortTitle = st.Title.Split('(')[0].Trim();
+                bool alreadyRepresented = result.Any(r => r.PhaseOrder == st.Order && r.HasProcedure) || !seenTitles.Add(shortTitle);
+                if (alreadyRepresented) continue;
+
                 result.Add(new PhaseCatalogItemDto
                 {
-                    PhaseLabel = MapWorkflowPhaseLabel(wf.PhaseCategory, wf.TaskName),
-                    Title = wf.TaskName.Trim(),
-                    DefaultNote = wf.ExperienceNote,
-                    SourceKind = "IsAkisi",
-                    IsGatekeeper = wf.IsGatekeeper
+                    PhaseOrder = st.Order,
+                    PhaseLabel = StageGroupLabel(st.Order, null),
+                    Title = st.Title,
+                    DefaultNote = st.Note,
+                    SourceKind = "AkisIstasyonu",
+                    IsGatekeeper = st.IsGate
                 });
             }
 
-            // 3. Global Faz 1..8 Şablon Havuzu (SystemPhaseTemplates)
-            var sysPhases = await _context.SystemPhaseTemplates
-                .AsNoTracking()
-                .Where(s => !s.IsDeleted)
-                .OrderBy(s => s.PhaseCategory)
-                .ThenBy(s => s.SubCategory)
-                .ToListAsync();
-
-            foreach (var sp in sysPhases)
-            {
-                if (string.IsNullOrWhiteSpace(sp.ItemName) || !seenTitles.Add(sp.ItemName.Trim()))
-                    continue;
-                result.Add(new PhaseCatalogItemDto
-                {
-                    PhaseLabel = MapBudgetPhaseLabel(sp.PhaseCategory),
-                    Title = sp.ItemName.Trim(),
-                    DefaultNote = !string.IsNullOrWhiteSpace(sp.SubCategory) ? $"Alt Grup: {sp.SubCategory}" : null,
-                    SourceKind = "FazHavuzu"
-                });
-            }
-
-            // 4. Seçili Şantiyenin Faz 1..8 Bütçe / İş Kalemleri (ConstructionBudgetItems)
+            // 3. Seçili Şantiyeye Özel Kalemler (Yalnızca kısa özet olarak sonda; ana akışı bozmaz)
             if (referenceId.HasValue && referenceId.Value > 0)
             {
                 var projItems = await _context.ConstructionBudgetItems
@@ -1245,6 +1244,7 @@ namespace GMK360.Web.Services
                     .Where(b => b.ConstructionProjectId == referenceId.Value && !b.IsDeleted)
                     .OrderBy(b => b.PhaseCategory)
                     .ThenBy(b => b.Id)
+                    .Take(15)
                     .ToListAsync();
 
                 foreach (var pi in projItems)
@@ -1253,7 +1253,8 @@ namespace GMK360.Web.Services
                         continue;
                     result.Add(new PhaseCatalogItemDto
                     {
-                        PhaseLabel = MapBudgetPhaseLabel(pi.PhaseCategory),
+                        PhaseOrder = 90,
+                        PhaseLabel = "📁 Projeye Özel Kalemler",
                         Title = pi.ItemName.Trim(),
                         DefaultNote = !string.IsNullOrWhiteSpace(pi.Description)
                             ? pi.Description
@@ -1263,43 +1264,7 @@ namespace GMK360.Web.Services
                 }
             }
 
-            // 5. Fallback / Faz 1..8 çekirdek kalemleri (veritabanı boş olsa bile seçmeli liste eksiksiz olsun)
-            var coreCatalog = new (string Phase, string Title, string Note)[]
-            {
-                ("Faz 1: Yıkım & Zemin", "Asbest Raporu & Yıkım Ruhsatı", "Belediye ve Çevre Şehircilik onaylı asbest envanteri ve yıkım ruhsatı takibi."),
-                ("Faz 1: Yıkım & Zemin", "Elektrik, Su & Doğalgaz Kesim İşlemleri", "BEDAŞ, İSKİ ve İGDAŞ abonelik kapatma ve hat kesim teyit belgeleri."),
-                ("Faz 1: Yıkım & Zemin", "Çevre Kapanması (Trapez Sac / Direk / İkaz)", "DXF çevre uzunluğu kadar sac, direk, İSG şeridi, ikaz tabelası ve aydınlatma."),
-                ("Faz 1: Yıkım & Zemin", "Çevre Kapama Malzemeleri Depo & Satın Alma Kontrolü", "Depo stoğu, DXF metrajı ve B2B satın alma karar durumu kontrolü."),
-                ("Faz 1: Yıkım & Zemin", "Yıkım Firması Anlaşması & Döküm Sahası İzni", "Yıkım firması sözleşmesi, sorumlu ataması ve hafriyat/moloz döküm fişi."),
-                ("Faz 1: Yıkım & Zemin", "Yıkıma Başlanacak", "Tüm kesim ve çevre kapama kapıları onaylandıktan sonra sahada yıkım başlangıcı."),
-                ("Faz 2: Temel & Altyapı", "İksa / Fore Kazık İmalatı", "Komşu bina güvenliği ve zemin iyileştirme / fore kazık başlangıcı."),
-                ("Faz 2: Temel & Altyapı", "Radye Temel Demiri & Topraklama", "Topraklama şeridi bağlandıktan sonra paspayı ve yapı denetim onayı."),
-                ("Faz 3: Kaba Yapı", "Kalıp İşçiliği & Takviye Kontrolü", "Kalıp tamamlandığında tesisat ve elektrik rezervasyon ekiplerine geçiş açılır."),
-                ("Faz 3: Kaba Yapı", "Tesisat Boru Geçiş Rezervasyonları (Kovan & Şaft)", "Beton dökülmeden pis/temiz su geçiş boruları ve şaft boşluklarını sabitle."),
-                ("Faz 3: Kaba Yapı", "Elektrik Kalıp İçi Borulama & Buat Yerleşimi", "Üst demir kapanmadan kalıp içi elektrik boruları ve kasa/buat çıkışları kontrolü."),
-                ("Faz 3: Kaba Yapı", "Beton Dökülecek", "Randevu teyidi, numune kalıpları, vibratör ve son paspayı otokontrolü."),
-                ("Faz 4: Çatı & Cephe", "Dış Cephe Mantolama & İskele İSG Kontrolü", "İskele kurulum ve düşme önleyici İSG kontrolü sonrası dış cephe kaplama."),
-                ("Faz 5: İnce İşler", "Kaba Sıva, Şap & Islak Hacim İzolasyonu", "24 saat su testi yapılmadan şap ve seramiğe geçilmez."),
-                ("Faz 6: Mekanik & Tesisat", "Sıhhi Tesisat Basınç Testi & Kolon Çıkışları", "Sıva öncesi tesisat basınç testi ve fotoğraflı kapama onayı."),
-                ("Faz 7: Elektrik & Zayıf Akım", "Elektrik Kablo Çekimi & Pano Montajı", "Kaba sıva öncesi buat ve sorti son kontrolleri."),
-                ("Faz 8: Peyzaj & Teslim", "İskan Başvurusu & Geçici Kabul", "Tüm abonelikler, asansör ruhsatı ve ince temizlik kontrolü.")
-            };
-
-            foreach (var item in coreCatalog)
-            {
-                if (seenTitles.Add(item.Title))
-                {
-                    result.Add(new PhaseCatalogItemDto
-                    {
-                        PhaseLabel = item.Phase,
-                        Title = item.Title,
-                        DefaultNote = item.Note,
-                        SourceKind = "StandartFaz"
-                    });
-                }
-            }
-
-            return result;
+            return result.OrderBy(x => x.PhaseOrder).ThenByDescending(x => x.HasProcedure ? 1 : 0).ThenBy(x => x.Title).ToList();
         }
 
         public async Task<SiteMaterialSnapshotDto> GetSiteMaterialSnapshotAsync(int agencyId, int? referenceId)
@@ -1620,20 +1585,29 @@ namespace GMK360.Web.Services
                 await _context.SaveChangesAsync();
             }
 
-            // Zincirleme Faz-1 & Faz-3 İnşaat Prosedürleri (Çevre -> Yıkım Hazırlık -> Yıkım | Kalıp/MEP -> Beton)
+            // Zincirleme 11 İstasyonlu Şantiye İş Akışı (01..11 — Her biri kendi Öncesi / Anında / Sonrası ve Eksikse Geri Dönüş kuralıyla)
             var existingMap = await _context.ProgramAgendaTemplates
+                .Include(t => t.Steps.Where(s => !s.IsDeleted))
                 .Where(t => t.AgencyId == agencyId && !t.IsDeleted)
                 .ToListAsync();
 
+            // Eski "Beton Dökümü" varsa faz etiketini temiz 08'e çek
+            var betonExisting = existingMap.FirstOrDefault(t => t.Name.Contains("Beton Dökümü"));
+            if (betonExisting != null && (string.IsNullOrWhiteSpace(betonExisting.PhaseTag) || betonExisting.PhaseTag.StartsWith("Faz")))
+            {
+                betonExisting.PhaseTag = "08. Beton Dökümü";
+            }
+
+            // 02. Çevre Kapanması
             var cevreTpl = existingMap.FirstOrDefault(t => t.Name.Contains("Çevre Kapanması"));
             if (cevreTpl == null)
             {
                 cevreTpl = new ProgramAgendaTemplate
                 {
                     AgencyId = agencyId,
-                    Name = "Çevre Kapanması (Faz 1)",
+                    Name = "Çevre Kapanması (T-2 Malzeme Kontrolü & T=0 Montaj)",
                     ModuleCategory = "Santiye",
-                    PhaseTag = "Faz 1: Yıkım & Zemin",
+                    PhaseTag = "02. Çevre Kapanması",
                     Description = "T-2 gün DXF/Depo/Satın Alma malzeme kontrolü ve T=0 çevre sac/direk/ikaz montajı."
                 };
                 var cevreMatStep = new ProgramAgendaTemplateStep
@@ -1643,14 +1617,14 @@ namespace GMK360.Web.Services
                     Title = "Çevre kapama malzemeleri depoda / elimizde var mı? (DXF & Satın Alma Kontrolü)",
                     DefaultRoleName = "Satın Alma / Şef",
                     RequiredEquipmentOrAsset = "Trapez Sac, Kutu Profil Direk, Emniyet Şeridi, İSG Levhaları",
-                    Instructions = "Satıra tıklayıp DXF çevre uzunluğunu ve depo stoğunu kontrol edin. Satın alma karara bağlandıysa tedarikçiyi arayıp teslimat gününü kesinleştirin; eksikse B2B Fiyat Al / Karar Masasına gönderin."
+                    Instructions = "Satıra tıklayıp DXF çevre uzunluğunu ve depo stoğunu kontrol edin. Karara bağlandıysa tedarikçiyi arayıp teslimat gününü kesinleştirin; eksikse B2B Fiyat Al / Karar Masasına gönderin."
                 };
                 cevreMatStep.Rules.Add(new ProgramAgendaStepRule
                 {
                     TriggerOutcome = "Olumsuz", ActionType = "YeniGorevAc", ActionOffsetDays = 0,
-                    ActionTitle = "Çevre Kapama Malzemesi Eksik — Acil B2B Fiyat İste & Karar Masasına Taşı",
+                    ActionTitle = "Çevre Kapama Malzemesi Eksik — B2B Fiyat İste & Karar Masasına Dön",
                     TargetRoleName = "Satın Alma / Patron",
-                    ActionNotes = "Depoda eksik çıkan trapez sac/direk kalemleri için aynı gün satın alma siparişi açılacak."
+                    ActionNotes = "Depoda eksik çıkan trapez sac/direk kalemleri için B2B Satın Alma veya Karar Masasına dönün."
                 });
                 cevreTpl.Steps.Add(cevreMatStep);
                 cevreTpl.Steps.Add(new ProgramAgendaTemplateStep
@@ -1665,17 +1639,407 @@ namespace GMK360.Web.Services
                 await _context.SaveChangesAsync();
                 added++;
             }
+            else if (cevreTpl.PhaseTag?.StartsWith("Faz") == true) { cevreTpl.PhaseTag = "02. Çevre Kapanması"; }
 
+            // 11. İnce İşler, Son Montaj & İskan (önden ekle ki 10 ona bağlanabilsin)
+            var inceTpl = existingMap.FirstOrDefault(t => t.Name.Contains("İnce İşler"));
+            if (inceTpl == null)
+            {
+                inceTpl = new ProgramAgendaTemplate
+                {
+                    AgencyId = agencyId,
+                    Name = "İnce İşler, Son Montaj & İskan",
+                    ModuleCategory = "Santiye",
+                    PhaseTag = "11. İnce İşler & İskan",
+                    Description = "Sıva, şap, müşteri kaplama seçimleri, son mekanik/elektrik montajları ve İskan teslimi."
+                };
+                var musteriStep = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 1, OffsetDays = -7, CategoryName = "Idari", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Kaba/alçı sıva, şap & Müşteri seramik/parke/dolap seçimleri netleşti mi?",
+                    DefaultRoleName = "Şantiye Şefi / Müşteri Temsilcisi",
+                    Instructions = "Müşteri seçimi onaylı değilse kaplama ve dolap imalatı başlatılmaz; Karar Masası veya Satışa dönün."
+                };
+                musteriStep.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "YeniGorevAc", ActionOffsetDays = 0,
+                    ActionTitle = "Müşteri Seçimi Eksik — Satış / Karar Masasına Dön",
+                    TargetRoleName = "Patron / Müşteri Temsilcisi"
+                });
+                inceTpl.Steps.Add(musteriStep);
+                inceTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 2, OffsetDays = -3, CategoryName = "Operasyon", StepType = "Gorev",
+                    Title = "Seramik, parke, iç cephe boya, mutfak dolabı ve iç kapı montajları",
+                    DefaultRoleName = "İnce İşler Taşeronları",
+                    Instructions = "Şap nem kontrolü yapılmadan parkeye geçmeyin."
+                });
+                inceTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 3, OffsetDays = -1, CategoryName = "Operasyon", StepType = "Kontrol", IsMandatoryGate = true,
+                    Title = "Ana elektrik panosu, priz/anahtar, vitrifiye, kombi/VRF & yangın/asansör son montajları",
+                    DefaultRoleName = "Elektrik & Mekanik Ekipleri",
+                    Instructions = "Topraklama ölçümü, kaçak akım rölesi ve kombi/yangın testlerini tamamlayın."
+                });
+                inceTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 4, OffsetDays = 0, CategoryName = "ResmiIzin", StepType = "Kontrol", IsMandatoryGate = true,
+                    Title = "İnce temizlik, enerji/su/gaz nihai açılışı, İskan ve daire teslim tutanağı",
+                    DefaultRoleName = "Şantiye Şefi / Resmi İşler",
+                    Instructions = "Evrak & Ruhsat masasından İskan ve abonelik açılışlarını tamamlayıp teslim edin."
+                });
+                _context.ProgramAgendaTemplates.Add(inceTpl);
+                await _context.SaveChangesAsync();
+                added++;
+            }
+
+            // 10. Sıva Öncesi Tesisat, Elektrik & Su Testi
+            var sivaOncesiTpl = existingMap.FirstOrDefault(t => t.Name.Contains("Sıva Öncesi"));
+            if (sivaOncesiTpl == null)
+            {
+                sivaOncesiTpl = new ProgramAgendaTemplate
+                {
+                    AgencyId = agencyId,
+                    Name = "Sıva Öncesi Tesisat, Elektrik & Su Testi",
+                    ModuleCategory = "Santiye",
+                    PhaseTag = "10. Sıva Öncesi Tesisat & Test",
+                    NextTemplateId = inceTpl.Id,
+                    Description = "Duvar içi kablo/borulama, basınç testi ve 24 saat ıslak hacim su testi — geçmeden sıva/şap atılmaz."
+                };
+                sivaOncesiTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 1, OffsetDays = -3, CategoryName = "Operasyon", StepType = "Gorev",
+                    Title = "Sıhhi/Isıtma/Doğalgaz borulaması ve duvar içi elektrik kasa & kablolama",
+                    DefaultRoleName = "Mekanik & Elektrik Ekipleri",
+                    Instructions = "Tüm tesisat ve kablo güzergahlarının sıva öncesi fotoğraflı kaydını alın."
+                });
+                var basincStep = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 2, OffsetDays = -1, CategoryName = "KaliteTest", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Tesisat basınç testi (manometreli) geçti mi?",
+                    DefaultRoleName = "Mekanik Ekibi / Şef",
+                    Instructions = "Kaçak varsa sıva kesinlikle başlatılmaz, tesisatçıya düzeltme görevi açılır."
+                };
+                basincStep.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                    ActionTitle = "Tesisat Basınç Testi Olumsuz — Tesisat Ekibine Dön (Sıva Durduruldu)",
+                    TargetRoleName = "Mekanik Ekibi + Şantiye Şefi"
+                });
+                sivaOncesiTpl.Steps.Add(basincStep);
+                var suYalitimStep = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 3, OffsetDays = 0, CategoryName = "KaliteTest", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Islak hacim su yalıtımı + 24 saat göllendirme testi geçti mi?",
+                    DefaultRoleName = "Şantiye Şefi / İzolasyon",
+                    Instructions = "24 saat su testi onaylandığında sıradaki aşama olan 'İnce İşler, Son Montaj & İskan' planlanır."
+                };
+                suYalitimStep.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                    ActionTitle = "Su Yalıtım Testinde Kaçak — İzolasyona Dön (Şap & Seramik Durduruldu)",
+                    TargetRoleName = "İzolasyon Ekibi + Şef"
+                });
+                sivaOncesiTpl.Steps.Add(suYalitimStep);
+                _context.ProgramAgendaTemplates.Add(sivaOncesiTpl);
+                await _context.SaveChangesAsync();
+                added++;
+            }
+
+            // 09. Duvar, Çatı & Dış Cephe
+            var duvarCatiTpl = existingMap.FirstOrDefault(t => t.Name.Contains("Duvar, Çatı"));
+            if (duvarCatiTpl == null)
+            {
+                duvarCatiTpl = new ProgramAgendaTemplate
+                {
+                    AgencyId = agencyId,
+                    Name = "Duvar, Çatı & Dış Cephe",
+                    ModuleCategory = "Santiye",
+                    PhaseTag = "09. Duvar, Çatı & Cephe",
+                    NextTemplateId = sivaOncesiTpl.Id,
+                    Description = "Malzeme DXF/Depo/B2B kontrolü, iskele İSG kapısı, duvar örümü, çatı su yalıtımı ve mantolama."
+                };
+                var matDuvarStep = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 1, OffsetDays = -3, CategoryName = "Operasyon", StepType = "Kontrol", RequiresResult = true,
+                    Title = "Tuğla/Ytong & Çatı/Mantolama malzemesi depoda / siparişte hazır mı?",
+                    DefaultRoleName = "Satın Alma / Şef",
+                    Instructions = "DXF metrajını ve depo stoğunu kontrol edin; yoksa B2B Fiyat Al veya Karar Masasına taşıyın."
+                };
+                matDuvarStep.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "YeniGorevAc", ActionOffsetDays = 0,
+                    ActionTitle = "Duvar/Çatı Malzemesi Eksik — B2B Fiyat Al & Sipariş Geç",
+                    TargetRoleName = "Satın Alma"
+                });
+                duvarCatiTpl.Steps.Add(matDuvarStep);
+                duvarCatiTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 2, OffsetDays = -1, CategoryName = "ISG", StepType = "Kontrol", IsMandatoryGate = true,
+                    Title = "Kaba temizlik (şaftlara moloz dökülmez) & Dış cephe iskele İSG onayı",
+                    DefaultRoleName = "İSG Uzmanı / Saha Ekibi",
+                    Instructions = "İskele ankrajları ve korkuluklar onaylanmadan dış cephe ekibi çıkamaz."
+                });
+                duvarCatiTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 3, OffsetDays = 0, CategoryName = "Operasyon", StepType = "Kontrol", RequiresResult = true,
+                    Title = "Duvar örümü, çatı yağmur/su yalıtım testi & dış cephe mantolama tamamlandı mı?",
+                    DefaultRoleName = "Duvar / Çatı / Cephe Ekipleri",
+                    Instructions = "Tamamlandığında sıradaki aşama olan 'Sıva Öncesi Tesisat, Elektrik & Su Testi' açılır."
+                });
+                _context.ProgramAgendaTemplates.Add(duvarCatiTpl);
+                await _context.SaveChangesAsync();
+                added++;
+            }
+
+            if (betonExisting != null && !betonExisting.NextTemplateId.HasValue)
+            {
+                betonExisting.NextTemplateId = duvarCatiTpl.Id;
+            }
+
+            // 07. Demir İşçiliği (Kullanıcının boş "Demir işçiliğine başlanacak" şablonu varsa içine doldur!)
+            var demirTpl = existingMap.FirstOrDefault(t => t.Name.IndexOf("Demir işçiliğine", StringComparison.OrdinalIgnoreCase) >= 0 || t.Name.Contains("Demir İşçiliği"));
+            if (demirTpl == null)
+            {
+                demirTpl = new ProgramAgendaTemplate
+                {
+                    AgencyId = agencyId,
+                    Name = "Demir İşçiliği (Öncesi, Çekme Testi & Paspayı Onayı)",
+                    ModuleCategory = "Santiye",
+                    PhaseTag = "07. Demir İşçiliği",
+                    NextTemplateId = betonExisting?.Id,
+                    Description = "Demir DXF/B2B sipariş kontrolü, çekme testi, elektrik/tesisat borusunu ezmeden bağlama ve Beton öncesi 1. göz onayı."
+                };
+                _context.ProgramAgendaTemplates.Add(demirTpl);
+                await _context.SaveChangesAsync();
+                added++;
+            }
+            else
+            {
+                demirTpl.PhaseTag = "07. Demir İşçiliği";
+                if (!demirTpl.NextTemplateId.HasValue && betonExisting != null) demirTpl.NextTemplateId = betonExisting.Id;
+            }
+
+            if (!demirTpl.Steps.Any())
+            {
+                var dMat = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 1, OffsetDays = -3, CategoryName = "Operasyon", StepType = "Kontrol", RequiresResult = true,
+                    Title = "Demir metrajı (DXF), depo & B2B satın alma / sevkiyat teyidi",
+                    DefaultRoleName = "Satın Alma / Şef",
+                    Instructions = "Satıra tıklayıp DXF demir metrajını ve B2B sipariş durumunu kontrol edin; yoksa fiyat isteyin."
+                };
+                dMat.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "YeniGorevAc", ActionOffsetDays = 0,
+                    ActionTitle = "Demir Siparişi Eksik — B2B Fiyat Al & Karar Masasına Taşı",
+                    TargetRoleName = "Satın Alma / Patron"
+                });
+                demirTpl.Steps.Add(dMat);
+
+                var dTest = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 2, OffsetDays = -1, CategoryName = "KaliteTest", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Şantiyeye inen demirden çekme/bükme laboratuvar numunesi sonucu olumlu mu?",
+                    DefaultRoleName = "Kalite / Laboratuvar Sorumlusu",
+                    RequiredEquipmentOrAsset = "Her Çaptan (Q8–Q26) Çekme Numunesi",
+                    Instructions = "Lab testi olumsuzsa demir bağlanmaz, tedarikçiye iade başlatılır."
+                };
+                dTest.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                    ActionTitle = "Demir Çekme Testi Olumsuz — İmalatı Durdur & Tedarikçiye İade Et",
+                    TargetRoleName = "Şantiye Şefi + Satın Alma"
+                });
+                demirTpl.Steps.Add(dTest);
+
+                demirTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 3, OffsetDays = 0, CategoryName = "Operasyon", StepType = "Gorev",
+                    Title = "Demir bağlama, etriye sıklaştırma & tesisat/elektrik borularını ezmeden paspayı yerleşimi",
+                    DefaultRoleName = "Demir Taşeronu",
+                    Instructions = "Kalıp içi elektrik ve tesisat kovanlarına zarar verilmeden üst hasır ve paspayı tamamlanır."
+                });
+                demirTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 4, OffsetDays = 1, CategoryName = "KaliteTest", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Demir & Paspayı Bitti (1. Kademe Ustabaşı + Yapı Denetim Onayı)",
+                    DefaultRoleName = "Demir Taşeronu / Yapı Denetim",
+                    Instructions = "Onaylandığında sıradaki aşama olan 'Beton Dökümü' (2. kademe şef kontrolüyle) planlanır."
+                });
+                added++;
+            }
+
+            // 06. Kalıp & Kalıp İçi Tesisat / Elektrik
+            var kalipMep = existingMap.FirstOrDefault(t => t.Name.Contains("Kalıp, Demir") || t.Name.Contains("Kalıp & Kalıp İçi"));
+            if (kalipMep == null)
+            {
+                kalipMep = new ProgramAgendaTemplate
+                {
+                    AgencyId = agencyId,
+                    Name = "Kalıp & Kalıp İçi Tesisat / Elektrik Hazırlığı",
+                    ModuleCategory = "Santiye",
+                    PhaseTag = "06. Kalıp & Kalıp İçi MEP",
+                    NextTemplateId = demirTpl.Id,
+                    Description = "Kalıp bitince tesisat kovanları ve elektrik kalıp içi borulaması devreye girer; onay sonrası Demir İşçiliği aşamasına geçer."
+                };
+                kalipMep.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 1, OffsetDays = -2, CategoryName = "Operasyon", StepType = "Gorev",
+                    Title = "Kolon, perde ve döşeme kalıbı kurulumu (+ Santral ön beton randevusu)",
+                    DefaultRoleName = "Kalıpçıbaşı / Taşeron",
+                    Instructions = "Kalıp bitiş gününe yaklaşırken santralle ön tarih konuşulur; tesisat ve elektrik ekiplerine haber verilir."
+                });
+                var tesStep = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 2, OffsetDays = -1, CategoryName = "Operasyon", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Tesisat boru geçiş rezervasyonları (kovan & şaft boşlukları) sabitlendi mi?",
+                    DefaultRoleName = "Mekanik / Tesisat Ekibi",
+                    Instructions = "Beton dökülmeden pis/temiz su geçiş boruları sabitleme kapısı — eksikse üst demir kapanmaz."
+                };
+                tesStep.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                    ActionTitle = "Tesisat Geçiş Rezervasyonu Eksik — Tesisat Ekibine Dön",
+                    TargetRoleName = "Mekanik / Tesisat Ekibi"
+                });
+                kalipMep.Steps.Add(tesStep);
+
+                var elekStep = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 3, OffsetDays = 0, CategoryName = "Operasyon", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Elektrik kalıp içi borulama, buat ve kasa çıkışları tamamlandı mı?",
+                    DefaultRoleName = "Elektrik Ekibi",
+                    Instructions = "Onaylandığında sıradaki aşama olan 'Demir İşçiliği' (çekme testi ve paspayı) başlatılır."
+                };
+                elekStep.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                    ActionTitle = "Elektrik Kalıp İçi Borulaması Eksik — Elektrik Ekibine Dön",
+                    TargetRoleName = "Elektrik Ekibi"
+                });
+                kalipMep.Steps.Add(elekStep);
+                _context.ProgramAgendaTemplates.Add(kalipMep);
+                await _context.SaveChangesAsync();
+                added++;
+            }
+            else
+            {
+                kalipMep.PhaseTag = "06. Kalıp & Kalıp İçi MEP";
+                if (!kalipMep.NextTemplateId.HasValue) kalipMep.NextTemplateId = demirTpl.Id;
+            }
+
+            // 05. Temel, Topraklama & Subasman
+            var temelTpl = existingMap.FirstOrDefault(t => t.Name.Contains("Temel, Topraklama"));
+            if (temelTpl == null)
+            {
+                temelTpl = new ProgramAgendaTemplate
+                {
+                    AgencyId = agencyId,
+                    Name = "Temel, Topraklama & Subasman Vizesi",
+                    ModuleCategory = "Santiye",
+                    PhaseTag = "05. Temel & Subasman",
+                    NextTemplateId = kalipMep.Id,
+                    Description = "Grobeton, bohçalama yalıtımı, temel demiri + topraklama + drenaj, temel betonu ve belediye subasman vizesi."
+                };
+                temelTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 1, OffsetDays = -3, CategoryName = "Operasyon", StepType = "Gorev",
+                    Title = "Mıcır blokaj, grobeton ve temel bohçalama su yalıtımı",
+                    DefaultRoleName = "Hafriyat / İzolasyon Ekibi",
+                    Instructions = "Bohçalama yalıtımının yırtılmaması için grobeton yüzeyi mastarlı pürüzsüz olur."
+                });
+                temelTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 2, OffsetDays = -1, CategoryName = "KaliteTest", StepType = "Kontrol", IsMandatoryGate = true,
+                    Title = "Temel demiri, paspayı + Temel topraklama şeridi + Alt drenaj (Yapı Denetim Onayı)",
+                    DefaultRoleName = "Demir + Elektrik Ekibi + Yapı Denetim",
+                    Instructions = "Topraklama şeridi bağlanmadan ve yapı denetim onaylamadan temel betonu dökülmez."
+                });
+                temelTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 3, OffsetDays = 0, CategoryName = "Operasyon", StepType = "Gorev",
+                    Title = "Temel betonu dökümü & sulama/kürlenme",
+                    DefaultRoleName = "Beton Ekibi + Şef",
+                    WeatherConditionRule = "Sıcak havada (>28°C) günde en az 3 kez sulama; <5°C ise don koruma örtüsü."
+                });
+                var vizeStep = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 4, OffsetDays = 7, CategoryName = "ResmiIzin", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Belediye Subasman Vizesi alındı mı?",
+                    DefaultRoleName = "Şantiye Şefi / Teknik Ofis",
+                    Instructions = "Vize alınmadıysa Resmi Evrak / Belediyeye dönün; onaylandığında 'Kalıp & Kalıp İçi Tesisat/Elektrik' aşamasına geçin."
+                };
+                vizeStep.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                    ActionTitle = "Subasman Vizesi Eksik — Belediye / Evrak Masasına Dön (1. Kat Filizleri Bekler)",
+                    TargetRoleName = "Teknik Ofis / Şantiye Şefi"
+                });
+                temelTpl.Steps.Add(vizeStep);
+                _context.ProgramAgendaTemplates.Add(temelTpl);
+                await _context.SaveChangesAsync();
+                added++;
+            }
+
+            // 04. Hafriyat, İksa & Zemin
+            var iksaTpl = existingMap.FirstOrDefault(t => t.Name.Contains("Hafriyat, İksa"));
+            if (iksaTpl == null)
+            {
+                iksaTpl = new ProgramAgendaTemplate
+                {
+                    AgencyId = agencyId,
+                    Name = "Hafriyat, İksa & Zemin (Fore Kazık)",
+                    ModuleCategory = "Santiye",
+                    PhaseTag = "04. Hafriyat & İksa",
+                    NextTemplateId = temelTpl.Id,
+                    Description = "Haritacı aplikasyon ve iksa projesi kontrolü sonrası hafriyat & zemin iyileştirme akışı."
+                };
+                var aplikStep = new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 1, OffsetDays = -4, CategoryName = "ResmiIzin", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Haritacı aplikasyon ölçümü & Zemin/İksa projesi hazır mı?",
+                    DefaultRoleName = "Teknik Ofis / Şantiye Şefi",
+                    Instructions = "Sınır kotları haritacı tarafından işaretlenmeden ve zemin etüdü onaylanmadan kazı başlamaz; eksikse Evrak / Teknik Ofise dönün."
+                };
+                aplikStep.Rules.Add(new ProgramAgendaStepRule
+                {
+                    TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                    ActionTitle = "Aplikasyon / İksa Projesi Eksik — Teknik Ofis & Evrak Masasına Dön",
+                    TargetRoleName = "Teknik Ofis / Şantiye Şefi"
+                });
+                iksaTpl.Steps.Add(aplikStep);
+                iksaTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 2, OffsetDays = -2, CategoryName = "Ekipman", StepType = "Gorev",
+                    Title = "İksa / Fore Kazık ekibi, malzeme & iş makinesi teyidi",
+                    DefaultRoleName = "Şantiye Şefi / Satın Alma",
+                    Instructions = "Fore kazık makinesi ve beton/demir sevkiyat takvimini doğrulayın."
+                });
+                iksaTpl.Steps.Add(new ProgramAgendaTemplateStep
+                {
+                    StepOrder = 3, OffsetDays = 0, CategoryName = "Operasyon", StepType = "Kontrol", RequiresResult = true,
+                    Title = "Hafriyat kazısı, İksa/Kazık imalatı & döküm fişleri tamamlandı mı?",
+                    DefaultRoleName = "Hafriyat & İksa Taşeronu",
+                    Instructions = "Tamamlandığında sıradaki aşama olan 'Temel, Topraklama & Subasman Vizesi' planlanır."
+                });
+                _context.ProgramAgendaTemplates.Add(iksaTpl);
+                await _context.SaveChangesAsync();
+                added++;
+            }
+
+            // 03. Yıkıma Başlanacak (T-3 Çevre Kapanması zincirli + Bitince 04'e geçer)
             var yikimIcrTpl = existingMap.FirstOrDefault(t => t.Name.Contains("Yıkıma Başlanacak"));
             if (yikimIcrTpl == null)
             {
                 yikimIcrTpl = new ProgramAgendaTemplate
                 {
                     AgencyId = agencyId,
-                    Name = "Yıkıma Başlanacak (Faz 1 — Saha İcra)",
+                    Name = "Yıkıma Başlanacak (Saha İcra)",
                     ModuleCategory = "Santiye",
-                    PhaseTag = "Faz 1: Yıkım & Zemin",
-                    Description = "Bürokrasi bittikten sonra açılan net saha yıkım akışı: T-3 Çevre Kapanması zinciri, İSG/sulama ve günlük yıkım kontrolü."
+                    PhaseTag = "03. Yıkım İcra",
+                    NextTemplateId = iksaTpl.Id,
+                    Description = "Bürokrasi bittikten sonra açılan saha yıkım akışı: T-3 Çevre Kapanması zinciri, İSG/sulama ve günlük yıkım kontrolü."
                 };
                 yikimIcrTpl.Steps.Add(new ProgramAgendaTemplateStep
                 {
@@ -1695,40 +2059,66 @@ namespace GMK360.Web.Services
                 });
                 yikimIcrTpl.Steps.Add(new ProgramAgendaTemplateStep
                 {
-                    StepOrder = 3, OffsetDays = 0, CategoryName = "Operasyon", StepType = "Gorev",
-                    Title = "Yıkıma Başlanacak — Günlük Yıkım, Çevre Emniyeti ve Hafriyat Çıkışı",
+                    StepOrder = 3, OffsetDays = 0, CategoryName = "Operasyon", StepType = "Kontrol", RequiresResult = true,
+                    Title = "Yıkıma Başlanacak — Günlük yıkım, sulama ve hafriyat çıkışı tamam mı?",
                     DefaultRoleName = "Yıkım Taşeronu / Şef",
-                    Instructions = "Gün sonu çevre bariyerleri ve döküm sahası irsaliyeleri kontrol edilir."
+                    Instructions = "Yıkım bittiğinde sıradaki aşama olan 'Hafriyat, İksa & Zemin' tarihini açabilirsiniz."
                 });
                 _context.ProgramAgendaTemplates.Add(yikimIcrTpl);
                 await _context.SaveChangesAsync();
                 added++;
             }
-
-            if (!existingMap.Any(t => t.Name.Contains("Yıkım Hazırlık")))
+            else
             {
-                var yikimHaz = new ProgramAgendaTemplate
+                if (yikimIcrTpl.PhaseTag?.StartsWith("Faz") == true || string.IsNullOrWhiteSpace(yikimIcrTpl.PhaseTag))
+                    yikimIcrTpl.PhaseTag = "03. Yıkım İcra";
+                if (!yikimIcrTpl.NextTemplateId.HasValue) yikimIcrTpl.NextTemplateId = iksaTpl.Id;
+            }
+
+            // 01. Yıkım Hazırlık (Evrak & Kesimler -> Bitince 03'e geçer)
+            var yikimHaz = existingMap.FirstOrDefault(t => t.Name.Contains("Yıkım Hazırlık"));
+            if (yikimHaz == null)
+            {
+                yikimHaz = new ProgramAgendaTemplate
                 {
                     AgencyId = agencyId,
-                    Name = "Yıkım Hazırlık (Faz 1 — Evrak, Kesimler & Anlaşma)",
+                    Name = "Yıkım Hazırlık (Evrak, Kesimler & Anlaşma)",
                     ModuleCategory = "Santiye",
-                    PhaseTag = "Faz 1: Yıkım & Zemin",
+                    PhaseTag = "01. Yıkım Hazırlık",
                     NextTemplateId = yikimIcrTpl.Id,
-                    Description = "Asbest raporu, elektrik/su/doğalgaz kesimleri ve yıkım firması anlaşması. Tamamlandığında 'Yıkıma Başlanacak' tarihini açar."
+                    Description = "Asbest raporu, elektrik/su/doğalgaz kesimleri ve yıkım firması anlaşması. Eksik varsa Evrak & Ruhsat Masasına döner."
                 };
                 yikimHaz.Steps.Add(new ProgramAgendaTemplateStep
                 {
-                    StepOrder = 1, OffsetDays = -7, CategoryName = "ResmiIzin", StepType = "Gorev",
-                    Title = "Asbest envanter raporu ve belediye yıkım ruhsatı başvurusu",
+                    StepOrder = 1, OffsetDays = -7, CategoryName = "ResmiIzin", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Asbest envanter raporu & Belediye yıkım ruhsatı hazır mı?",
                     DefaultRoleName = "Şantiye Şefi / Teknik Ofis",
-                    Instructions = "Yetkili laboratuvar asbest raporu olmadan belediye yıkım ruhsatı vermez."
+                    Instructions = "Eksikse Evrak & Ruhsat Masasına dönüp sorumlusuna tarih kurun.",
+                    Rules = new List<ProgramAgendaStepRule>
+                    {
+                        new ProgramAgendaStepRule
+                        {
+                            TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                            ActionTitle = "Asbest / Yıkım Ruhsatı Eksik — Evrak & Ruhsat Masasına Dön",
+                            TargetRoleName = "Teknik Ofis / Şef"
+                        }
+                    }
                 });
                 yikimHaz.Steps.Add(new ProgramAgendaTemplateStep
                 {
-                    StepOrder = 2, OffsetDays = -5, CategoryName = "ResmiIzin", StepType = "Kontrol", IsMandatoryGate = true,
-                    Title = "Elektrik, su ve doğalgaz abonelik kapatma & hat kesim belgeleri",
+                    StepOrder = 2, OffsetDays = -5, CategoryName = "ResmiIzin", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
+                    Title = "Elektrik, su ve doğalgaz abonelik kapatma & hat kesim belgeleri alındı mı?",
                     DefaultRoleName = "Şantiye Şefi",
-                    Instructions = "BEDAŞ, İSKİ ve İGDAŞ kesim yazıları alınmadan kesinlikle makine sokulmaz."
+                    Instructions = "BEDAŞ, İSKİ ve İGDAŞ kesim yazıları alınmadan makine sokulmaz; eksikse Evrak Masasına dönün.",
+                    Rules = new List<ProgramAgendaStepRule>
+                    {
+                        new ProgramAgendaStepRule
+                        {
+                            TriggerOutcome = "Olumsuz", ActionType = "SonrakiAdimiDurdur", ActionOffsetDays = 0,
+                            ActionTitle = "Hat Kesim Belgesi Eksik — Evrak & Abonelik Takibine Dön",
+                            TargetRoleName = "Şantiye Şefi"
+                        }
+                    }
                 });
                 yikimHaz.Steps.Add(new ProgramAgendaTemplateStep
                 {
@@ -1747,61 +2137,28 @@ namespace GMK360.Web.Services
                 _context.ProgramAgendaTemplates.Add(yikimHaz);
                 added++;
             }
-
-            var betonExisting = existingMap.FirstOrDefault(t => t.Name.Contains("Beton Dökümü"));
-            if (!existingMap.Any(t => t.Name.Contains("Kalıp, Demir")))
+            else
             {
-                var kalipMep = new ProgramAgendaTemplate
-                {
-                    AgencyId = agencyId,
-                    Name = "Kalıp, Demir & Tesisat/Elektrik Hazırlığı (Faz 3)",
-                    ModuleCategory = "Santiye",
-                    PhaseTag = "Faz 3: Kaba Yapı",
-                    NextTemplateId = betonExisting?.Id,
-                    Description = "Kalıp bitince tesisat geçiş rezervasyonları ve elektrik kalıp içi borulaması devreye girer; demir 1. göz kontrolü sonrası Beton Dökümü aşamasına geçer."
-                };
-                kalipMep.Steps.Add(new ProgramAgendaTemplateStep
-                {
-                    StepOrder = 1, OffsetDays = -3, CategoryName = "Operasyon", StepType = "Gorev",
-                    Title = "Kalıp işçiliği, şakül/gönye ve takviye tamamlanması",
-                    DefaultRoleName = "Kalıpçıbaşı / Taşeron",
-                    Instructions = "Döşeme kalıbı ve kiriş kanatları kapandığında tesisat & elektrik ekiplerine haber verilir."
-                });
-                kalipMep.Steps.Add(new ProgramAgendaTemplateStep
-                {
-                    StepOrder = 2, OffsetDays = -2, CategoryName = "Operasyon", StepType = "Kontrol", IsMandatoryGate = true,
-                    Title = "Tesisat boru geçiş rezervasyonları (kovan / şaft boşlukları) ve beton randevu teyidi",
-                    DefaultRoleName = "Mekanik / Tesisat Ekibi",
-                    Instructions = "Beton dökülmeden pis/temiz su geçiş borularını sabitleyin; kalıp bitişiyle birlikte santrale beton günü ön rezervasyonu geçilir."
-                });
-                kalipMep.Steps.Add(new ProgramAgendaTemplateStep
-                {
-                    StepOrder = 3, OffsetDays = -1, CategoryName = "Operasyon", StepType = "Kontrol", IsMandatoryGate = true,
-                    Title = "Elektrik kalıp içi borulama, buat ve kasa çıkışları kontrolü",
-                    DefaultRoleName = "Elektrik Ekibi",
-                    Instructions = "Üst demir bağlanmadan elektrik borularının ezilmediğini ve buat yerlerini projeye göre kontrol edin."
-                });
-                kalipMep.Steps.Add(new ProgramAgendaTemplateStep
-                {
-                    StepOrder = 4, OffsetDays = 0, CategoryName = "KaliteTest", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
-                    Title = "Demir & Paspayı Bitti (1. Kademe Ustabaşı + Yapı Denetim Onayı)",
-                    DefaultRoleName = "Demir Taşeronu / Yapı Denetim",
-                    Instructions = "1. kademe otokontrol onaylandığında sıradaki aşama olan Beton Dökümü (2. kademe şef kontrolüyle) planlanır."
-                });
-                _context.ProgramAgendaTemplates.Add(kalipMep);
-                added++;
+                if (yikimHaz.PhaseTag?.StartsWith("Faz") == true || string.IsNullOrWhiteSpace(yikimHaz.PhaseTag))
+                    yikimHaz.PhaseTag = "01. Yıkım Hazırlık";
+                if (!yikimHaz.NextTemplateId.HasValue) yikimHaz.NextTemplateId = yikimIcrTpl.Id;
             }
 
-            if (added > 0)
+            // Grobeton da 05 numaraya temiz gruplansın
+            var groExisting = existingMap.FirstOrDefault(t => t.Name.Contains("Grobeton"));
+            if (groExisting != null && string.IsNullOrWhiteSpace(groExisting.PhaseTag))
             {
-                await _context.SaveChangesAsync();
+                groExisting.PhaseTag = "05. Temel & Subasman";
             }
+
+            await _context.SaveChangesAsync();
             return added;
         }
     }
 
     public class PhaseCatalogItemDto
     {
+        public int PhaseOrder { get; set; } = 99;
         public string PhaseLabel { get; set; } = "";
         public string Title { get; set; } = "";
         public string? DefaultNote { get; set; }

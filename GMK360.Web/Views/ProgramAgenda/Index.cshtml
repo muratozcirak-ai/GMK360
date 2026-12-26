@@ -149,6 +149,44 @@
                     <div class="p-2 rounded bg-light border small text-dark" style="white-space: pre-line;">@tk.TaskNote</div>
                 }
 
+                @{
+                    string lowTask = $"{tk.Title} {tk.TaskNote}".ToLowerInvariant();
+                    bool isDocOrPermitTask = lowTask.Contains("evrak") || lowTask.Contains("ruhsat") || lowTask.Contains("asbest")
+                        || lowTask.Contains("kesim") || lowTask.Contains("vize") || lowTask.Contains("aplikasyon") || lowTask.Contains("iskan")
+                        || tk.CategoryName == "ResmiIzin";
+                    bool isDxfTask = lowTask.Contains("dxf") || lowTask.Contains("metraj");
+                }
+                @if (isDocOrPermitTask || isDxfTask || tk.Status == "Olumsuz" || (tk.RequiresResult && tk.Status == "Bekliyor"))
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-1.5 p-2 rounded-3 bg-light border">
+                        <span class="fw-bold text-dark small me-1" style="font-size: 0.72rem;">🚦 Eksikse / Olumsuzsa Hızlı Dönüş:</span>
+                        @if (isDocOrPermitTask && selectedRefId.HasValue && selectedRefId.Value > 0)
+                        {
+                            <a href="/PhaseZero/Index/@selectedRefId.Value" target="_blank" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">
+                                📄 Evrak &amp; Ruhsat Masasına Dön ↗
+                            </a>
+                        }
+                        @if (isDxfTask && selectedRefId.HasValue && selectedRefId.Value > 0)
+                        {
+                            <a href="/Metraj/ProjectDNA/@selectedRefId.Value" target="_blank" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">
+                                📐 DXF &amp; Proje DNA Aç ↗
+                            </a>
+                        }
+                        @if (canManageDiary && !tk.LinkedMeetingRecordId.HasValue)
+                        {
+                            <form method="post" action="/ProgramAgenda/EscalateTaskToMeeting" class="m-0 d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="taskId" value="@tk.Id" />
+                                <input type="hidden" name="module" value="@activeModule" />
+                                <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                <input type="hidden" name="viewMode" value="@viewMode" />
+                                <button type="submit" class="btn btn-xs btn-outline-warning text-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">🏛️ Karar Masasına Taşı</button>
+                            </form>
+                        }
+                    </div>
+                }
+
                 @if (materialSnapshot != null && (isMaterialHint || materialSnapshot.HasProject))
                 {
                     <div class="p-2 rounded-3 bg-light border border-warning border-opacity-50">
@@ -1646,24 +1684,24 @@
                 }
 
                 <div class="row g-1.5 align-items-center mb-1.5">
-                    <div class="col-md-5">
-                        <select class="form-select form-select-sm fw-semibold border-primary bg-white iq-catalog-sel" title="Yazmadan Faz 1-8 veya Prosedür listesinden seçin">
-                            <option value="">📋 Faz 1–8 / Prosedür Listesinden Seç (veya alta yaz)...</option>
-                            @foreach (var grp in phaseCatalog.GroupBy(c => c.PhaseLabel))
+                    <div class="col-md-6">
+                        <select class="form-select form-select-sm fw-semibold border-primary bg-white iq-catalog-sel" title="Yazmadan Şantiye Akış Sırasından Seçin">
+                            <option value="">📋 Şantiye Akış Sırasından Seç (1 → 11)...</option>
+                            @foreach (var grp in phaseCatalog.OrderBy(c => c.PhaseOrder).GroupBy(c => c.PhaseLabel))
                             {
                                 <optgroup label="@grp.Key">
                                     @foreach (var ci in grp)
                                     {
                                         <option value="@ci.Title" data-note="@(ci.DefaultNote ?? "")" data-proc="@(ci.HasProcedure ? "1" : "0")">
-                                            @(ci.HasProcedure ? "⚙️ [Prosedürlü] " : (ci.IsGatekeeper ? "🛡️ " : "• "))@ci.Title
+                                            @(ci.HasProcedure ? $"⚙️ {ci.Title} ({ci.StepCount} adımlı prosedür)" : (ci.IsGatekeeper ? $"🛡️ {ci.Title}" : $"• {ci.Title}"))
                                         </option>
                                     }
                                 </optgroup>
                             }
                         </select>
                     </div>
-                    <div class="col-md-7 small text-muted" style="font-size: 0.70rem;">
-                        Listeden seçtiğiniz iş ⚙️ <b>Prosedürlü</b> ise öncesi/sonrası adımları takvime otomatik açılır; sıfır yazım hatası.
+                    <div class="col-md-6 small text-muted" style="font-size: 0.70rem;">
+                        Listeden seçtiğiniz iş ⚙️ <b>prosedürlü</b> ise Öncesi/Anında/Sonrası otomatik dizilir; sıfır yazım hatası.
                     </div>
                 </div>
 
@@ -1816,34 +1854,36 @@
             <div class="col-lg-4">
                 <div class="card border-0 shadow-sm rounded-4 bg-white mb-3">
                     <div class="card-header bg-dark text-white p-3 d-flex justify-content-between align-items-center">
-                        <span class="fw-bold small"><i class="bi bi-folder2-open me-1 text-warning"></i>Kayıtlı İş Şablonları</span>
+                        <span class="fw-bold small"><i class="bi bi-diagram-3-fill me-1 text-warning"></i>Şantiye Akış Prosedürleri (01 → 11)</span>
                         <form method="post" action="/ProgramAgenda/SeedSamples" class="m-0">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="module" value="@activeModule" />
                             <input type="hidden" name="referenceId" value="@selectedRefId" />
                             <button type="submit" class="btn btn-xs btn-warning text-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">
-                                <i class="bi bi-magic me-1"></i>Örnekleri Yükle
+                                <i class="bi bi-magic me-1"></i>11 İstasyonu Yükle
                             </button>
                         </form>
                     </div>
                     <div class="list-group list-group-flush">
                         @if (!templates.Any())
                         {
-                            <div class="p-4 text-center text-muted small">Henüz şablon yok. Aşağıdan yeni prosedür oluşturun veya örnekleri yükleyin.</div>
+                            <div class="p-4 text-center text-muted small">Henüz şablon yok. Yukarıdan "11 İstasyonu Yükle"ye basarak tüm akışı tek tıkla kurabilirsiniz.</div>
                         }
                         else
                         {
                             foreach (var tpl in templates)
                             {
                                 bool isSel = selectedTemplate != null && selectedTemplate.Id == tpl.Id;
+                                var nxt = tpl.NextTemplateId.HasValue ? templates.FirstOrDefault(x => x.Id == tpl.NextTemplateId.Value) : null;
                                 <a href="@AgendaUrl(tabName: "templates", tplId: tpl.Id)"
-                                   class="list-group-item list-group-item-action p-3 @(isSel ? "active" : "")">
-                                    <div class="d-flex justify-content-between align-items-center">
+                                   class="list-group-item list-group-item-action p-2.5 px-3 @(isSel ? "active" : "")">
+                                    <div class="d-flex justify-content-between align-items-center gap-1">
                                         <span class="fw-bold small">@tpl.Name</span>
-                                        <span class="badge @(isSel ? "bg-white text-primary" : "bg-light text-dark border") rounded-pill">@tpl.Steps.Count adım</span>
+                                        <span class="badge @(isSel ? "bg-white text-primary" : (tpl.Steps.Count == 0 ? "bg-warning text-dark" : "bg-light text-dark border")) rounded-pill">@tpl.Steps.Count adım</span>
                                     </div>
-                                    <div class="small @(isSel ? "text-white-50" : "text-muted") mt-1" style="font-size: 0.72rem;">
-                                        @ModuleLabel(tpl.ModuleCategory) @(!string.IsNullOrWhiteSpace(tpl.Description) ? " • " + tpl.Description : "")
+                                    <div class="small @(isSel ? "text-white-50" : "text-muted") mt-0.5" style="font-size: 0.70rem;">
+                                        @(!string.IsNullOrWhiteSpace(tpl.PhaseTag) ? tpl.PhaseTag : ModuleLabel(tpl.ModuleCategory))
+                                        @(nxt != null ? $" → Sonraki: {nxt.Name.Split('(')[0].Trim()}" : "")
                                     </div>
                                 </a>
                             }
@@ -1862,10 +1902,10 @@
                             <input type="hidden" name="module" value="@activeModule" />
                             <input type="hidden" name="referenceId" value="@selectedRefId" />
                             <div class="mb-2">
-                                <label class="form-label fw-bold small mb-1">📋 Faz 1–8'den Hazır Başlık Seç (Opsiyonel)</label>
+                                <label class="form-label fw-bold small mb-1">📋 Akış Sırasından Başlık Seç (Opsiyonel)</label>
                                 <select class="form-select form-select-sm bg-light" onchange="applyCatalogToNewTemplate(this)">
                                     <option value="">Listeden seçerek hatasız adlandır...</option>
-                                    @foreach (var grp in phaseCatalog.Where(c => !c.HasProcedure).GroupBy(c => c.PhaseLabel))
+                                    @foreach (var grp in phaseCatalog.Where(c => !c.HasProcedure).OrderBy(c => c.PhaseOrder).GroupBy(c => c.PhaseLabel))
                                     {
                                         <optgroup label="@grp.Key">
                                             @foreach (var ci in grp)
@@ -1881,18 +1921,20 @@
                                 <input type="text" name="name" id="newTplNameInp" list="diaryRuleSuggestions" class="form-control form-control-sm" placeholder="Örn: Yıkım Hazırlık, Kalıp & Tesisat..." required />
                             </div>
                             <div class="mb-2">
-                                <label class="form-label fw-bold small mb-1">Faz Grubu (Faz 1–8)</label>
+                                <label class="form-label fw-bold small mb-1">Akış İstasyonu Sırası</label>
                                 <select name="phaseTag" id="newTplPhaseSel" class="form-select form-select-sm">
                                     <option value="">Genel / Seçiniz</option>
-                                    <option value="Faz 0: Resmi Evrak & İzin">Faz 0: Resmi Evrak &amp; İzin</option>
-                                    <option value="Faz 1: Yıkım & Zemin">Faz 1: Yıkım &amp; Zemin</option>
-                                    <option value="Faz 2: Temel & Altyapı">Faz 2: Temel &amp; Altyapı</option>
-                                    <option value="Faz 3: Kaba Yapı">Faz 3: Kaba Yapı</option>
-                                    <option value="Faz 4: Çatı & Cephe">Faz 4: Çatı &amp; Cephe</option>
-                                    <option value="Faz 5: İnce İşler">Faz 5: İnce İşler</option>
-                                    <option value="Faz 6: Mekanik & Tesisat">Faz 6: Mekanik &amp; Tesisat</option>
-                                    <option value="Faz 7: Elektrik & Zayıf Akım">Faz 7: Elektrik &amp; Zayıf Akım</option>
-                                    <option value="Faz 8: Peyzaj & Teslim">Faz 8: Peyzaj &amp; Teslim</option>
+                                    <option value="01. Yıkım Hazırlık">01. Yıkım Hazırlık (Evrak &amp; Kesimler)</option>
+                                    <option value="02. Çevre Kapanması">02. Çevre Kapanması</option>
+                                    <option value="03. Yıkım İcra">03. Yıkım İcra</option>
+                                    <option value="04. Hafriyat & İksa">04. Hafriyat, İksa &amp; Zemin</option>
+                                    <option value="05. Temel & Subasman">05. Temel, Topraklama &amp; Subasman</option>
+                                    <option value="06. Kalıp & Kalıp İçi MEP">06. Kalıp &amp; Kalıp İçi Tesisat/Elektrik</option>
+                                    <option value="07. Demir İşçiliği">07. Demir İşçiliği</option>
+                                    <option value="08. Beton Dökümü">08. Beton Dökümü</option>
+                                    <option value="09. Duvar, Çatı & Cephe">09. Duvar, Çatı &amp; Dış Cephe</option>
+                                    <option value="10. Sıva Öncesi Tesisat & Test">10. Sıva Öncesi Tesisat, Elektrik &amp; Su Testi</option>
+                                    <option value="11. İnce İşler & İskan">11. İnce İşler, Son Montaj &amp; İskan</option>
                                 </select>
                             </div>
                             @if (isSantiyeScope)
@@ -1995,9 +2037,9 @@
                                     <div class="col-md-5">
                                         <label class="form-label fw-bold small text-dark mb-1">2. Ne Yapılacak? (Seç veya Yaz) *</label>
                                         <div class="input-group input-group-sm">
-                                            <select class="form-select" style="max-width: 155px;" onchange="applyCatalogToQaStep(this)" title="Faz 1-8 kataloğundan seç">
-                                                <option value="">📋 Faz 1–8 Seç</option>
-                                                @foreach (var grp in phaseCatalog.GroupBy(c => c.PhaseLabel))
+                                            <select class="form-select" style="max-width: 165px;" onchange="applyCatalogToQaStep(this)" title="Akış sırasından hazır başlık seç">
+                                                <option value="">📋 Akıştan Seç</option>
+                                                @foreach (var grp in phaseCatalog.OrderBy(c => c.PhaseOrder).GroupBy(c => c.PhaseLabel))
                                                 {
                                                     <optgroup label="@grp.Key">
                                                         @foreach (var ci in grp)
@@ -2877,7 +2919,8 @@
         var ph = opt.getAttribute("data-phase") || "";
         if (phaseSel && ph) {
             for (var i = 0; i < phaseSel.options.length; i++) {
-                if (phaseSel.options[i].value === ph) {
+                var ov = phaseSel.options[i].value;
+                if (ov === ph || (ph.length >= 3 && ov && ov.indexOf(ph.substring(0, 3)) === 0)) {
                     phaseSel.selectedIndex = i;
                     break;
                 }

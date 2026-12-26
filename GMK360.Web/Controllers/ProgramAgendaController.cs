@@ -362,8 +362,12 @@ namespace GMK360.Web.Controllers
             }
 
             var templates = await templatesQuery
-                .OrderByDescending(t => t.CreatedAt)
                 .ToListAsync();
+
+            templates = templates
+                .OrderBy(t => string.IsNullOrWhiteSpace(t.PhaseTag) ? "99." : t.PhaseTag)
+                .ThenBy(t => t.Name)
+                .ToList();
 
             foreach (var tpl in templates)
             {
