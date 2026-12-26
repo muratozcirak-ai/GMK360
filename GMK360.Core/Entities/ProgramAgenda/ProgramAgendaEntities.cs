@@ -355,6 +355,14 @@ namespace GMK360.Core.Entities.ProgramAgenda
         // Yazdıkça büyüyen uzun hatırlatma / talimat notu
         [MaxLength(1500)]
         public string? TaskNote { get; set; }
+
+        // Tarihsiz (başlangıç tarihi konana kadar şef ajandasında sabit kalan işler)
+        public bool IsUnscheduled { get; set; } = false;
+
+        public int? PendingTemplateId { get; set; }
+
+        [MaxLength(120)]
+        public string? HandoffSource { get; set; }
     }
 
     /// <summary>

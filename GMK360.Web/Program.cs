@@ -847,6 +847,12 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedMeetingRecordId] int NULL;
             IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'TaskNote') IS NULL
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [TaskNote] nvarchar(1500) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'IsUnscheduled') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [IsUnscheduled] bit NOT NULL DEFAULT 0;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'PendingTemplateId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [PendingTemplateId] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'HandoffSource') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [HandoffSource] nvarchar(120) NULL;
 
             IF OBJECT_ID(N'dbo.ProgramAgendaSiteObservations', N'U') IS NULL
             BEGIN

@@ -13,11 +13,16 @@ namespace GMK360.Web.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly GMK360.Web.Services.B2BSupplierSyncService _supplierSyncService;
+        private readonly GMK360.Web.Services.ProgramAgendaService _agendaService;
 
-        public PhaseZeroController(ApplicationDbContext context, GMK360.Web.Services.B2BSupplierSyncService supplierSyncService)
+        public PhaseZeroController(
+            ApplicationDbContext context,
+            GMK360.Web.Services.B2BSupplierSyncService supplierSyncService,
+            GMK360.Web.Services.ProgramAgendaService agendaService)
         {
             _context = context;
             _supplierSyncService = supplierSyncService;
+            _agendaService = agendaService;
         }
 
         [HttpGet("PhaseZero/Index/{projectId}")]
@@ -335,6 +340,33 @@ namespace GMK360.Web.Controllers
 
             await _context.SaveChangesAsync();
 
+            // 2. Aşama (Yıkım ve Saha Hazırlığı) evraklarının tamamı Alındı/Tamamlandı olursa Şantiye Şefine Tarihsiz Çevre Kapanması bildirimi düşür
+            if ((status == "Alındı" || status == "Tamamlandı") && !string.IsNullOrWhiteSpace(doc.Stage)
+                && (doc.Stage.Contains("Yıkım") || doc.Stage.Contains("Hazırlık")))
+            {
+                var stageDocs = await _context.ProjectLegalDocuments
+                    .AsNoTracking()
+                    .Where(d => d.ConstructionProjectId == doc.ConstructionProjectId && !d.IsDeleted && d.Stage == doc.Stage)
+                    .ToListAsync();
+
+                if (stageDocs.Any() && stageDocs.All(d => d.Status == "Alındı" || d.Status == "Tamamlandı"))
+                {
+                    var proj = await _context.ConstructionProjects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == doc.ConstructionProjectId);
+                    if (proj != null)
+                    {
+                        await _agendaService.CreateUnscheduledHandoffTaskAsync(
+                            proj.AgencyId,
+                            "Bürokrasi Tamamlandı — Çevre Kapanması'na Başlayabilirsin",
+                            proj.Id,
+                            proj.Name,
+                            "Şantiye Şefi",
+                            $"Evraklar ({doc.Stage}) içindeki tüm kesim ve hazırlık belgeleri tamamlandı. Müsait günü seçip 'Çevre Kapanması' sürecini başlatabilirsiniz.",
+                            $"Evraklar • {doc.Stage}",
+                            "Çevre Kapanması");
+                    }
+                }
+            }
+
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
                 return Json(new { success = true, message = "Evrak başarıyla güncellendi." });
@@ -345,6 +377,35 @@ namespace GMK360.Web.Controllers
                 return Redirect(returnUrl);
             }
             return RedirectToAction("Index", new { projectId = doc.ConstructionProjectId });
+        }
+
+        [HttpPost("PhaseZero/NotifyChiefFromStage")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> NotifyChiefFromStage(int projectId, string stageName)
+        {
+            var proj = await _context.ConstructionProjects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projectId);
+            if (proj == null) return NotFound();
+
+            string s = stageName ?? "Evrak Aşaması";
+            string targetKeyword = s.Contains("Yıkım") || s.Contains("Hazırlık") ? "Çevre Kapanması"
+                : (s.Contains("Yapım") || s.Contains("Ruhsat") ? "Hafriyat, İksa & Zemin" : "Çevre Kapanması");
+
+            string title = targetKeyword == "Çevre Kapanması"
+                ? "Bürokrasi Tamamlandı — Çevre Kapanması'na Başlayabilirsin"
+                : $"Evrak Süreci Hazır — {targetKeyword} Başlayabilirsin";
+
+            var res = await _agendaService.CreateUnscheduledHandoffTaskAsync(
+                proj.AgencyId,
+                title,
+                proj.Id,
+                proj.Name,
+                "Şantiye Şefi",
+                $"Bürokrasi sorumlusu '{s}' aşamasını tamamladı. Şantiye şefi ajandasında tarih belirlenene kadar sabit bekler.",
+                $"Evraklar • {s}",
+                targetKeyword);
+
+            TempData["SuccessMessage"] = res.Message;
+            return RedirectToAction("Index", new { projectId });
         }
 
         [HttpPost]

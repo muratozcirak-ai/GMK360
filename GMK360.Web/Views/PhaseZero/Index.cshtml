@@ -211,7 +211,23 @@
                 <div class="table-card">
                     <div class="section-title" data-bs-toggle="collapse" data-bs-target="#@collapseId">
                         <span><i class="bi bi-folder2-open me-2 text-primary"></i> @group.Key</span>
-                        <span class="badge bg-primary rounded-pill">@group.Count() Evrak</span>
+                        <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
+                            @if (group.Key.Contains("Yıkım") || group.Key.Contains("Hazırlık") || group.Key.Contains("Yapım"))
+                            {
+                                string btnTxt = group.Key.Contains("Yıkım") || group.Key.Contains("Hazırlık")
+                                    ? "📢 Şefe Bildir: Çevre Kapanması Başlayabilir"
+                                    : "📢 Şefe Bildir: Sahada İmalat Başlayabilir";
+                                <form method="post" action="/PhaseZero/NotifyChiefFromStage" class="m-0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="projectId" value="@ViewData["ProjectId"]" />
+                                    <input type="hidden" name="stageName" value="@group.Key" />
+                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-xs" style="font-size: 0.74rem;">
+                                        @btnTxt
+                                    </button>
+                                </form>
+                            }
+                            <span class="badge bg-primary rounded-pill">@group.Count() Evrak</span>
+                        </div>
                     </div>
                     <div id="@collapseId" class="collapse show">
                         <div class="table-responsive">

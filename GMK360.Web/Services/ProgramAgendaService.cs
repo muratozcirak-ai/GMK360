@@ -319,6 +319,34 @@ namespace GMK360.Web.Services
                 task.Event.Status = "Tamamlandi";
                 task.Event.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
+
+                // Önceki aşama tamamen bittiyse (ör. Yıkım Hazırlık -> Yıkıma Başlanacak), Şefin Ajandasına Tarihsiz Başlatma Görevi bırak
+                if (task.Event.TemplateId.HasValue)
+                {
+                    var curTpl = await _context.ProgramAgendaTemplates
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(t => t.Id == task.Event.TemplateId.Value && !t.IsDeleted);
+                    if (curTpl?.NextTemplateId != null)
+                    {
+                        var nextTpl = await _context.ProgramAgendaTemplates
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(t => t.Id == curTpl.NextTemplateId.Value && !t.IsDeleted);
+                        if (nextTpl != null)
+                        {
+                            string cleanNext = nextTpl.Name.Split('(')[0].Trim();
+                            await CreateUnscheduledHandoffTaskAsync(
+                                agencyId,
+                                $"Hazır: {cleanNext} (Tarih belirle ve başlat)",
+                                task.Event.ReferenceId,
+                                task.Event.ReferenceLabel,
+                                "Şantiye Şefi",
+                                $"\"{task.Event.EventTitle}\" tamamlandı. Müsait günü seçip \"{cleanNext}\" sürecini başlatabilirsiniz.",
+                                $"Önceki Aşama: {task.Event.EventTitle}",
+                                nextTpl.Name,
+                                nextTpl.Id);
+                        }
+                    }
+                }
             }
             else if (task.Event.Status == "Tamamlandi")
             {
@@ -420,10 +448,11 @@ namespace GMK360.Web.Services
             string? assignedTargetType = null,
             int? assignedTargetId = null,
             string? taskNote = null,
-            string? beforePhotoPath = null)
+            string? beforePhotoPath = null,
+            bool isUnscheduled = false)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
-            string? cleanTime = NormalizeTime(scheduledTime);
+            string? cleanTime = isUnscheduled ? null : NormalizeTime(scheduledTime);
             ProgramAgendaTemplate? matchedTpl = null;
 
             if (explicitTemplateId.HasValue && explicitTemplateId.Value > 0)
@@ -437,7 +466,7 @@ namespace GMK360.Web.Services
                 matchedTpl = await FindMatchingTemplateAsync(agencyId, title, mod);
             }
 
-            if (matchedTpl != null && matchedTpl.Steps.Any())
+            if (!isUnscheduled && matchedTpl != null && matchedTpl.Steps.Any())
             {
                 var ev = await CreateEventFromTemplateAsync(
                     agencyId,
@@ -525,7 +554,8 @@ namespace GMK360.Web.Services
                 agencyId, dueDate, title, mod, referenceId, referenceLabel,
                 assignedRoleName, assignedPersonOrTeam, teamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
-                cleanTime, sortOrder, reminderMinutesBefore, assignedTargetType, assignedTargetId, taskNote, beforePhotoPath);
+                cleanTime, sortOrder, reminderMinutesBefore, assignedTargetType, assignedTargetId, taskNote, beforePhotoPath,
+                isUnscheduled, isUnscheduled ? matchedTpl?.Id : null, null);
 
             return (false, null, 0, adhocTask);
         }
@@ -553,7 +583,10 @@ namespace GMK360.Web.Services
             string? assignedTargetType,
             int? assignedTargetId,
             string? taskNote = null,
-            string? beforePhotoPath = null)
+            string? beforePhotoPath = null,
+            bool isUnscheduled = false,
+            int? pendingTemplateId = null,
+            string? handoffSource = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             var targetDay = dueDate.Date;
@@ -640,6 +673,9 @@ namespace GMK360.Web.Services
                 AssignedTargetType = assignedTargetType?.Trim(),
                 AssignedTargetId = assignedTargetId,
                 TaskNote = taskNote?.Trim(),
+                IsUnscheduled = isUnscheduled,
+                PendingTemplateId = pendingTemplateId,
+                HandoffSource = string.IsNullOrWhiteSpace(handoffSource) ? null : handoffSource.Trim(),
                 Status = "Bekliyor",
                 IsAutoTriggeredByRule = false,
                 CreatedAt = DateTime.UtcNow
@@ -1133,6 +1169,124 @@ namespace GMK360.Web.Services
             tpl.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             return (true, "Şablon faz bilgisi ve sonraki aşama bağlantısı güncellendi.");
+        }
+
+        public async Task<(bool Created, string Message, ProgramAgendaTask Task)> CreateUnscheduledHandoffTaskAsync(
+            int agencyId,
+            string title,
+            int? referenceId,
+            string? referenceLabel,
+            string? assignedRoleName,
+            string? taskNote,
+            string? handoffSource,
+            string? targetTemplateKeyword = null,
+            int? explicitPendingTemplateId = null)
+        {
+            // Aynı proje ve aynı başlık/şablon için zaten tarih bekleyen açık kart varsa tekrar oluşturma
+            var existingPending = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t =>
+                    !t.IsDeleted &&
+                    t.IsUnscheduled &&
+                    t.Status == "Bekliyor" &&
+                    t.Event.AgencyId == agencyId &&
+                    !t.Event.IsDeleted &&
+                    t.Event.ReferenceId == referenceId &&
+                    ((explicitPendingTemplateId.HasValue && t.PendingTemplateId == explicitPendingTemplateId.Value) || t.Title == title.Trim()));
+
+            if (existingPending != null)
+            {
+                return (false, "Şantiye şefinin ajandasında bu iş zaten tarihlenmeyi bekliyor.", existingPending);
+            }
+
+            int? pendingTplId = explicitPendingTemplateId;
+            if (!pendingTplId.HasValue && !string.IsNullOrWhiteSpace(targetTemplateKeyword))
+            {
+                bool hasAnyTpl = await _context.ProgramAgendaTemplates
+                    .AnyAsync(t => t.AgencyId == agencyId && !t.IsDeleted && t.ModuleCategory == "Santiye");
+                if (!hasAnyTpl)
+                {
+                    await SeedSampleTemplatesForAgencyAsync(agencyId, "Santiye");
+                }
+                var matchedTpl = await FindMatchingTemplateAsync(agencyId, targetTemplateKeyword, "Santiye");
+                pendingTplId = matchedTpl?.Id;
+            }
+
+            var created = await CreateAdHocTaskAsync(
+                agencyId,
+                DateTime.Today,
+                title,
+                "Santiye",
+                referenceId,
+                referenceLabel,
+                string.IsNullOrWhiteSpace(assignedRoleName) ? "Şantiye Şefi" : assignedRoleName,
+                null,
+                "KendiEkibimiz",
+                "Gorev",
+                "NormalPlan",
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                0,
+                null,
+                null,
+                null,
+                taskNote,
+                null,
+                isUnscheduled: true,
+                pendingTemplateId: pendingTplId,
+                handoffSource: handoffSource);
+
+            return (true, $"Şantiye şefine tarihsiz başlatma bildirimi gönderildi: '{created.Title}'.", created);
+        }
+
+        public async Task<(bool Success, string Message, DateTime TargetDate)> ScheduleUnscheduledTaskAsync(
+            int agencyId,
+            int taskId,
+            DateTime startDate)
+        {
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+            if (task == null) return (false, "Görev bulunamadı.", startDate.Date);
+
+            DateTime targetDay = startDate.Date;
+
+            if (task.PendingTemplateId.HasValue && task.PendingTemplateId.Value > 0)
+            {
+                var tpl = await _context.ProgramAgendaTemplates
+                    .FirstOrDefaultAsync(t => t.Id == task.PendingTemplateId.Value && t.AgencyId == agencyId && !t.IsDeleted);
+                if (tpl != null)
+                {
+                    var ev = await CreateEventFromTemplateAsync(
+                        agencyId,
+                        tpl.Id,
+                        targetDay,
+                        tpl.Name.Split('(')[0].Trim(),
+                        task.Event.TargetModule,
+                        task.Event.ReferenceId,
+                        task.Event.ReferenceLabel,
+                        task.AssignedPersonOrTeam,
+                        null);
+
+                    task.IsUnscheduled = false;
+                    task.Status = "Tamamlandi";
+                    task.CompletedAt = DateTime.UtcNow;
+                    task.ResultNote = $"{targetDay:dd.MM.yyyy} tarihinde prosedür başlatıldı ({ev?.Tasks.Count ?? 0} adım).";
+                    task.UpdatedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                    return (true, $"'{tpl.Name.Split('(')[0].Trim()}' {targetDay:dd.MM.yyyy} tarihine göre başlatıldı ({ev?.Tasks.Count ?? 0} adım takvime dizildi).", targetDay);
+                }
+            }
+
+            task.IsUnscheduled = false;
+            task.DueDate = targetDay;
+            task.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return (true, $"'{task.Title}' {targetDay:dd.MM.yyyy} tarihli ajandaya yerleştirildi.", targetDay);
         }
 
         public async Task<List<PhaseCatalogItemDto>> GetPhaseCatalogAsync(int agencyId, int? referenceId)

@@ -395,7 +395,13 @@ namespace GMK360.Web.Controllers
 
             var allTasks = events.SelectMany(e => e.Tasks).ToList();
 
-            // Çalışan / Taşeron rolünde sadece kendisine atanan işler görünsün
+            // Tarihsiz (henüz başlangıç günü belirlenmemiş) şef görevleri — gün değişse de üstte sabit kalır
+            var unscheduledTasks = allTasks
+                .Where(tk => tk.IsUnscheduled && tk.Status == "Bekliyor")
+                .OrderByDescending(tk => tk.CreatedAt)
+                .ToList();
+
+            // Çalışan / Taşeron rolünde sadece kendisine atanan tarihli işler görünsün
             string effectiveWorkerFilter = !string.IsNullOrWhiteSpace(workerPerson)
                 ? workerPerson.Trim()
                 : (roleCtx.WorkerName ?? (roleCtx.IsRealBoss ? "" : roleCtx.UserDisplayName));
@@ -405,12 +411,14 @@ namespace GMK360.Web.Controllers
                 if (!string.IsNullOrWhiteSpace(effectiveWorkerFilter) || roleCtx.WorkerId.HasValue)
                 {
                     allTasks = allTasks
-                        .Where(tk => MatchesWorkerTask(tk, effectiveWorkerFilter, roleCtx.WorkerId, roleCtx.WorkerSubcontractorName))
+                        .Where(tk => !tk.IsUnscheduled && MatchesWorkerTask(tk, effectiveWorkerFilter, roleCtx.WorkerId, roleCtx.WorkerSubcontractorName))
                         .ToList();
                 }
             }
 
-            var dayTasks = allTasks
+            var datedTasks = allTasks.Where(tk => !tk.IsUnscheduled).ToList();
+
+            var dayTasks = datedTasks
                 .Where(tk =>
                     tk.DueDate.Date == viewDay ||
                     (viewDay == DateTime.Today && tk.DueDate.Date < viewDay && (tk.Status == "Bekliyor" || tk.Status == "Ertelendi")))
@@ -433,7 +441,7 @@ namespace GMK360.Web.Controllers
             DateTime gridStart = mode == "monthly" ? monthGridStart : weekStart;
             DateTime gridEnd = mode == "monthly" ? monthGridEnd : weekEnd;
 
-            var periodTasks = allTasks
+            var periodTasks = datedTasks
                 .Where(tk => tk.DueDate.Date >= gridStart && tk.DueDate.Date <= gridEnd)
                 .OrderBy(tk => tk.DueDate.Date)
                 .ThenBy(tk => string.IsNullOrWhiteSpace(tk.ScheduledTime) ? "00:00" : tk.ScheduledTime)
@@ -442,7 +450,7 @@ namespace GMK360.Web.Controllers
                 .ToList();
 
             // Sağ paneldeki Mini Aylık Takvim için her görünümde tüm ayın görevleri
-            var monthTasks = allTasks
+            var monthTasks = datedTasks
                 .Where(tk => tk.DueDate.Date >= monthGridStart && tk.DueDate.Date <= monthGridEnd)
                 .OrderBy(tk => tk.DueDate.Date)
                 .ThenBy(tk => tk.ScheduledTime ?? "00:00")
@@ -451,7 +459,7 @@ namespace GMK360.Web.Controllers
 
             // Sağ panel altındaki Yaklaşan İşler & Hatırlatıcılar (bugün + sonraki 14 gün)
             DateTime upcomingLimit = DateTime.Today.AddDays(14);
-            var upcomingTasks = allTasks
+            var upcomingTasks = datedTasks
                 .Where(tk => tk.Status != "Tamamlandi" && tk.Status != "Olumlu" && tk.Status != "MazeretleGecildi"
                           && tk.DueDate.Date >= DateTime.Today && tk.DueDate.Date <= upcomingLimit)
                 .OrderBy(tk => tk.DueDate.Date)
@@ -467,13 +475,13 @@ namespace GMK360.Web.Controllers
             DateTime tomorrowDate = todayDate.AddDays(1);
             DateTime nowLocal = DateTime.Now;
 
-            var tomorrowAlerts = allTasks
+            var tomorrowAlerts = datedTasks
                 .Where(tk => (tk.Status == "Bekliyor" || tk.Status == "Ertelendi") && tk.DueDate.Date == tomorrowDate)
                 .OrderBy(tk => string.IsNullOrWhiteSpace(tk.ScheduledTime) ? "00:00" : tk.ScheduledTime)
                 .ThenBy(tk => tk.SortOrder)
                 .ToList();
 
-            var sameDayEscalations = allTasks
+            var sameDayEscalations = datedTasks
                 .Where(tk => (tk.Status == "Bekliyor" || tk.Status == "Ertelendi") && tk.DueDate.Date == todayDate && (
                     nowLocal.Hour >= 15 ||
                     (!string.IsNullOrWhiteSpace(tk.ScheduledTime) && TimeSpan.TryParse(tk.ScheduledTime.Trim(), out var st) && nowLocal >= todayDate.Add(st).AddHours(-1))
@@ -484,7 +492,7 @@ namespace GMK360.Web.Controllers
 
             var activeReminders = tomorrowAlerts;
 
-            var futureRuleQueue = allTasks
+            var futureRuleQueue = datedTasks
                 .Where(tk => tk.DueDate.Date > viewDay && (tk.Status == "Bekliyor" || tk.Status == "Ertelendi"))
                 .OrderBy(tk => tk.DueDate)
                 .ThenBy(tk => tk.OffsetDays)
@@ -526,6 +534,7 @@ namespace GMK360.Web.Controllers
 
             ViewBag.Templates = templates;
             ViewBag.Events = events;
+            ViewBag.UnscheduledTasks = unscheduledTasks;
             ViewBag.DayTasks = dayTasks;
             ViewBag.PeriodTasks = periodTasks;
             ViewBag.MonthTasks = monthTasks;
@@ -879,6 +888,7 @@ namespace GMK360.Web.Controllers
             IFormFile? beforePhoto = null,
             bool saveAndCreateProcedure = false,
             bool sendToMeeting = false,
+            bool isUnscheduled = false,
             string? viewMode = null,
             string? asRole = null)
         {
@@ -917,7 +927,7 @@ namespace GMK360.Web.Controllers
                 assignedRoleName, parsedAssignee.DisplayName, resolvedTeamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
                 autoMatchRules, explicitTemplateId, scheduledTime, sortOrder,
-                reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId, taskNote, beforePhotoUrl);
+                reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId, taskNote, beforePhotoUrl, isUnscheduled);
 
             if (sendToMeeting)
             {
@@ -942,13 +952,31 @@ namespace GMK360.Web.Controllers
                 return RedirectToAction(nameof(Index), new { tab = "templates", templateId = newTpl.Id, module = targetModule ?? "all", referenceId });
             }
 
-            TempData["SuccessMessage"] = res.MatchedRule
-                ? $"'{res.MainTask.Title}' ({dueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)}) deftere yazıldı. '{res.MatchedTemplateName}' prosedürü eşleşti — {res.BackgroundQueuedCount} ileri/geri adım haftalık & aylık takvime işlendi."
-                : (sendToMeeting
-                    ? $"'{res.MainTask.Title}' ajandaya yazıldı ve Toplantı & Karar Masası'na acil konu olarak gönderildi."
-                    : $"'{res.MainTask.Title}' ({res.MainTask.DueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)} • #{res.MainTask.SortOrder}) ajandaya eklendi.");
+            TempData["SuccessMessage"] = isUnscheduled
+                ? $"📌 '{res.MainTask.Title}' tarihsiz bekleyen işler alanına eklendi — tarih belirlenene kadar her gün elinizin altında kalacaktır."
+                : (res.MatchedRule
+                    ? $"'{res.MainTask.Title}' ({dueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)}) deftere yazıldı. '{res.MatchedTemplateName}' prosedürü eşleşti — {res.BackgroundQueuedCount} ileri/geri adım haftalık & aylık takvime işlendi."
+                    : (sendToMeeting
+                        ? $"'{res.MainTask.Title}' ajandaya yazıldı ve Toplantı & Karar Masası'na acil konu olarak gönderildi."
+                        : $"'{res.MainTask.Title}' ({res.MainTask.DueDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(res.MainTask.ScheduledTime) ? "" : " " + res.MainTask.ScheduledTime)} • #{res.MainTask.SortOrder}) ajandaya eklendi."));
 
             return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = dueDate.ToString("yyyy-MM-dd"), viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> ScheduleUnscheduledTask(int taskId, DateTime startDate, string? module, int? referenceId, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Tarihlendirme yetkisi sadece Şantiye Şefi / Yönetici rolüne aittir.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, viewMode });
+            }
+
+            var res = await _agendaService.ScheduleUnscheduledTaskAsync(agencyId, taskId, startDate);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate = res.TargetDate.ToString("yyyy-MM-dd"), viewMode });
         }
 
         [HttpPost]
@@ -1333,7 +1361,7 @@ namespace GMK360.Web.Controllers
 
             var tasksQuery = _context.ProgramAgendaTasks
                 .Include(t => t.Event)
-                .Where(t => !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+                .Where(t => !t.IsDeleted && !t.IsUnscheduled && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
 
             if (referenceId.HasValue && referenceId.Value > 0)
             {
