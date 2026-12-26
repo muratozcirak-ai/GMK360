@@ -745,74 +745,93 @@
                     </div>
                 </div>
 
-                @if (canManageDiary && unscheduledTasks.Any())
+                @if (canManageDiary)
                 {
                     <!-- ======================================================= -->
                     <!-- TARİHSİZ / BAŞLAMAYA HAZIR İŞLER (TARİHLENENE KADAR KALIR) -->
                     <!-- ======================================================= -->
-                    <div class="card border border-warning shadow-xs rounded-4 bg-white mb-2 overflow-hidden">
-                        <div class="card-header bg-warning bg-opacity-25 border-bottom border-warning py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-1">
-                            <span class="fw-bold text-dark small">
-                                📌 Tarih Bekleyen / Başlamaya Hazır İşler (@unscheduledTasks.Count)
-                            </span>
-                            <span class="text-dark small" style="font-size: 0.71rem;">
-                                Tarih koyana kadar her gün karşınızda kalır — gün seçip Başlat dediğinizde takvime yayılır
-                            </span>
+                    <div class="card border @(unscheduledTasks.Any() ? "border-warning shadow-xs" : "border-warning border-opacity-50") rounded-4 bg-white mb-2 overflow-hidden">
+                        <div class="card-header @(unscheduledTasks.Any() ? "bg-warning bg-opacity-25 border-bottom border-warning" : "bg-light border-0") py-1.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="fw-bold text-dark small">
+                                    📌 Tarih Bekleyen / Tarihsiz İşler (@unscheduledTasks.Count)
+                                </span>
+                                @if (unscheduledTasks.Any())
+                                {
+                                    <span class="text-dark small d-none d-md-inline" style="font-size: 0.70rem;">
+                                        Tarih koyana kadar her gün karşınızda kalır
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted small d-none d-md-inline" style="font-size: 0.70rem;">
+                                        Günü henüz belli olmayan (listede olsa da olmasa da) işleri buraya bırakabilirsiniz
+                                    </span>
+                                }
+                            </div>
+                            <button type="button" class="btn btn-xs btn-warning text-dark rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.70rem;"
+                                    onclick="openInlineEntry('inlineUnscheduledBox', '@viewDayStr', '', false, true)">
+                                + 📌 Tarihsiz İş Ekle
+                            </button>
                         </div>
-                        <div class="card-body p-2 d-flex flex-column gap-1.5">
-                            @foreach (var utk in unscheduledTasks)
-                            {
-                                bool hasTpl = utk.PendingTemplateId.HasValue && utk.PendingTemplateId.Value > 0;
-                                <div class="p-2 px-2.5 rounded-3 border border-warning border-opacity-50 bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" style="font-size: 0.80rem;">
-                                    <div class="d-flex flex-column gap-0.5 flex-grow-1" style="min-width: 240px;">
-                                        <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                                            <span class="badge bg-warning text-dark rounded-pill" style="font-size: 0.65rem;">📌 Tarihsiz</span>
-                                            @if (!string.IsNullOrWhiteSpace(utk.HandoffSource))
+                        <div id="inlineUnscheduledBox" class="d-none p-2 border-top bg-light"></div>
+                        @if (unscheduledTasks.Any())
+                        {
+                            <div class="card-body p-2 d-flex flex-column gap-1.5">
+                                @foreach (var utk in unscheduledTasks)
+                                {
+                                    bool hasTpl = utk.PendingTemplateId.HasValue && utk.PendingTemplateId.Value > 0;
+                                    <div class="p-2 px-2.5 rounded-3 border border-warning border-opacity-50 bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" style="font-size: 0.80rem;">
+                                        <div class="d-flex flex-column gap-0.5 flex-grow-1" style="min-width: 240px;">
+                                            <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                                <span class="badge bg-warning text-dark rounded-pill" style="font-size: 0.65rem;">📌 Tarihsiz</span>
+                                                @if (!string.IsNullOrWhiteSpace(utk.HandoffSource))
+                                                {
+                                                    <span class="badge bg-info bg-opacity-10 text-primary border border-info rounded-pill" style="font-size: 0.65rem;">📨 @utk.HandoffSource</span>
+                                                }
+                                                @if (hasTpl)
+                                                {
+                                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill" style="font-size: 0.65rem;">⚙️ Prosedür Hazır</span>
+                                                }
+                                                <span class="fw-bold text-dark" role="button" data-bs-toggle="collapse" data-bs-target="#taskDetailDrawer_@utk.Id">@utk.Title</span>
+                                                <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-1.5 py-0" style="font-size: 0.64rem;"
+                                                        data-bs-toggle="collapse" data-bs-target="#taskDetailDrawer_@utk.Id">
+                                                    @(IsMaterialTask(utk) ? "📦 Depo/DXF & Not ▾" : "▾ Not / Detay")
+                                                </button>
+                                            </div>
+                                            @if (!string.IsNullOrWhiteSpace(utk.TaskNote))
                                             {
-                                                <span class="badge bg-info bg-opacity-10 text-primary border border-info rounded-pill" style="font-size: 0.65rem;">📨 @utk.HandoffSource</span>
+                                                <div class="small text-secondary" style="font-size: 0.72rem; white-space: pre-line;">@utk.TaskNote</div>
                                             }
-                                            @if (hasTpl)
-                                            {
-                                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill" style="font-size: 0.65rem;">⚙️ Prosedür Hazır</span>
-                                            }
-                                            <span class="fw-bold text-dark" role="button" data-bs-toggle="collapse" data-bs-target="#taskDetailDrawer_@utk.Id">@utk.Title</span>
-                                            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-1.5 py-0" style="font-size: 0.64rem;"
-                                                    data-bs-toggle="collapse" data-bs-target="#taskDetailDrawer_@utk.Id">
-                                                @(IsMaterialTask(utk) ? "📦 Depo/DXF & Not ▾" : "▾ Not / Detay")
-                                            </button>
                                         </div>
-                                        @if (!string.IsNullOrWhiteSpace(utk.TaskNote))
-                                        {
-                                            <div class="small text-secondary" style="font-size: 0.72rem; white-space: pre-line;">@utk.TaskNote</div>
-                                        }
+                                        <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                            <form method="post" action="/ProgramAgenda/ScheduleUnscheduledTask" class="d-flex align-items-center gap-1 m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="taskId" value="@utk.Id" />
+                                                <input type="hidden" name="module" value="@activeModule" />
+                                                <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                <input type="hidden" name="viewMode" value="@viewMode" />
+                                                <input type="date" name="startDate" value="@viewDayStr" class="form-control form-control-sm fw-bold rounded-pill" style="width: 138px; font-size: 0.72rem;" required />
+                                                <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 fw-bold text-nowrap" style="font-size: 0.72rem;">
+                                                    🚀 @(hasTpl ? "Tarihle & Başlat" : "Bu Güne Koy")
+                                                </button>
+                                            </form>
+                                            <form method="post" action="/ProgramAgenda/UpdateTaskStatus" class="m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="taskId" value="@utk.Id" />
+                                                <input type="hidden" name="newStatus" value="Tamamlandi" />
+                                                <input type="hidden" name="module" value="@activeModule" />
+                                                <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                                <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                                <input type="hidden" name="viewMode" value="@viewMode" />
+                                                <button type="submit" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-1 fw-semibold" style="font-size: 0.68rem;" title="Tarihlemeden tamamlandı olarak kapat">✓ Kapat</button>
+                                            </form>
+                                        </div>
+                                        @{ await RenderTaskDetailDrawer(utk, IsMaterialTask(utk)); }
                                     </div>
-                                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                                        <form method="post" action="/ProgramAgenda/ScheduleUnscheduledTask" class="d-flex align-items-center gap-1 m-0">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="taskId" value="@utk.Id" />
-                                            <input type="hidden" name="module" value="@activeModule" />
-                                            <input type="hidden" name="referenceId" value="@selectedRefId" />
-                                            <input type="hidden" name="viewMode" value="@viewMode" />
-                                            <input type="date" name="startDate" value="@viewDayStr" class="form-control form-control-sm fw-bold rounded-pill" style="width: 138px; font-size: 0.72rem;" required />
-                                            <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 fw-bold text-nowrap" style="font-size: 0.72rem;">
-                                                🚀 @(hasTpl ? "Tarihle & Başlat" : "Bu Güne Koy")
-                                            </button>
-                                        </form>
-                                        <form method="post" action="/ProgramAgenda/UpdateTaskStatus" class="m-0">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="taskId" value="@utk.Id" />
-                                            <input type="hidden" name="newStatus" value="Tamamlandi" />
-                                            <input type="hidden" name="module" value="@activeModule" />
-                                            <input type="hidden" name="referenceId" value="@selectedRefId" />
-                                            <input type="hidden" name="selectedDate" value="@viewDayStr" />
-                                            <input type="hidden" name="viewMode" value="@viewMode" />
-                                            <button type="submit" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-1 fw-semibold" style="font-size: 0.68rem;" title="Tarihlemeden tamamlandı olarak kapat">✓ Kapat</button>
-                                        </form>
-                                    </div>
-                                    @{ await RenderTaskDetailDrawer(utk, IsMaterialTask(utk)); }
-                                </div>
-                            }
-                        </div>
+                                }
+                            </div>
+                        }
                     </div>
                 }
 
@@ -2817,7 +2836,7 @@
         }
     }
 
-    function openInlineEntry(containerId, dateStr, timeStr, isCompact) {
+    function openInlineEntry(containerId, dateStr, timeStr, isCompact, forceUnscheduled) {
         var target = document.getElementById(containerId);
         var tpl = document.getElementById("inlineQuickAddTpl");
         if (!target || !tpl) return;
@@ -2866,6 +2885,8 @@
 
         form.querySelector(".iq-due-date").value = dateStr || "@viewDayStr";
         form.querySelector(".iq-time").value = timeStr || "";
+        var unChk = form.querySelector("input[name='isUnscheduled']");
+        if (unChk) unChk.checked = !!forceUnscheduled;
 
         var photoInp = form.querySelector(".iq-photo-inp");
         var photoLbl = form.querySelector(".iq-photo-lbl");
