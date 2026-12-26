@@ -364,6 +364,13 @@ namespace GMK360.Web.Controllers
             var templates = await templatesQuery
                 .ToListAsync();
 
+            // Henüz 11 şantiye akış istasyonu yüklenmemişse (ilk açılışta veya eski tek boş şablon varken) otomatik yükle
+            if (templates.Count <= 2 && !templates.Any(t => t.Name.Contains("Çevre Kapanması") || t.Name.Contains("Beton Dökümü") || t.Name.Contains("Yıkım Hazırlık")))
+            {
+                await _agendaService.SeedSampleTemplatesForAgencyAsync(agencyId, isSantiyeScope ? "Santiye" : null);
+                templates = await templatesQuery.ToListAsync();
+            }
+
             templates = templates
                 .OrderBy(t => string.IsNullOrWhiteSpace(t.PhaseTag) ? "99." : t.PhaseTag)
                 .ThenBy(t => t.Name)

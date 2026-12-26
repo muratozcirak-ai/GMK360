@@ -320,7 +320,7 @@ namespace GMK360.Web.Services
                 task.Event.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
 
-                // Önceki aşama tamamen bittiyse (ör. Yıkım Hazırlık -> Yıkıma Başlanacak), Şefin Ajandasına Tarihsiz Başlatma Görevi bırak
+                // Önceki aşama tamamen bittiyse (ör. Yıkım Hazırlık -> Çevre Kapanması), Şefin Ajandasına Tarihsiz Başlatma Görevi bırak
                 if (task.Event.TemplateId.HasValue)
                 {
                     var curTpl = await _context.ProgramAgendaTemplates
@@ -353,6 +353,38 @@ namespace GMK360.Web.Services
                 task.Event.Status = "Aktif";
                 task.Event.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
+            }
+
+            // Tekil (şablonsuz) bir görev tamamlandıysa ve başlığı bir akış istasyonuysa sıradaki işi Tarihsiz kutusuna düşür
+            if (isClosed && !task.Event.TemplateId.HasValue)
+            {
+                string lowTitle = (task.Title ?? "").ToLowerInvariant();
+                string? nextStationKeyword = null;
+                if (lowTitle.Contains("yıkım hazırlık") || lowTitle.Contains("yikim hazirlik"))
+                    nextStationKeyword = "Çevre Kapanması";
+                else if (lowTitle.Contains("çevre kapan") || lowTitle.Contains("cevre kapan"))
+                    nextStationKeyword = "Yıkıma Başlanacak";
+                else if (lowTitle.Contains("yıkıma başlanacak") || lowTitle.Contains("yikima baslanacak"))
+                    nextStationKeyword = "Hafriyat, İksa & Zemin";
+                else if (lowTitle.Contains("hafriyat") || lowTitle.Contains("iksa"))
+                    nextStationKeyword = "Temel, Topraklama & Subasman";
+                else if (lowTitle.Contains("kalıp") || lowTitle.Contains("kalip"))
+                    nextStationKeyword = "Demir İşçiliği";
+                else if (lowTitle.Contains("demir"))
+                    nextStationKeyword = "Beton Dökümü";
+
+                if (!string.IsNullOrWhiteSpace(nextStationKeyword))
+                {
+                    await CreateUnscheduledHandoffTaskAsync(
+                        agencyId,
+                        $"Hazır: {nextStationKeyword}'na Başlayabilirsin",
+                        task.Event.ReferenceId,
+                        task.Event.ReferenceLabel,
+                        "Şantiye Şefi",
+                        $"\"{task.Title}\" tamamlandı olarak işaretlendi. Müsait tarihi seçip sıradaki aşamayı başlatabilirsiniz.",
+                        $"Tamamlanan: {task.Title}",
+                        nextStationKeyword);
+                }
             }
 
             string durText = task.DurationMinutes.HasValue ? $" (Süre: {task.DurationMinutes.Value} dk)" : "";
@@ -2229,7 +2261,11 @@ namespace GMK360.Web.Services
                 if (!yikimIcrTpl.NextTemplateId.HasValue) yikimIcrTpl.NextTemplateId = iksaTpl.Id;
             }
 
-            // 01. Yıkım Hazırlık (Evrak & Kesimler -> Bitince 03'e geçer)
+            // Çevre Kapanması bitince Yıkıma Başlanacak önerilsin
+            if (!cevreTpl.NextTemplateId.HasValue)
+                cevreTpl.NextTemplateId = yikimIcrTpl.Id;
+
+            // 01. Yıkım Hazırlık (Evrak & Kesimler -> Bitince 02. Çevre Kapanması'na geçer)
             var yikimHaz = existingMap.FirstOrDefault(t => t.Name.Contains("Yıkım Hazırlık"));
             if (yikimHaz == null)
             {
@@ -2239,8 +2275,8 @@ namespace GMK360.Web.Services
                     Name = "Yıkım Hazırlık (Evrak, Kesimler & Anlaşma)",
                     ModuleCategory = "Santiye",
                     PhaseTag = "01. Yıkım Hazırlık",
-                    NextTemplateId = yikimIcrTpl.Id,
-                    Description = "Asbest raporu, elektrik/su/doğalgaz kesimleri ve yıkım firması anlaşması. Eksik varsa Evrak & Ruhsat Masasına döner."
+                    NextTemplateId = cevreTpl.Id,
+                    Description = "Asbest raporu, elektrik/su/doğalgaz kesimleri ve yıkım firması anlaşması. Bitince Çevre Kapanması başlatılır."
                 };
                 yikimHaz.Steps.Add(new ProgramAgendaTemplateStep
                 {
@@ -2286,7 +2322,7 @@ namespace GMK360.Web.Services
                     StepOrder = 4, OffsetDays = 0, CategoryName = "ResmiIzin", StepType = "Kontrol", IsMandatoryGate = true, RequiresResult = true,
                     Title = "Yıkım Hazırlık Tamamlandı — Tüm kesim & ruhsat onayları hazır mı?",
                     DefaultRoleName = "Şantiye Şefi",
-                    Instructions = "Olumlu işaretlendiğinde sıradaki aşama olan 'Yıkıma Başlanacak' tarihini planlayabilirsiniz."
+                    Instructions = "Olumlu işaretlendiğinde sıradaki aşama olan 'Çevre Kapanması' tarihini planlayabilirsiniz."
                 });
                 _context.ProgramAgendaTemplates.Add(yikimHaz);
                 added++;
@@ -2295,7 +2331,7 @@ namespace GMK360.Web.Services
             {
                 if (yikimHaz.PhaseTag?.StartsWith("Faz") == true || string.IsNullOrWhiteSpace(yikimHaz.PhaseTag))
                     yikimHaz.PhaseTag = "01. Yıkım Hazırlık";
-                if (!yikimHaz.NextTemplateId.HasValue) yikimHaz.NextTemplateId = yikimIcrTpl.Id;
+                if (!yikimHaz.NextTemplateId.HasValue) yikimHaz.NextTemplateId = cevreTpl.Id;
             }
 
             // Grobeton da 05 numaraya temiz gruplansın
