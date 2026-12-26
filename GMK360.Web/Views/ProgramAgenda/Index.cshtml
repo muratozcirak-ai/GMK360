@@ -1,6 +1,7 @@
 @using GMK360.Core.Entities.Construction
 @using GMK360.Core.Entities.ProgramAgenda
 @using GMK360.Web.Controllers
+@using GMK360.Web.Services
 @{
     int? selectedRefId = ViewBag.SelectedReferenceId as int?;
     string activeModule = ViewBag.ActiveModule as string ?? "all";
@@ -91,6 +92,167 @@
     var tomorrowAlerts = ViewBag.TomorrowAlerts as List<ProgramAgendaTask> ?? new List<ProgramAgendaTask>();
     var sameDayEscalations = ViewBag.SameDayEscalations as List<ProgramAgendaTask> ?? new List<ProgramAgendaTask>();
     var escalationIdSet = sameDayEscalations.Select(t => t.Id).ToHashSet();
+
+    var phaseCatalog = ViewBag.PhaseCatalog as List<PhaseCatalogItemDto> ?? new List<PhaseCatalogItemDto>();
+    var materialSnapshot = ViewBag.SiteMaterialSnapshot as SiteMaterialSnapshotDto;
+    var handoffCandidates = ViewBag.PhaseHandoffCandidates as List<PhaseHandoffCandidate> ?? new List<PhaseHandoffCandidate>();
+
+    bool IsMaterialTask(ProgramAgendaTask t)
+    {
+        string txt = $"{t.Title} {t.TaskNote} {t.RequiredEquipmentOrAsset}".ToLowerInvariant();
+        return txt.Contains("malzeme") || txt.Contains("depo") || txt.Contains("satın") || txt.Contains("satin")
+            || txt.Contains("fiyat") || txt.Contains("sipariş") || txt.Contains("siparis")
+            || txt.Contains("çevre kapan") || txt.Contains("demir") || txt.Contains("mıcır") || txt.Contains("trapez");
+    }
+
+    async Task RenderTaskDetailDrawer(ProgramAgendaTask tk, bool isMaterialHint)
+    {
+        bool openByDefault = isMaterialHint && tk.Status == "Bekliyor" && materialSnapshot != null;
+        <div id="taskDetailDrawer_@tk.Id" class="collapse @(openByDefault ? "show" : "") mt-2 pt-2 border-top w-100" style="font-size: 0.78rem;">
+            <div class="p-2.5 rounded-3 bg-white border shadow-xs d-flex flex-column gap-2">
+                @if (!string.IsNullOrWhiteSpace(tk.RequiredEquipmentOrAsset) || !string.IsNullOrWhiteSpace(tk.WeatherConditionRule))
+                {
+                    <div class="d-flex flex-wrap gap-2 small">
+                        @if (!string.IsNullOrWhiteSpace(tk.RequiredEquipmentOrAsset))
+                        {
+                            <span class="badge bg-light text-dark border fw-normal"><i class="bi bi-tools me-1 text-primary"></i><b>Ekipman / Malzeme:</b> @tk.RequiredEquipmentOrAsset</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(tk.WeatherConditionRule))
+                        {
+                            <span class="badge bg-info bg-opacity-10 text-primary border border-info fw-normal"><i class="bi bi-thermometer-sun me-1"></i>@tk.WeatherConditionRule</span>
+                        }
+                    </div>
+                }
+
+                @if (canManageDiary)
+                {
+                    <form method="post" action="/ProgramAgenda/UpdateTaskNote" class="d-flex flex-column gap-1.5 m-0">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="taskId" value="@tk.Id" />
+                        <input type="hidden" name="module" value="@activeModule" />
+                        <input type="hidden" name="referenceId" value="@selectedRefId" />
+                        <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                        <input type="hidden" name="viewMode" value="@viewMode" />
+                        <label class="fw-bold text-dark small mb-0" style="font-size: 0.73rem;">
+                            📝 Açıklama / Talimat &amp; Şef Notu <span class="text-muted fw-normal">(varsa şunu yap, yoksa şuradan al gibi...)</span>
+                        </label>
+                        <div class="d-flex gap-1.5 align-items-start">
+                            <textarea name="taskNote" rows="2" class="form-control form-control-sm"
+                                      style="font-size: 0.76rem;"
+                                      placeholder="Bu iş için detaylı açıklama, ölçü veya not yazın...">@tk.TaskNote</textarea>
+                            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold text-nowrap">Kaydet</button>
+                        </div>
+                    </form>
+                }
+                else if (!string.IsNullOrWhiteSpace(tk.TaskNote))
+                {
+                    <div class="p-2 rounded bg-light border small text-dark" style="white-space: pre-line;">@tk.TaskNote</div>
+                }
+
+                @if (materialSnapshot != null && (isMaterialHint || materialSnapshot.HasProject))
+                {
+                    <div class="p-2 rounded-3 bg-light border border-warning border-opacity-50">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1.5">
+                            <span class="fw-bold text-dark small"><i class="bi bi-box-seam text-warning me-1"></i>DXF Metraj, Depo &amp; B2B Satın Alma Özeti</span>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <a href="/B2BPurchasing/Index" target="_blank" class="btn btn-xs btn-warning text-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">
+                                    🔍 İncele &amp; B2B Fiyat Al ↗
+                                </a>
+                                @if (selectedRefId.HasValue && selectedRefId.Value > 0)
+                                {
+                                    <a href="/Inventory/Index/@selectedRefId.Value" target="_blank" class="btn btn-xs btn-outline-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">
+                                        📦 Depoyu Aç ↗
+                                    </a>
+                                }
+                                @if (canManageDiary && !tk.LinkedMeetingRecordId.HasValue)
+                                {
+                                    <form method="post" action="/ProgramAgenda/EscalateTaskToMeeting" class="m-0 d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="taskId" value="@tk.Id" />
+                                        <input type="hidden" name="module" value="@activeModule" />
+                                        <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                        <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                        <input type="hidden" name="viewMode" value="@viewMode" />
+                                        <button type="submit" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">🏛️ Karar Masasına Taşı</button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="row g-2 small" style="font-size: 0.72rem;">
+                            <div class="col-md-4">
+                                <div class="fw-bold text-secondary mb-0.5">📐 DXF / Proje İhtiyacı</div>
+                                @if (!materialSnapshot.HasProject)
+                                {
+                                    <span class="text-muted">Üstten şantiye seçilirse DXF metrajı otomatik görünür.</span>
+                                }
+                                else if (!materialSnapshot.DxfDemands.Any())
+                                {
+                                    <span class="text-muted">Henüz DXF metraj kalemi yok; ihtiyacınızı nota yazıp B2B Fiyat Al diyebilirsiniz.</span>
+                                }
+                                else
+                                {
+                                    <ul class="list-unstyled mb-0">
+                                        @foreach (var dxf in materialSnapshot.DxfDemands.Take(4))
+                                        {
+                                            <li>
+                                                <b>@dxf.MaterialName:</b> @dxf.Quantity.ToString("N1") @dxf.Unit
+                                                <span class="badge @(dxf.IsDeliveredToSite ? "bg-success" : (dxf.IsOrdered ? "bg-info text-dark" : "bg-warning text-dark"))" style="font-size: 0.60rem;">
+                                                    @(dxf.IsDeliveredToSite ? "Sahada" : (dxf.IsOrdered ? "Siparişte" : "Alınmadı"))
+                                                </span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                            <div class="col-md-4">
+                                <div class="fw-bold text-secondary mb-0.5">🏭 Depo Stoğu</div>
+                                @if (!materialSnapshot.WarehouseStocks.Any())
+                                {
+                                    <span class="text-muted">Kayıtlı depoda hazır stok görünmüyor.</span>
+                                }
+                                else
+                                {
+                                    <ul class="list-unstyled mb-0">
+                                        @foreach (var st in materialSnapshot.WarehouseStocks.Take(4))
+                                        {
+                                            <li><b>@st.ItemName:</b> @st.Quantity.ToString("N1") @st.Unit <span class="text-muted">(@st.WarehouseName)</span></li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                            <div class="col-md-4">
+                                <div class="fw-bold text-secondary mb-0.5">🛒 Satın Alma &amp; Teklif Durumu</div>
+                                @if (!materialSnapshot.QuoteRequests.Any())
+                                {
+                                    <span class="text-danger fw-semibold">⚠️ Açık / onaylı B2B satın alma bulunamadı — fiyat alınmalı.</span>
+                                }
+                                else
+                                {
+                                    <ul class="list-unstyled mb-0">
+                                        @foreach (var q in materialSnapshot.QuoteRequests.Take(3))
+                                        {
+                                            <li class="mb-0.5">
+                                                <a href="/B2BPurchasing/Details/@q.QuoteId" target="_blank" class="text-decoration-none fw-bold text-dark">@q.Title</a>
+                                                @if (q.IsDecided)
+                                                {
+                                                    <span class="badge bg-success text-white" style="font-size: 0.60rem;">✅ Karara Bağlandı @(string.IsNullOrWhiteSpace(q.SupplierSummary) ? "" : $"• {q.SupplierSummary}") — Ara &amp; Teyit Al</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning text-dark" style="font-size: 0.60rem;">⏳ @q.Status (Fiyat/Karar Bekliyor)</span>
+                                                }
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
 
     int? ParseSlotMinutes(string? tm)
     {
@@ -465,6 +627,34 @@
             </form>
         }
 
+        <!-- AŞAMA GEÇİŞ ÖNERİLERİ (HAZIRLIK BİTTİ -> SONRAKİ PROSEDÜRÜN TARİHİNİ PLANLA) -->
+        @if (canManageDiary && handoffCandidates.Any())
+        {
+            foreach (var hc in handoffCandidates)
+            {
+                <div class="alert alert-success border border-success rounded-4 p-2.5 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2 shadow-xs">
+                    <div class="small">
+                        <span class="badge bg-success text-white rounded-pill me-1">🎉 Aşama Tamamlandı</span>
+                        <b>"@hc.SourceEventTitle"</b> tüm onaylarıyla bitti. Sıradaki aşama olan <b>"@hc.NextTemplateName.Split('(')[0].Trim()"</b> için tarih belirleyip açabilirsiniz:
+                    </div>
+                    <form method="post" action="/ProgramAgenda/ScheduleEvent" class="d-flex align-items-center gap-1.5 m-0">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="templateId" value="@hc.NextTemplateId" />
+                        <input type="hidden" name="targetModule" value="@(activeModule == "all" ? "Santiye" : activeModule)" />
+                        <input type="hidden" name="referenceId" value="@selectedRefId" />
+                        @if (!string.IsNullOrWhiteSpace(selectedProjectName))
+                        {
+                            <input type="hidden" name="referenceLabel" value="@selectedProjectName" />
+                        }
+                        <input type="date" name="anchorDate" value="@hc.SuggestedDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm fw-bold rounded-pill" style="width: 145px;" required />
+                        <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold text-nowrap">
+                            🚀 Sıradaki Aşamayı Başlat
+                        </button>
+                    </form>
+                </div>
+            }
+        }
+
         <!-- =============================================================== -->
         <!-- 2 SÜTUNLU AJANDA: SOLDA SATIR İÇİ AJANDA | SAĞDA MİNİ TAKVİM    -->
         <!-- =============================================================== -->
@@ -719,7 +909,13 @@
                                                 {
                                                     <span class="badge bg-danger text-white">⏰ Onaylanmadı</span>
                                                 }
-                                                <span class="fw-bold text-dark @(isDone ? "text-decoration-line-through text-muted" : "")">@tk.Title</span>
+                                                <span class="fw-bold text-dark @(isDone ? "text-decoration-line-through text-muted" : "")"
+                                                      role="button" data-bs-toggle="collapse" data-bs-target="#taskDetailDrawer_@tk.Id"
+                                                      title="Açıklama, not ve malzeme durumunu görmek için tıklayın">@tk.Title</span>
+                                                <button type="button" class="btn btn-xs @(IsMaterialTask(tk) ? "btn-outline-warning text-dark" : "btn-light border text-muted") rounded-pill px-1.5 py-0"
+                                                        style="font-size: 0.65rem;" data-bs-toggle="collapse" data-bs-target="#taskDetailDrawer_@tk.Id">
+                                                    @(IsMaterialTask(tk) ? "📦 Depo/DXF & Not ▾" : "▾ Açıklama/Not")
+                                                </button>
                                                 @if (isDone)
                                                 {
                                                     <span class="badge bg-success text-white rounded-pill">✅ Yapıldı</span>
@@ -852,6 +1048,7 @@
                                                     </span>
                                                 }
                                             </div>
+                                            @{ await RenderTaskDetailDrawer(tk, IsMaterialTask(tk)); }
                                         </div>
                                     }
                                 </div>
@@ -1008,7 +1205,15 @@
                                                                     }
                                                                 </div>
 
-                                                                <div class="fw-bold text-dark @(isDone ? "text-decoration-line-through text-muted" : "")">@tk.Title</div>
+                                                                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                                                    <span class="fw-bold text-dark @(isDone ? "text-decoration-line-through text-muted" : "")"
+                                                                          role="button" data-bs-toggle="collapse" data-bs-target="#taskDetailDrawer_@tk.Id"
+                                                                          title="Açıklama, not ve malzeme durumunu görmek için tıklayın">@tk.Title</span>
+                                                                    <button type="button" class="btn btn-xs @(IsMaterialTask(tk) ? "btn-outline-warning text-dark" : "btn-light border text-muted") rounded-pill px-1.5 py-0"
+                                                                            style="font-size: 0.65rem;" data-bs-toggle="collapse" data-bs-target="#taskDetailDrawer_@tk.Id">
+                                                                        @(IsMaterialTask(tk) ? "📦 Depo/DXF & Not ▾" : "▾ Açıklama/Not")
+                                                                    </button>
+                                                                </div>
 
                                                                 @if (!string.IsNullOrWhiteSpace(tk.TaskNote))
                                                                 {
@@ -1262,6 +1467,7 @@
                                                                     </span>
                                                                 }
                                                             </div>
+                                                            @{ await RenderTaskDetailDrawer(tk, IsMaterialTask(tk)); }
                                                         </div>
                                                     }
                                                 </div>
@@ -1417,11 +1623,11 @@
             </div>
         </div>
 
-        <!-- SATIR İÇİ YAZIM ŞABLONU & PROSEDÜR ÖNERİ LİSTESİ -->
+        <!-- SATIR İÇİ YAZIM ŞABLONU & FAZ 1-8 SEÇMELİ ÖNERİ LİSTESİ -->
         <datalist id="diaryRuleSuggestions">
-            @foreach (var tpl in templates)
+            @foreach (var item in phaseCatalog)
             {
-                <option value="@tpl.Name.Split('(')[0].Trim()"></option>
+                <option value="@item.Title">@item.PhaseLabel</option>
             }
         </datalist>
 
@@ -1439,11 +1645,33 @@
                     <input type="hidden" name="referenceLabel" value="@selectedProjectName" />
                 }
 
+                <div class="row g-1.5 align-items-center mb-1.5">
+                    <div class="col-md-5">
+                        <select class="form-select form-select-sm fw-semibold border-primary bg-white iq-catalog-sel" title="Yazmadan Faz 1-8 veya Prosedür listesinden seçin">
+                            <option value="">📋 Faz 1–8 / Prosedür Listesinden Seç (veya alta yaz)...</option>
+                            @foreach (var grp in phaseCatalog.GroupBy(c => c.PhaseLabel))
+                            {
+                                <optgroup label="@grp.Key">
+                                    @foreach (var ci in grp)
+                                    {
+                                        <option value="@ci.Title" data-note="@(ci.DefaultNote ?? "")" data-proc="@(ci.HasProcedure ? "1" : "0")">
+                                            @(ci.HasProcedure ? "⚙️ [Prosedürlü] " : (ci.IsGatekeeper ? "🛡️ " : "• "))@ci.Title
+                                        </option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-7 small text-muted" style="font-size: 0.70rem;">
+                        Listeden seçtiğiniz iş ⚙️ <b>Prosedürlü</b> ise öncesi/sonrası adımları takvime otomatik açılır; sıfır yazım hatası.
+                    </div>
+                </div>
+
                 <div class="row g-1.5 align-items-center">
                     <div class="col-md-5">
                         <input type="text" name="title" list="diaryRuleSuggestions"
                                class="form-control form-control-sm fw-semibold iq-title-inp"
-                               placeholder="Ne yapılacak? (ör. 4. kat temizliği, Beton Dökümü...)" required />
+                               placeholder="Ne yapılacak? (yukarıdan seçin veya elle yazın...)" required />
                     </div>
                     <div class="col-7 col-md-3">
                         <select name="assigneeSelection" class="form-select form-select-sm iq-assignee-sel">
@@ -1634,8 +1862,38 @@
                             <input type="hidden" name="module" value="@activeModule" />
                             <input type="hidden" name="referenceId" value="@selectedRefId" />
                             <div class="mb-2">
+                                <label class="form-label fw-bold small mb-1">📋 Faz 1–8'den Hazır Başlık Seç (Opsiyonel)</label>
+                                <select class="form-select form-select-sm bg-light" onchange="applyCatalogToNewTemplate(this)">
+                                    <option value="">Listeden seçerek hatasız adlandır...</option>
+                                    @foreach (var grp in phaseCatalog.Where(c => !c.HasProcedure).GroupBy(c => c.PhaseLabel))
+                                    {
+                                        <optgroup label="@grp.Key">
+                                            @foreach (var ci in grp)
+                                            {
+                                                <option value="@ci.Title" data-phase="@grp.Key" data-note="@(ci.DefaultNote ?? "")">@ci.Title</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                </select>
+                            </div>
+                            <div class="mb-2">
                                 <label class="form-label fw-bold small mb-1">İş / Prosedür Adı</label>
-                                <input type="text" name="name" class="form-control form-control-sm" placeholder="Örn: Kalıp Sökümü ve Üst Kata Geçiş" required />
+                                <input type="text" name="name" id="newTplNameInp" list="diaryRuleSuggestions" class="form-control form-control-sm" placeholder="Örn: Yıkım Hazırlık, Kalıp & Tesisat..." required />
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label fw-bold small mb-1">Faz Grubu (Faz 1–8)</label>
+                                <select name="phaseTag" id="newTplPhaseSel" class="form-select form-select-sm">
+                                    <option value="">Genel / Seçiniz</option>
+                                    <option value="Faz 0: Resmi Evrak & İzin">Faz 0: Resmi Evrak &amp; İzin</option>
+                                    <option value="Faz 1: Yıkım & Zemin">Faz 1: Yıkım &amp; Zemin</option>
+                                    <option value="Faz 2: Temel & Altyapı">Faz 2: Temel &amp; Altyapı</option>
+                                    <option value="Faz 3: Kaba Yapı">Faz 3: Kaba Yapı</option>
+                                    <option value="Faz 4: Çatı & Cephe">Faz 4: Çatı &amp; Cephe</option>
+                                    <option value="Faz 5: İnce İşler">Faz 5: İnce İşler</option>
+                                    <option value="Faz 6: Mekanik & Tesisat">Faz 6: Mekanik &amp; Tesisat</option>
+                                    <option value="Faz 7: Elektrik & Zayıf Akım">Faz 7: Elektrik &amp; Zayıf Akım</option>
+                                    <option value="Faz 8: Peyzaj & Teslim">Faz 8: Peyzaj &amp; Teslim</option>
+                                </select>
                             </div>
                             @if (isSantiyeScope)
                             {
@@ -1656,10 +1914,23 @@
                                     </select>
                                 </div>
                             }
-                            <div class="mb-3">
+                            <div class="mb-2">
                                 <label class="form-label fw-bold small mb-1">Kısa Açıklama</label>
-                                <input type="text" name="description" class="form-control form-control-sm" placeholder="İSG, vinç ve kontrol akışı..." />
+                                <input type="text" name="description" id="newTplDescInp" class="form-control form-control-sm" placeholder="İSG, evrak, tesisat/elektrik geçiş akışı..." />
                             </div>
+                            @if (templates.Any())
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold small mb-1">Bitince Sıradaki Aşama (Opsiyonel)</label>
+                                    <select name="nextTemplateId" class="form-select form-select-sm">
+                                        <option value="">Tek aşamalı kalsın</option>
+                                        @foreach (var nt in templates)
+                                        {
+                                            <option value="@nt.Id">→ @nt.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                            }
                             <button type="submit" class="btn btn-sm btn-primary w-100 rounded-pill fw-bold">
                                 <i class="bi bi-save me-1"></i>Şablonu Oluştur
                             </button>
@@ -1722,9 +1993,23 @@
                                     </div>
 
                                     <div class="col-md-5">
-                                        <label class="form-label fw-bold small text-dark mb-1">2. Ne Yapılacak? (Görev / Kontrol Adımı) *</label>
-                                        <input type="text" name="title" id="qaTitleInput" class="form-control form-control-sm fw-semibold"
-                                               placeholder="Örn: Demir teste gönderilecek, Beton santrali randevusu..." required />
+                                        <label class="form-label fw-bold small text-dark mb-1">2. Ne Yapılacak? (Seç veya Yaz) *</label>
+                                        <div class="input-group input-group-sm">
+                                            <select class="form-select" style="max-width: 155px;" onchange="applyCatalogToQaStep(this)" title="Faz 1-8 kataloğundan seç">
+                                                <option value="">📋 Faz 1–8 Seç</option>
+                                                @foreach (var grp in phaseCatalog.GroupBy(c => c.PhaseLabel))
+                                                {
+                                                    <optgroup label="@grp.Key">
+                                                        @foreach (var ci in grp)
+                                                        {
+                                                            <option value="@ci.Title" data-note="@(ci.DefaultNote ?? "")" data-gate="@(ci.IsGatekeeper ? "1" : "0")">@ci.Title</option>
+                                                        }
+                                                    </optgroup>
+                                                }
+                                            </select>
+                                            <input type="text" name="title" id="qaTitleInput" list="diaryRuleSuggestions" class="form-control fw-semibold"
+                                                   placeholder="Örn: Tesisat boru geçiş rezervasyonları..." required />
+                                        </div>
                                     </div>
 
                                     <div class="col-md-3">
@@ -1741,6 +2026,12 @@
                                             <option value="Saha Düz İşçi / Personel"></option>
                                         </datalist>
                                     </div>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label fw-bold small text-dark mb-1">4. Varsayılan Açıklama / Talimat <span class="text-muted fw-normal">(Ajandada satıra tıklanınca altta görünür)</span></label>
+                                    <textarea name="instructions" id="qaInstructionsInput" rows="2" class="form-control form-control-sm"
+                                              placeholder="Örn: Depo ve DXF metrajını kontrol et; satın alma karara bağlandıysa tedarikçiyi ara, yoksa fiyat iste..."></textarea>
                                 </div>
 
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
@@ -1839,11 +2130,46 @@
                     <div class="card border-0 shadow-sm rounded-4 bg-white">
                         <div class="card-header bg-white border-bottom p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <div>
-                                <span class="badge @ModuleBadge(selectedTemplate.ModuleCategory) rounded-pill px-2 py-0.5 mb-1">@ModuleLabel(selectedTemplate.ModuleCategory)</span>
+                                <div class="d-flex gap-1 align-items-center flex-wrap mb-1">
+                                    <span class="badge @ModuleBadge(selectedTemplate.ModuleCategory) rounded-pill px-2 py-0.5">@ModuleLabel(selectedTemplate.ModuleCategory)</span>
+                                    @if (!string.IsNullOrWhiteSpace(selectedTemplate.PhaseTag))
+                                    {
+                                        <span class="badge bg-info bg-opacity-10 text-dark border border-info rounded-pill px-2 py-0.5">@selectedTemplate.PhaseTag</span>
+                                    }
+                                    @if (selectedTemplate.NextTemplateId.HasValue)
+                                    {
+                                        var nxt = templates.FirstOrDefault(x => x.Id == selectedTemplate.NextTemplateId.Value);
+                                        if (nxt != null)
+                                        {
+                                            <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2 py-0.5">→ Bitince: @nxt.Name.Split('(')[0].Trim()</span>
+                                        }
+                                    }
+                                </div>
                                 <h5 class="fw-bold text-dark mb-0">@selectedTemplate.Name (@selectedTemplate.Steps.Count adım)</h5>
                                 <small class="text-muted">@selectedTemplate.Description</small>
                             </div>
-                            <div class="d-flex gap-2">
+                            <div class="d-flex gap-2 align-items-center flex-wrap">
+                                <form method="post" action="/ProgramAgenda/UpdateTemplateLink" class="d-flex align-items-center gap-1 m-0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="templateId" value="@selectedTemplate.Id" />
+                                    <input type="hidden" name="phaseTag" value="@selectedTemplate.PhaseTag" />
+                                    <input type="hidden" name="module" value="@activeModule" />
+                                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                    <select name="nextTemplateId" class="form-select form-select-sm rounded-pill" style="max-width: 210px;" onchange="this.form.submit()" title="Bu aşama bitince hangi aşamaya geçilsin?">
+                                        <option value="">Sonraki Aşama Bağla (Yok)</option>
+                                        @foreach (var nt in templates.Where(x => x.Id != selectedTemplate.Id))
+                                        {
+                                            if (selectedTemplate.NextTemplateId == nt.Id)
+                                            {
+                                                <option value="@nt.Id" selected="selected">→ Bitince: @nt.Name.Split('(')[0].Trim()</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@nt.Id">→ Bitince: @nt.Name.Split('(')[0].Trim()</option>
+                                            }
+                                        }
+                                    </select>
+                                </form>
                                 <a href="@AgendaUrl(tabName: "agenda", vm: "daily", tplId: selectedTemplate.Id)" class="btn btn-sm btn-success rounded-pill px-3 fw-bold text-white">
                                     <i class="bi bi-calendar-plus me-1"></i>Bu Şablonla Tarih Planla
                                 </a>
@@ -1916,6 +2242,10 @@
                                                                             }
                                                                         </div>
                                                                         <div class="fw-bold text-dark">@st.Title</div>
+                                                                        @if (!string.IsNullOrWhiteSpace(st.Instructions))
+                                                                        {
+                                                                            <div class="text-secondary small mt-0.5" style="white-space: pre-line;">📝 @st.Instructions</div>
+                                                                        }
                                                                         @if (!string.IsNullOrWhiteSpace(st.RequiredEquipmentOrAsset))
                                                                         {
                                                                             <div class="text-muted small"><i class="bi bi-tools me-1"></i><b>Ekipman/Tabela:</b> @st.RequiredEquipmentOrAsset</div>
@@ -2440,6 +2770,7 @@
         }
 
         var titleInp = form.querySelector(".iq-title-inp");
+        var catSel = form.querySelector(".iq-catalog-sel");
         var ruleBanner = form.querySelector(".iq-rule-banner");
         var noRuleBanner = form.querySelector(".iq-no-rule-banner");
         var ruleChk = form.querySelector(".iq-rule-chk");
@@ -2450,6 +2781,21 @@
         var extraBtn = form.querySelector(".iq-extra-btn");
         var extraPanel = form.querySelector(".iq-extra-panel");
         var closeBtn = form.querySelector(".iq-close-btn");
+
+        if (catSel && titleInp) {
+            catSel.addEventListener("change", function () {
+                var opt = this.options[this.selectedIndex];
+                if (!opt || !opt.value) return;
+                titleInp.value = opt.value;
+                var defNote = opt.getAttribute("data-note") || "";
+                if (noteInp && defNote && !noteInp.value.trim()) {
+                    noteInp.value = defNote;
+                    noteInp.style.height = "auto";
+                    noteInp.style.height = noteInp.scrollHeight + "px";
+                }
+                refreshRuleHint();
+            });
+        }
 
         function stemTokensJs(txt) {
             var stop = { "ve": 1, "ile": 1, "için": 1, "yapılacak": 1, "yapilacak": 1, "başlanacak": 1, "baslanacak": 1, "edilecek": 1, "prosedürü": 1 };
@@ -2517,6 +2863,40 @@
         });
 
         setTimeout(function () { titleInp.focus(); }, 40);
+    }
+
+    function applyCatalogToNewTemplate(sel) {
+        var opt = sel.options[sel.selectedIndex];
+        if (!opt || !opt.value) return;
+        var nameInp = document.getElementById("newTplNameInp");
+        var descInp = document.getElementById("newTplDescInp");
+        var phaseSel = document.getElementById("newTplPhaseSel");
+        if (nameInp) nameInp.value = opt.value;
+        var note = opt.getAttribute("data-note") || "";
+        if (descInp && note && !descInp.value.trim()) descInp.value = note;
+        var ph = opt.getAttribute("data-phase") || "";
+        if (phaseSel && ph) {
+            for (var i = 0; i < phaseSel.options.length; i++) {
+                if (phaseSel.options[i].value === ph) {
+                    phaseSel.selectedIndex = i;
+                    break;
+                }
+            }
+        }
+    }
+
+    function applyCatalogToQaStep(sel) {
+        var opt = sel.options[sel.selectedIndex];
+        if (!opt || !opt.value) return;
+        var tInp = document.getElementById("qaTitleInput");
+        var iInp = document.getElementById("qaInstructionsInput");
+        if (tInp) tInp.value = opt.value;
+        var note = opt.getAttribute("data-note") || "";
+        if (iInp && note && !iInp.value.trim()) iInp.value = note;
+        if (opt.getAttribute("data-gate") === "1") {
+            var chkMand = document.getElementById("chkMandatorySimple");
+            if (chkMand) chkMand.checked = true;
+        }
     }
 
     function syncSimpleStepOffset() {

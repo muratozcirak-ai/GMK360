@@ -26,6 +26,17 @@ namespace GMK360.Core.Entities.ProgramAgenda
         [MaxLength(500)]
         public string? Description { get; set; }
 
+        /// <summary>
+        /// İsteğe bağlı Faz 1..8 etiketi (ör: "Faz 1: Yıkım & Zemin")
+        /// </summary>
+        [MaxLength(60)]
+        public string? PhaseTag { get; set; }
+
+        /// <summary>
+        /// Bu aşama tamamlandığında önerilecek/başlatılacak bir sonraki prosedür şablonu (ör: Yıkım Hazırlık -> Yıkıma Başlanacak)
+        /// </summary>
+        public int? NextTemplateId { get; set; }
+
         public bool IsActive { get; set; } = true;
 
         public virtual ICollection<ProgramAgendaTemplateStep> Steps { get; set; } = new List<ProgramAgendaTemplateStep>();

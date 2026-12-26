@@ -30,6 +30,15 @@ namespace GMK360.Web.Controllers
         public string? UserId { get; set; }
     }
 
+    public class PhaseHandoffCandidate
+    {
+        public int SourceEventId { get; set; }
+        public string SourceEventTitle { get; set; } = "";
+        public int NextTemplateId { get; set; }
+        public string NextTemplateName { get; set; } = "";
+        public DateTime SuggestedDate { get; set; }
+    }
+
     [Authorize]
     public class ProgramAgendaController : Controller
     {
@@ -536,7 +545,36 @@ namespace GMK360.Web.Controllers
             ViewBag.SelectedReferenceId = referenceId;
             ViewBag.SelectedProjectName = selectedProject?.Name;
 
+            // Faz 1-8 Seçmeli İş Kataloğu & DXF / Depo / Satın Alma Özeti & Aşama Geçiş Önerileri
+            var phaseCatalog = await _agendaService.GetPhaseCatalogAsync(agencyId, referenceId);
+            var materialSnapshot = await _agendaService.GetSiteMaterialSnapshotAsync(agencyId, referenceId);
+            var handoffCandidates = new List<PhaseHandoffCandidate>();
+            foreach (var evItem in events.Where(e => e.Template != null && e.Template.NextTemplateId.HasValue && e.Tasks.Any()))
+            {
+                int nextId = evItem.Template!.NextTemplateId!.Value;
+                var nextTpl = templates.FirstOrDefault(t => t.Id == nextId)
+                    ?? await _context.ProgramAgendaTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == nextId && !t.IsDeleted);
+                if (nextTpl == null) continue;
+
+                bool allDone = evItem.Tasks.All(t => t.Status == "Tamamlandi" || t.Status == "Olumlu" || t.Status == "MazeretleGecildi");
+                bool alreadyScheduled = events.Any(other => other.TemplateId == nextId && other.AnchorDate.Date >= evItem.AnchorDate.Date);
+                if (allDone && !alreadyScheduled)
+                {
+                    handoffCandidates.Add(new PhaseHandoffCandidate
+                    {
+                        SourceEventId = evItem.Id,
+                        SourceEventTitle = evItem.EventTitle,
+                        NextTemplateId = nextTpl.Id,
+                        NextTemplateName = nextTpl.Name,
+                        SuggestedDate = DateTime.Today.AddDays(1)
+                    });
+                }
+            }
+
             // Rol & Kadro ViewBag'leri
+            ViewBag.PhaseCatalog = phaseCatalog;
+            ViewBag.SiteMaterialSnapshot = materialSnapshot;
+            ViewBag.PhaseHandoffCandidates = handoffCandidates;
             ViewBag.AgendaRoleMode = roleCtx.Mode;
             ViewBag.IsRealBoss = roleCtx.IsRealBoss;
             ViewBag.CanManageDiary = roleCtx.CanManageDiary;
@@ -551,7 +589,7 @@ namespace GMK360.Web.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> CreateTemplate(string name, string moduleCategory, string? description, string? module, int? referenceId)
+        public async Task<IActionResult> CreateTemplate(string name, string moduleCategory, string? description, string? phaseTag, int? nextTemplateId, string? module, int? referenceId)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var roleCtx = await ResolveAgendaRoleAsync(agencyId);
@@ -576,6 +614,8 @@ namespace GMK360.Web.Controllers
                 Name = name.Trim(),
                 ModuleCategory = resolvedCat,
                 Description = description?.Trim(),
+                PhaseTag = string.IsNullOrWhiteSpace(phaseTag) ? null : phaseTag.Trim(),
+                NextTemplateId = (nextTemplateId.HasValue && nextTemplateId.Value > 0) ? nextTemplateId.Value : null,
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow
             };
@@ -585,6 +625,36 @@ namespace GMK360.Web.Controllers
 
             TempData["SuccessMessage"] = $"'{tpl.Name}' kuralı oluşturuldu. Şimdi Soru-Cevap ile öncesi/sonrası davranışlarını ekleyebilirsiniz.";
             return RedirectToAction(nameof(Index), new { tab = "templates", templateId = tpl.Id, module = module ?? "all", referenceId });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> UpdateTemplateLink(int templateId, string? phaseTag, int? nextTemplateId, string? module, int? referenceId)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Bu işlem için yetkiniz yok.";
+                return RedirectToAction(nameof(Index), new { tab = "templates", templateId, module = module ?? "all", referenceId });
+            }
+            var res = await _agendaService.UpdateTemplatePhaseAndNextAsync(agencyId, templateId, phaseTag, nextTemplateId);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "templates", templateId, module = module ?? "all", referenceId });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> UpdateTaskNote(int taskId, string? taskNote, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Not güncelleme yetkisi Şantiye Şefi / Yönetici rolüne aittir.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+            }
+            var res = await _agendaService.UpdateTaskNoteAsync(agencyId, taskId, taskNote);
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
         }
 
         [HttpPost]

@@ -656,6 +656,8 @@ using (var schemaScope = app.Services.CreateScope())
                     [Name] nvarchar(160) NOT NULL,
                     [ModuleCategory] nvarchar(40) NOT NULL,
                     [Description] nvarchar(500) NULL,
+                    [PhaseTag] nvarchar(60) NULL,
+                    [NextTemplateId] int NULL,
                     [IsActive] bit NOT NULL,
                     [CreatedAt] datetime2 NOT NULL,
                     [UpdatedAt] datetime2 NULL,
@@ -663,6 +665,10 @@ using (var schemaScope = app.Services.CreateScope())
                     CONSTRAINT [PK_ProgramAgendaTemplates] PRIMARY KEY ([Id])
                 );
             END
+            IF COL_LENGTH(N'dbo.ProgramAgendaTemplates', N'PhaseTag') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTemplates] ADD [PhaseTag] nvarchar(60) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTemplates', N'NextTemplateId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTemplates] ADD [NextTemplateId] int NULL;
             IF OBJECT_ID(N'dbo.ProgramAgendaTemplateSteps', N'U') IS NULL
             BEGIN
                 CREATE TABLE [dbo].[ProgramAgendaTemplateSteps] (
