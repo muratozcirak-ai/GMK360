@@ -26,6 +26,7 @@
     var projects = ViewBag.Projects as List<ConstructionProject> ?? new List<ConstructionProject>();
 
     var rosterOptions = ViewBag.RosterOptions as List<AgendaRosterOption> ?? new List<AgendaRosterOption>();
+    var garageCatalog = ViewBag.GarageCatalog as AgendaGarageCatalogDto ?? new AgendaGarageCatalogDto();
     var roleAssignments = ViewBag.RoleAssignments as List<ProgramAgendaRoleAssignment> ?? new List<ProgramAgendaRoleAssignment>();
     var pendingObservations = ViewBag.PendingObservations as List<ProgramAgendaSiteObservation> ?? new List<ProgramAgendaSiteObservation>();
     var openFieldQuestions = allTasks.Where(t => t.FieldIssueStatus == "CevapBekliyor").OrderBy(t => t.DueDate).ToList();
@@ -98,6 +99,15 @@
     var materialSnapshot = ViewBag.SiteMaterialSnapshot as SiteMaterialSnapshotDto;
     var handoffCandidates = ViewBag.PhaseHandoffCandidates as List<PhaseHandoffCandidate> ?? new List<PhaseHandoffCandidate>();
 
+    string PaymentSourceLabel(string? ct) => ct switch
+    {
+        "ProjeKasasi" => "Şantiye / Proje Kasası",
+        "SirketKasasi" => "Merkez Şirket Kasası",
+        "Banka" => "Banka / Havale",
+        "OdemeTalimati" => "Ödeme Talimatı / Cari",
+        _ => "Saha Kasası"
+    };
+
     bool IsMaterialTask(ProgramAgendaTask t)
     {
         string txt = $"{t.Title} {t.TaskNote} {t.RequiredEquipmentOrAsset}".ToLowerInvariant();
@@ -108,7 +118,10 @@
 
     async Task RenderTaskDetailDrawer(ProgramAgendaTask tk, bool isMaterialHint)
     {
-        bool openByDefault = isMaterialHint && tk.Status == "Bekliyor" && materialSnapshot != null;
+        bool hasVehicleOrLabor = tk.OperationMode == "AracKiralama" || tk.OperationMode == "AracBulunacak"
+            || tk.OperationMode == "AcilYevmiye" || tk.CostAmount.HasValue || tk.LinkedTimesheetId.HasValue;
+        bool openByDefault = (isMaterialHint && tk.Status == "Bekliyor" && materialSnapshot != null)
+            || (tk.OperationMode == "AracBulunacak" && tk.Status == "Bekliyor");
         <div id="taskDetailDrawer_@tk.Id" class="collapse @(openByDefault ? "show" : "") mt-2 pt-2 border-top w-100" style="font-size: 0.78rem;">
             <div class="p-2.5 rounded-3 bg-white border shadow-xs d-flex flex-column gap-2">
                 @if (!string.IsNullOrWhiteSpace(tk.RequiredEquipmentOrAsset) || !string.IsNullOrWhiteSpace(tk.WeatherConditionRule))
@@ -122,6 +135,134 @@
                         {
                             <span class="badge bg-info bg-opacity-10 text-primary border border-info fw-normal"><i class="bi bi-thermometer-sun me-1"></i>@tk.WeatherConditionRule</span>
                         }
+                    </div>
+                }
+
+                @if (hasVehicleOrLabor)
+                {
+                    <div class="p-2 rounded-3 bg-light border border-primary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-1.5 small">
+                            @if (!string.IsNullOrWhiteSpace(tk.MachineType))
+                            {
+                                <span class="badge bg-dark text-warning rounded-pill">🚜 @tk.MachineType</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(tk.VehiclePlate))
+                            {
+                                <span class="badge bg-primary text-white rounded-pill">🚘 @tk.VehiclePlate</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(tk.SupplierCompanyName))
+                            {
+                                <span class="badge bg-white text-dark border rounded-pill">🏢 @tk.SupplierCompanyName</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(tk.SupplierPhone))
+                            {
+                                <a href="tel:@tk.SupplierPhone" class="badge bg-success bg-opacity-10 text-success border border-success text-decoration-none rounded-pill">📞 @tk.SupplierPhone</a>
+                            }
+                            @if (tk.RentalDurationValue.HasValue && tk.RentalUnitRate.HasValue)
+                            {
+                                <span class="badge bg-info bg-opacity-10 text-dark border rounded-pill">⏱️ @tk.RentalDurationValue.Value.ToString("N1") @tk.RentalDurationUnit × @tk.RentalUnitRate.Value.ToString("N0") ₺</span>
+                            }
+                            @if (tk.LinkedTimesheetId.HasValue)
+                            {
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill">👷 Puantaj &amp; Yevmiye Kaydı Bağlı</span>
+                            }
+                            @if (tk.CostAmount.HasValue && tk.CostAmount.Value > 0)
+                            {
+                                <span class="badge @(tk.PaymentStatus == "Odendi" ? "bg-success text-white" : "bg-warning text-dark") rounded-pill">
+                                    💰 @tk.CostAmount.Value.ToString("N2") ₺ • 💳 @PaymentSourceLabel(tk.CostType) (@(tk.PaymentStatus == "Odendi" ? "Ödendi" : "Ödeme Bekliyor"))
+                                </span>
+                            }
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-1.5">
+                            @if (canManageDiary && tk.CostAmount.HasValue && tk.CostAmount.Value > 0 && tk.PaymentStatus != "Odendi")
+                            {
+                                <form method="post" action="/ProgramAgenda/UpdatePaymentStatus" class="d-flex align-items-center gap-1 m-0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="taskId" value="@tk.Id" />
+                                    <input type="hidden" name="paymentStatus" value="Odendi" />
+                                    <input type="hidden" name="module" value="@activeModule" />
+                                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                    <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                    <input type="hidden" name="viewMode" value="@viewMode" />
+                                    <select name="costType" class="form-select form-select-sm py-0" style="width: 145px; font-size: 0.68rem;">
+                                        <option value="ProjeKasasi" selected="@(tk.CostType == "ProjeKasasi" ? "selected" : null)">Şantiye / Proje Kasası</option>
+                                        <option value="SirketKasasi" selected="@(tk.CostType == "SirketKasasi" ? "selected" : null)">Merkez Şirket Kasası</option>
+                                        <option value="Banka" selected="@(tk.CostType == "Banka" ? "selected" : null)">Banka / Havale</option>
+                                    </select>
+                                    <button type="submit" class="btn btn-xs btn-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">💳 Ödendi İşle</button>
+                                </form>
+                            }
+                            @if (tk.OperationMode == "AracKiralama" || tk.OperationMode == "AracBulunacak" || tk.LinkedVehicleId.HasValue || !string.IsNullOrWhiteSpace(tk.LinkedRentalLogId))
+                            {
+                                <a href="/CompanyGarage/Index?tab=rental" target="_blank" class="btn btn-xs btn-outline-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">
+                                    🚜 Şirket Garajı ↗
+                                </a>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (tk.OperationMode == "AracBulunacak" && canManageDiary)
+                {
+                    <div class="p-2 rounded-3 bg-warning bg-opacity-10 border border-warning">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1.5">
+                            <span class="fw-bold text-dark small" style="font-size: 0.74rem;">🔍 Kiralık Makine / Firma Bulununca Garaja ve Ajandaya Bağla</span>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <a href="/B2BPurchasing/Index" target="_blank" class="btn btn-xs btn-warning text-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">🛒 B2B Fiyat İste ↗</a>
+                                @if (!tk.LinkedMeetingRecordId.HasValue)
+                                {
+                                    <form method="post" action="/ProgramAgenda/EscalateTaskToMeeting" class="m-0 d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="taskId" value="@tk.Id" />
+                                        <input type="hidden" name="module" value="@activeModule" />
+                                        <input type="hidden" name="referenceId" value="@selectedRefId" />
+                                        <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                                        <input type="hidden" name="viewMode" value="@viewMode" />
+                                        <button type="submit" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;">🏛️ Karar Masasına Taşı</button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                        <form method="post" action="/ProgramAgenda/BindRentalToTask" class="row g-1.5 align-items-center m-0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="taskId" value="@tk.Id" />
+                            <input type="hidden" name="machineCategory" value="@(tk.MachineType ?? "İş Makinesi")" />
+                            <input type="hidden" name="module" value="@activeModule" />
+                            <input type="hidden" name="referenceId" value="@selectedRefId" />
+                            <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                            <input type="hidden" name="viewMode" value="@viewMode" />
+                            <div class="col-md-3">
+                                <input type="text" name="supplierName" class="form-control form-control-sm" placeholder="Bulunan Firma / Operatör *" required />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <input type="text" name="plateNumber" class="form-control form-control-sm text-uppercase" placeholder="Plaka (34...)" />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <input type="text" name="supplierPhone" class="form-control form-control-sm" placeholder="Telefon" />
+                            </div>
+                            <div class="col-4 col-md-1">
+                                <input type="number" step="0.5" min="0.5" name="durationValue" value="8" class="form-control form-control-sm" placeholder="Süre" />
+                            </div>
+                            <div class="col-4 col-md-1">
+                                <select name="durationUnit" class="form-select form-select-sm px-1">
+                                    <option value="Saat">Saat</option>
+                                    <option value="Gün">Gün</option>
+                                    <option value="Sefer">Sefer</option>
+                                </select>
+                            </div>
+                            <div class="col-4 col-md-1">
+                                <input type="number" step="1" min="0" name="unitRate" class="form-control form-control-sm" placeholder="₺/Birim" />
+                            </div>
+                            <div class="col-md-2 d-flex gap-1">
+                                <select name="costType" class="form-select form-select-sm px-1">
+                                    <option value="OdemeTalimati">Talimat</option>
+                                    <option value="ProjeKasasi">Proje Kasa</option>
+                                    <option value="SirketKasasi">Şirket Kasa</option>
+                                    <option value="Banka">Banka</option>
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-success fw-bold px-2 text-nowrap">Bağla</button>
+                            </div>
+                        </form>
                     </div>
                 }
 
@@ -725,7 +866,18 @@
                             </span>
                         </div>
 
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                            @if (canManageDiary)
+                            {
+                                <button type="button" class="btn btn-xs btn-warning text-dark rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.72rem;"
+                                        onclick="openVehicleOpModal('@viewDayStr', '', false)">
+                                    🚜 Araç / Vinç / Loder
+                                </button>
+                                <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.72rem;"
+                                        onclick="openEmergencyLaborModal('@viewDayStr', '', false)">
+                                    👷 Acil Yevmiye &amp; Kasa
+                                </button>
+                            }
                             @if (canManageDiary && futureRuleQueue.Count > 0)
                             {
                                 <a href="@(AgendaUrl(tabName: "templates") + "#queuedRulesCollapse")"
@@ -1147,7 +1299,7 @@
                                                             </form>
                                                         }
                                                         <button type="button" class="btn btn-xs btn-success rounded-pill px-2 py-0.5 fw-bold"
-                                                                onclick="openWorkerCompleteModal(@tk.Id, '@tk.Title.Replace("'", "\\'")')">✓ Bitti</button>
+                                                                onclick="openWorkerCompleteModal(@tk.Id, '@tk.Title.Replace("'", "\\'")', '@(tk.OperationMode ?? "")', '@(tk.RentalDurationValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")', '@(tk.RentalDurationUnit ?? "Saat")', '@(tk.RentalUnitRate?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")', '@(tk.CostAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")', '@(tk.CostType ?? "ProjeKasasi")')">✓ Bitti</button>
                                                         <form method="post" action="/ProgramAgenda/DispatchAction" class="m-0">
                                                             @Html.AntiForgeryToken()
                                                             <input type="hidden" name="taskId" value="@tk.Id" />
@@ -1511,7 +1663,7 @@
                                                                                 </form>
                                                                             }
                                                                             <button type="button" class="btn btn-xs @(roleMode == "worker" ? "btn-success text-white" : "btn-outline-success") rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.70rem;"
-                                                                                    onclick="openWorkerCompleteModal(@tk.Id, '@tk.Title.Replace("'", "\\'")')">
+                                                                                    onclick="openWorkerCompleteModal(@tk.Id, '@tk.Title.Replace("'", "\\'")', '@(tk.OperationMode ?? "")', '@(tk.RentalDurationValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")', '@(tk.RentalDurationUnit ?? "Saat")', '@(tk.RentalUnitRate?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")', '@(tk.CostAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")', '@(tk.CostType ?? "ProjeKasasi")')">
                                                                                 ✓ Bitti
                                                                             </button>
                                                                         }
@@ -1581,6 +1733,7 @@
                                                                             @Html.AntiForgeryToken()
                                                                             <input type="hidden" name="taskId" value="@tk.Id" />
                                                                             <input type="hidden" name="paymentStatus" value="Odendi" />
+                                                                            <input type="hidden" name="costType" value="@(tk.CostType ?? "ProjeKasasi")" />
                                                                             <input type="hidden" name="module" value="@activeModule" />
                                                                             <input type="hidden" name="referenceId" value="@selectedRefId" />
                                                                             <input type="hidden" name="selectedDate" value="@viewDayStr" />
@@ -1878,16 +2031,36 @@
                         <div class="col-6 col-md-2">
                             <input type="number" step="0.01" min="0" name="costAmount" class="form-control form-control-sm" placeholder="Tutar ₺" />
                         </div>
-                        <div class="col-6 col-md-3">
-                            <input type="text" name="costType" class="d-none" value="SahaKasasi" />
-                            <input type="text" name="rootCauseNote" class="form-control form-control-sm" placeholder="Sipariş / miktar / sebep notu..." />
+                        <div class="col-6 col-md-2">
+                            <select name="costType" class="form-select form-select-sm" title="Ödeme yapılacak kasa">
+                                <option value="ProjeKasasi">Proje Kasası</option>
+                                <option value="SirketKasasi">Şirket Kasası</option>
+                                <option value="Banka">Banka / Havale</option>
+                                <option value="OdemeTalimati">Ödeme Talimatı</option>
+                            </select>
                         </div>
-                        <div class="col-12 col-md-2">
+                        <div class="col-6 col-md-2">
+                            <input type="text" name="rootCauseNote" class="form-control form-control-sm" placeholder="Sipariş / miktar / sebep..." />
+                        </div>
+                        <div class="col-6 col-md-2">
                             <div class="form-check m-0">
                                 <input class="form-check-input" type="checkbox" name="sendToMeeting" value="true" id="iqSendMeeting" />
                                 <label class="form-check-label small fw-bold text-warning-emphasis" for="iqSendMeeting" style="font-size: 0.70rem;">🏛️ Karar Masasına da aç</label>
                             </div>
                         </div>
+                    </div>
+                </div>
+                <div class="mt-1.5 pt-1 border-top d-flex flex-wrap justify-content-between align-items-center gap-1.5">
+                    <span class="text-muted" style="font-size: 0.68rem;">Bu saat dilimine iş makinesi veya günlük yevmiyeci + kasa ödemesi bağlamak için:</span>
+                    <div class="d-flex gap-1.5 flex-wrap">
+                        <button type="button" class="btn btn-xs btn-warning text-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;"
+                                onclick="openVehicleOpFromInline(this)">
+                            🚜 Bu Saate Araç / Loder / Vinç Çağır
+                        </button>
+                        <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;"
+                                onclick="openEmergencyLaborFromInline(this)">
+                            👷 Bu Saate Acil Yevmiyeci + Kasa
+                        </button>
                     </div>
                 </div>
             </form>
@@ -2522,6 +2695,251 @@
         </div>
     }
 
+    <!-- 1. AJANDADAN ARAÇ / VİNÇ / LODER ÇAĞIRMA VE KİRALAMA MODALI -->
+    <div class="modal fade" id="vehicleOpModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                <form method="post" action="/ProgramAgenda/ScheduleVehicleOperation">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                    <input type="hidden" name="targetModule" value="@(activeModule == "all" ? "Santiye" : activeModule)" />
+                    <input type="hidden" name="viewMode" value="@viewMode" />
+                    <input type="hidden" name="vehicleMode" id="vopModeInput" value="@(garageCatalog.PastRentals.Any() ? "existing_rental" : "new_rental")" />
+
+                    <div class="modal-header bg-dark text-warning py-2.5 px-3">
+                        <h6 class="modal-title fw-bold mb-0">🚜 Ajandadan Araç / Vinç / Loder Çağır &amp; Garaja Bağla</h6>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <!-- MOD SEÇİCİ PİLLS -->
+                        <div class="btn-group w-100 mb-3 flex-wrap" role="group">
+                            <button type="button" class="btn btn-sm fw-bold vop-mode-btn @(garageCatalog.PastRentals.Any() ? "btn-warning text-dark" : "btn-outline-secondary")" data-mode="existing_rental" onclick="switchVehicleOpMode('existing_rental')">
+                                📒 Kayıtlı Kiralık Firma/Plaka (@garageCatalog.PastRentals.Count)
+                            </button>
+                            <button type="button" class="btn btn-sm fw-bold vop-mode-btn @(!garageCatalog.PastRentals.Any() ? "btn-warning text-dark" : "btn-outline-secondary")" data-mode="new_rental" onclick="switchVehicleOpMode('new_rental')">
+                                🆕 İlk Defa Gelen Araç (Garaj Aç)
+                            </button>
+                            <button type="button" class="btn btn-sm fw-bold vop-mode-btn btn-outline-secondary" data-mode="ozmal" onclick="switchVehicleOpMode('ozmal')">
+                                🚛 Özmal Filo (@garageCatalog.OwnVehicles.Count)
+                            </button>
+                            <button type="button" class="btn btn-sm fw-bold vop-mode-btn btn-outline-secondary" data-mode="find_rental" onclick="switchVehicleOpMode('find_rental')">
+                                🔍 Firma Yok (Bul &amp; Fiyat Al)
+                            </button>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small mb-0.5">Çalışma / Randevu Tarihi</label>
+                                <input type="date" name="workDate" id="vopWorkDate" value="@viewDayStr" class="form-control form-control-sm fw-bold" required />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold small mb-0.5">Başlangıç Saati</label>
+                                <input type="time" name="scheduledTime" id="vopWorkTime" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-5 d-flex align-items-end pb-1">
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" name="isUnscheduled" value="true" id="vopUnschedChk" />
+                                    <label class="form-check-label small fw-semibold" for="vopUnschedChk">📌 Tarihsiz / Hazır Olunca Çağrılacak</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="alert alert-info py-1.5 px-2.5 small mb-2" style="font-size: 0.74rem;">
+                            🔔 <b>Otomatik Randevu Teyidi:</b> Tarih bugünden ileri bir gün ise (ör: 2 gün sonra), sistem 1–2 gün öncesine otomatik <b>"📞 Araç Randevu Teyidi"</b> hatırlatıcısı açar.
+                        </div>
+
+                        <!-- KAYITLI KİRALIK SEÇİCİ -->
+                        <div id="vopExistingRentalPanel" class="mb-2 @(garageCatalog.PastRentals.Any() ? "" : "d-none")">
+                            <label class="form-label fw-bold small mb-0.5">Daha Önce Çalışılan Araç / Firma Seç (Otomatik Doldurur)</label>
+                            <select class="form-select form-select-sm border-primary" id="vopPastRentalSelect" onchange="onPastRentalPick(this)">
+                                <option value="">— Listeden kiralık araç / firma seçin —</option>
+                                @foreach (var pr in garageCatalog.PastRentals)
+                                {
+                                    <option value="@pr.LogId"
+                                            data-cat="@pr.MachineCategory"
+                                            data-supplier="@pr.SupplierOrOperator"
+                                            data-plate="@pr.PlateNumber"
+                                            data-phone="@pr.SupplierPhone"
+                                            data-unit="@pr.DurationType"
+                                            data-rate="@pr.UnitRate.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                        @pr.MachineCategory • @pr.SupplierOrOperator @(!string.IsNullOrWhiteSpace(pr.PlateNumber) ? $"[{pr.PlateNumber}]" : "") — Son: @pr.UnitRate.ToString("N0") ₺/@pr.DurationType (@pr.LastRentalDate.ToString("dd.MM.yyyy"))
+                                    </option>
+                                }
+                            </select>
+                        </div>
+
+                        <!-- ÖZMAL FİLO SEÇİCİ -->
+                        <div id="vopOwnVehiclePanel" class="mb-2 d-none">
+                            <label class="form-label fw-bold small mb-0.5">Şirket Özmal Araç / Makine Seç</label>
+                            <select name="ownVehicleId" id="vopOwnVehicleSelect" class="form-select form-select-sm border-success">
+                                <option value="">— Özmal araç seçin —</option>
+                                @foreach (var ov in garageCatalog.OwnVehicles)
+                                {
+                                    <option value="@ov.VehicleId">🚛 @ov.PlateNumber — @ov.VehicleType (@ov.BrandModel) • @ov.CurrentHours.ToString("N0") sa</option>
+                                }
+                            </select>
+                        </div>
+
+                        <!-- MAKİNE & FİRMA & ÜCRET ALANLARI -->
+                        <div id="vopMachineDetailsPanel" class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small mb-0.5">Makine / Araç Türü</label>
+                                <input type="text" name="machineCategory" id="vopMachineCategory" list="vopMachineList" class="form-control form-control-sm" placeholder="Örn: Beko Loder / Vinç" value="Beko Loder (JCB)" />
+                                <datalist id="vopMachineList">
+                                    <option value="Kule Vinç" />
+                                    <option value="Mobil Vinç" />
+                                    <option value="Beko Loder (JCB)" />
+                                    <option value="Ekskavatör" />
+                                    <option value="Forklift / Telehandler" />
+                                    <option value="Manlift / Platform" />
+                                    <option value="Hafriyat Kamyonu" />
+                                    <option value="Beton Pompası" />
+                                </datalist>
+                            </div>
+                            <div class="col-md-4 vop-rental-only">
+                                <label class="form-label fw-bold small mb-0.5">Firma / Operatör Adı</label>
+                                <input type="text" name="supplierName" id="vopSupplierName" class="form-control form-control-sm" placeholder="Örn: Kaya Vinç Ltd." />
+                            </div>
+                            <div class="col-md-4 vop-rental-only">
+                                <label class="form-label fw-bold small mb-0.5">Plaka &amp; Telefon</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" name="plateNumber" id="vopPlateNumber" class="form-control text-uppercase" placeholder="34 ABC 123" />
+                                    <input type="text" name="supplierPhone" id="vopSupplierPhone" class="form-control" placeholder="05XX..." />
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold small mb-0.5">Süre / Birim</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" step="0.5" min="0.5" name="durationValue" id="vopDurationValue" value="8" class="form-control" />
+                                    <select name="durationUnit" id="vopDurationUnit" class="form-select">
+                                        <option value="Saat">Saat</option>
+                                        <option value="Gün">Gün</option>
+                                        <option value="Sefer">Sefer</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-3 vop-rental-only">
+                                <label class="form-label fw-bold small mb-0.5">Birim Fiyat (₺)</label>
+                                <input type="number" step="1" min="0" name="unitRate" id="vopUnitRate" class="form-control form-control-sm" placeholder="Örn: 1800" />
+                            </div>
+                            <div class="col-md-6 vop-rental-only">
+                                <label class="form-label fw-bold small mb-0.5">Ödeme Kasası / Durumu</label>
+                                <select name="costType" id="vopCostType" class="form-select form-select-sm">
+                                    <option value="OdemeTalimati">Ödeme Talimatı (İş Bitince / Vadeli Ödenecek)</option>
+                                    <option value="ProjeKasasi">Şantiye / Proje Kasasından Peşin Ödendi</option>
+                                    <option value="SirketKasasi">Merkez Şirket Kasasından Ödendi</option>
+                                    <option value="Banka">Banka / Havale ile Ödendi</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold small mb-0.5">Yapılacak İş / Açıklama</label>
+                                <input type="text" name="workDescription" id="vopWorkDesc" class="form-control form-control-sm" placeholder="Örn: Şantiye önü hafriyat tesviyesi, kalıp/demir indirme..." />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light py-2 px-3">
+                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
+                        <button type="submit" class="btn btn-sm btn-warning text-dark rounded-pill px-4 fw-bold">🚜 Ajandaya ve Garaja Kaydet</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. ACİL GÜNLÜK YEVMİYECİ & KASA ÖDEME MODALI -->
+    <div class="modal fade" id="emergencyLaborModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                <form method="post" action="/ProgramAgenda/ScheduleEmergencyLabor">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                    <input type="hidden" name="targetModule" value="@(activeModule == "all" ? "Santiye" : activeModule)" />
+                    <input type="hidden" name="viewMode" value="@viewMode" />
+
+                    <div class="modal-header bg-success text-white py-2.5 px-3">
+                        <h6 class="modal-title fw-bold mb-0">👷 Acil Günlük Yevmiyeci &amp; Kasa Çıkışı</h6>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <div class="alert alert-light border py-1.5 px-2.5 small mb-2" style="font-size: 0.74rem;">
+                            ⚡ <b>Tek İşlemle 3 Kayıt:</b> Kişi yoksa otomatik <b>Yevmiyeci</b> kartı açar, bugünkü <b>Puantajı</b> işler ve ödenen tutarı seçtiğiniz <b>Kasadan</b> düşer.
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold small mb-0.5">İş Tarihi</label>
+                                <input type="date" name="workDate" id="elWorkDate" value="@viewDayStr" class="form-control form-control-sm fw-bold" required />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold small mb-0.5">Saat</label>
+                                <input type="time" name="scheduledTime" id="elWorkTime" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end pb-1">
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" name="isUnscheduled" value="true" id="elUnschedChk" />
+                                    <label class="form-check-label small" for="elUnschedChk">📌 Tarihsiz</label>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold small mb-0.5">Yapılacak İş</label>
+                                <input type="text" name="workTitle" id="elWorkTitle" class="form-control form-control-sm fw-semibold" placeholder="Örn: Ağaç budama & çevre temizliği, moloz yükleme..." required />
+                            </div>
+                            @if (rosterOptions.Any())
+                            {
+                                <div class="col-12">
+                                    <label class="form-label fw-bold small mb-0.5">Kayıtlı Personelden Seç (veya alta yeni isim yazın)</label>
+                                    <select class="form-select form-select-sm" onchange="onEmergencyWorkerPick(this)">
+                                        <option value="">— Yeni günlük eleman yazacağım —</option>
+                                        @foreach (var ro in rosterOptions.GroupBy(r => r.DisplayName).Select(g => g.First()))
+                                        {
+                                            <option value="@ro.DisplayName" data-prof="@ro.SubLabel">@ro.DisplayName (@ro.SubLabel)</option>
+                                        }
+                                    </select>
+                                </div>
+                            }
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small mb-0.5">Eleman Adı Soyadı *</label>
+                                <input type="text" name="workerFullName" id="elWorkerName" class="form-control form-control-sm" placeholder="Örn: Ahmet Yılmaz" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small mb-0.5">Görevi / Branş</label>
+                                <input type="text" name="profession" id="elProfession" class="form-control form-control-sm" value="Günlük Yevmiyeci" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small mb-0.5">Telefon</label>
+                                <input type="text" name="phone" class="form-control form-control-sm" placeholder="05XX..." />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small mb-0.5">Anlaşılan Yevmiye (₺)</label>
+                                <input type="number" step="50" min="0" name="dailyWage" class="form-control form-control-sm" placeholder="Örn: 1500" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small mb-0.5">Bugün Ödenen (₺)</label>
+                                <input type="number" step="50" min="0" name="paidToday" class="form-control form-control-sm" placeholder="Örn: 1500" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small mb-0.5">Ödeme Kasası</label>
+                                <select name="costType" class="form-select form-select-sm fw-semibold">
+                                    <option value="ProjeKasasi">Şantiye / Proje Kasası</option>
+                                    <option value="SirketKasasi">Merkez Şirket Kasası</option>
+                                    <option value="Banka">Banka / Havale</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small mb-0.5">Kısa Not</label>
+                                <input type="text" name="taskNote" class="form-control form-control-sm" placeholder="Opsiyonel detay..." />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light py-2 px-3">
+                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
+                        <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-bold">👷 Yevmiye + Ajanda + Kasa Kaydet</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- USTA / ŞEF GÖREV BİTİRME & FOTOĞRAF MODALI -->
     <div class="modal fade" id="workerCompleteModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -2546,9 +2964,40 @@
                             <label class="form-label fw-bold small mb-1">Yapılan İş / Bitiş Notu (Opsiyonel)</label>
                             <textarea name="resultNote" class="form-control form-control-sm" rows="2" placeholder="Örn: Tamamlandı, kontrol edildi..."></textarea>
                         </div>
-                        <div class="mb-1">
+                        <div class="mb-2">
                             <label class="form-label fw-bold small mb-1">📷 Saha Fotoğrafı (Opsiyonel)</label>
                             <input type="file" name="afterPhoto" accept="image/*" capture="environment" class="form-control form-control-sm" />
+                        </div>
+
+                        <div id="wcFinanceWrap" class="p-2 rounded-3 bg-light border mt-2">
+                            <div class="fw-bold small text-dark mb-1.5" style="font-size: 0.74rem;">⏱️ Makine Süresi &amp; Kasa / Maliyet Kapanışı (Varsa)</div>
+                            <div class="row g-1.5">
+                                <div class="col-4 wc-machine-only d-none">
+                                    <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Çalışılan (<span id="wcDurUnitLbl">Saat</span>)</label>
+                                    <input type="number" step="0.5" min="0" name="rentalDurationValue" id="wcDurVal" class="form-control form-control-sm" oninput="recalcWcTotal()" />
+                                </div>
+                                <div class="col-4 wc-machine-only d-none">
+                                    <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Birim Fiyat (₺)</label>
+                                    <input type="number" step="1" min="0" name="rentalUnitRate" id="wcUnitRate" class="form-control form-control-sm" oninput="recalcWcTotal()" />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Toplam Tutar (₺)</label>
+                                    <input type="number" step="0.01" min="0" name="costAmount" id="wcCostAmount" class="form-control form-control-sm" placeholder="0" />
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Kasa / Ödeme</label>
+                                    <select name="costType" id="wcCostType" class="form-select form-select-sm">
+                                        <option value="ProjeKasasi">Şantiye / Proje Kasası</option>
+                                        <option value="SirketKasasi">Merkez Şirket Kasası</option>
+                                        <option value="Banka">Banka / Havale</option>
+                                        <option value="OdemeTalimati">Ödeme Talimatı (Vadeli)</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Ödenen Kişi/Firma</label>
+                                    <input type="text" name="paymentRecipient" class="form-control form-control-sm" placeholder="Opsiyonel..." />
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer bg-light py-2 px-3">
@@ -3063,13 +3512,119 @@
         }
     }
 
-    function openWorkerCompleteModal(taskId, taskTitle) {
+    function openWorkerCompleteModal(taskId, taskTitle, opMode, durVal, durUnit, unitRate, costAmt, costType) {
         document.getElementById("wcTaskId").value = taskId;
         document.getElementById("wcTaskTitle").textContent = taskTitle;
+        var isMachine = (opMode === "AracKiralama" || !!durVal);
+        document.querySelectorAll(".wc-machine-only").forEach(function (el) {
+            el.classList.toggle("d-none", !isMachine);
+        });
+        var durLbl = document.getElementById("wcDurUnitLbl");
+        if (durLbl && durUnit) durLbl.textContent = durUnit;
+        var dInp = document.getElementById("wcDurVal");
+        var rInp = document.getElementById("wcUnitRate");
+        var cInp = document.getElementById("wcCostAmount");
+        var ctSel = document.getElementById("wcCostType");
+        if (dInp) dInp.value = durVal || "";
+        if (rInp) rInp.value = unitRate || "";
+        if (cInp) cInp.value = costAmt || "";
+        if (ctSel && costType) ctSel.value = costType;
+
         var el = document.getElementById("workerCompleteModal");
         if (el && window.bootstrap && bootstrap.Modal) {
             bootstrap.Modal.getOrCreateInstance(el).show();
         }
+    }
+
+    function recalcWcTotal() {
+        var d = parseFloat(document.getElementById("wcDurVal")?.value || "0") || 0;
+        var r = parseFloat(document.getElementById("wcUnitRate")?.value || "0") || 0;
+        var cInp = document.getElementById("wcCostAmount");
+        if (cInp && d > 0 && r > 0) {
+            cInp.value = (d * r).toFixed(2);
+        }
+    }
+
+    function openVehicleOpModal(dateStr, timeStr, isUnsched) {
+        var dInp = document.getElementById("vopWorkDate");
+        var tInp = document.getElementById("vopWorkTime");
+        var uChk = document.getElementById("vopUnschedChk");
+        if (dInp && dateStr) dInp.value = dateStr;
+        if (tInp) tInp.value = timeStr || "";
+        if (uChk) uChk.checked = !!isUnsched;
+
+        var curMode = document.getElementById("vopModeInput")?.value || "new_rental";
+        switchVehicleOpMode(curMode);
+
+        var el = document.getElementById("vehicleOpModal");
+        if (el && window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(el).show();
+        }
+    }
+
+    function openVehicleOpFromInline(btnEl) {
+        var form = btnEl.closest("form");
+        var d = form?.querySelector(".iq-due-date")?.value || "@viewDayStr";
+        var t = form?.querySelector(".iq-time")?.value || "";
+        var u = !!form?.querySelector("input[name='isUnscheduled']")?.checked;
+        openVehicleOpModal(d, t, u);
+    }
+
+    function switchVehicleOpMode(mode) {
+        var inp = document.getElementById("vopModeInput");
+        if (inp) inp.value = mode;
+        document.querySelectorAll(".vop-mode-btn").forEach(function (btn) {
+            var active = btn.getAttribute("data-mode") === mode;
+            btn.className = "btn btn-sm fw-bold vop-mode-btn " + (active ? "btn-warning text-dark" : "btn-outline-secondary");
+        });
+        document.getElementById("vopExistingRentalPanel")?.classList.toggle("d-none", mode !== "existing_rental");
+        document.getElementById("vopOwnVehiclePanel")?.classList.toggle("d-none", mode !== "ozmal");
+        var showRentalFields = (mode === "existing_rental" || mode === "new_rental");
+        document.querySelectorAll(".vop-rental-only").forEach(function (el) {
+            el.classList.toggle("d-none", !showRentalFields);
+        });
+    }
+
+    function onPastRentalPick(sel) {
+        var opt = sel.options[sel.selectedIndex];
+        if (!opt || !opt.value) return;
+        if (opt.dataset.cat) document.getElementById("vopMachineCategory").value = opt.dataset.cat;
+        if (opt.dataset.supplier) document.getElementById("vopSupplierName").value = opt.dataset.supplier;
+        if (opt.dataset.plate) document.getElementById("vopPlateNumber").value = opt.dataset.plate;
+        if (opt.dataset.phone) document.getElementById("vopSupplierPhone").value = opt.dataset.phone;
+        if (opt.dataset.unit) document.getElementById("vopDurationUnit").value = opt.dataset.unit;
+        if (opt.dataset.rate) document.getElementById("vopUnitRate").value = opt.dataset.rate;
+    }
+
+    function openEmergencyLaborModal(dateStr, timeStr, isUnsched) {
+        var dInp = document.getElementById("elWorkDate");
+        var tInp = document.getElementById("elWorkTime");
+        var uChk = document.getElementById("elUnschedChk");
+        if (dInp && dateStr) dInp.value = dateStr;
+        if (tInp) tInp.value = timeStr || "";
+        if (uChk) uChk.checked = !!isUnsched;
+
+        var el = document.getElementById("emergencyLaborModal");
+        if (el && window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(el).show();
+        }
+    }
+
+    function openEmergencyLaborFromInline(btnEl) {
+        var form = btnEl.closest("form");
+        var d = form?.querySelector(".iq-due-date")?.value || "@viewDayStr";
+        var t = form?.querySelector(".iq-time")?.value || "";
+        var u = !!form?.querySelector("input[name='isUnscheduled']")?.checked;
+        openEmergencyLaborModal(d, t, u);
+    }
+
+    function onEmergencyWorkerPick(sel) {
+        var opt = sel.options[sel.selectedIndex];
+        if (!opt || !opt.value) return;
+        var wInp = document.getElementById("elWorkerName");
+        var pInp = document.getElementById("elProfession");
+        if (wInp) wInp.value = opt.value;
+        if (pInp && opt.dataset.prof) pInp.value = opt.dataset.prof;
     }
 
     function submitNegativeOutcome(taskId, taskTitle) {

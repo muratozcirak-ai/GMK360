@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using GMK360.Core.Entities.Construction;
+using GMK360.Core.Entities.Logistics;
 using GMK360.Core.Entities.ProgramAgenda;
 using GMK360.Data.Contexts;
+using GMK360.Web.Controllers;
 using Microsoft.EntityFrameworkCore;
 
 namespace GMK360.Web.Services
@@ -225,7 +229,9 @@ namespace GMK360.Web.Services
             string? afterPhotoPath,
             decimal? costAmount,
             string? costType,
-            string? paymentRecipient)
+            string? paymentRecipient,
+            decimal? rentalDurationValue = null,
+            decimal? rentalUnitRate = null)
         {
             var triggered = new List<ProgramAgendaTask>();
 
@@ -240,12 +246,31 @@ namespace GMK360.Web.Services
             if (!string.IsNullOrWhiteSpace(beforePhotoPath)) task.BeforePhotoPath = beforePhotoPath;
             if (!string.IsNullOrWhiteSpace(afterPhotoPath)) task.AfterPhotoPath = afterPhotoPath;
 
+            if (rentalDurationValue.HasValue && rentalDurationValue.Value > 0)
+                task.RentalDurationValue = rentalDurationValue.Value;
+            if (rentalUnitRate.HasValue && rentalUnitRate.Value > 0)
+                task.RentalUnitRate = rentalUnitRate.Value;
+
+            if ((!costAmount.HasValue || costAmount.Value <= 0) && task.RentalDurationValue.HasValue && task.RentalUnitRate.HasValue && task.RentalUnitRate.Value > 0)
+            {
+                costAmount = Math.Round(task.RentalDurationValue.Value * task.RentalUnitRate.Value, 2);
+            }
+
             if (costAmount.HasValue && costAmount.Value > 0)
             {
                 task.CostAmount = costAmount.Value;
-                task.CostType = string.IsNullOrWhiteSpace(costType) ? "SahaKasasi" : costType.Trim();
+                task.CostType = string.IsNullOrWhiteSpace(costType) ? (task.CostType ?? "ProjeKasasi") : costType.Trim();
                 if (!string.IsNullOrWhiteSpace(paymentRecipient)) task.PaymentRecipient = paymentRecipient.Trim();
-                task.PaymentStatus = task.CostType == "OdemeTalimati" ? "OnayBekliyor" : (task.CostType == "SahaKasasi" ? "Odendi" : "Bekliyor");
+                else if (string.IsNullOrWhiteSpace(task.PaymentRecipient) && !string.IsNullOrWhiteSpace(task.SupplierCompanyName))
+                    task.PaymentRecipient = task.SupplierCompanyName;
+
+                bool isOrderOnly = task.CostType == "OdemeTalimati";
+                task.PaymentStatus = isOrderOnly ? "OnayBekliyor" : "Odendi";
+
+                if (!isOrderOnly && !task.LinkedExpenseId.HasValue)
+                {
+                    await SyncTaskCostToFinanceAndGarageAsync(agencyId, task, task.Event.ReferenceId, task.Event.ReferenceLabel, afterPhotoPath);
+                }
             }
 
             bool isClosed = newStatus == "Tamamlandi" || newStatus == "Olumlu" || newStatus == "Olumsuz" || newStatus == "MazeretleGecildi";
@@ -799,17 +824,550 @@ namespace GMK360.Web.Services
             return (false, "Geçersiz işlem.");
         }
 
-        public async Task<(bool Success, string Message)> UpdatePaymentStatusAsync(int agencyId, int taskId, string paymentStatus)
+        public async Task<(bool Success, string Message)> UpdatePaymentStatusAsync(int agencyId, int taskId, string paymentStatus, string? costType = null)
         {
             var task = await _context.ProgramAgendaTasks
                 .Include(t => t.Event)
                 .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
 
             if (task == null) return (false, "Görev bulunamadı.");
+            if (!string.IsNullOrWhiteSpace(costType)) task.CostType = costType.Trim();
             task.PaymentStatus = string.IsNullOrWhiteSpace(paymentStatus) ? "Odendi" : paymentStatus.Trim();
             task.UpdatedAt = DateTime.UtcNow;
+
+            if (task.PaymentStatus == "Odendi" && task.CostAmount.HasValue && task.CostAmount.Value > 0 && !task.LinkedExpenseId.HasValue)
+            {
+                await SyncTaskCostToFinanceAndGarageAsync(agencyId, task, task.Event.ReferenceId, task.Event.ReferenceLabel, null);
+            }
+
             await _context.SaveChangesAsync();
-            return (true, $"Ödeme durumu '{task.PaymentStatus}' olarak güncellendi.");
+            return (true, $"Ödeme durumu güncellendi ({ResolveKasaDisplay(task.CostType)}).");
+        }
+
+        private static string ResolveKasaDisplay(string? costType) => (costType ?? "").Trim() switch
+        {
+            "ProjeKasasi" => "Proje Kasası",
+            "SirketKasasi" => "Şirket Kasası",
+            "Banka" => "Banka",
+            "SahaKasasi" => "Proje Kasası",
+            "OdemeTalimati" => "Ödeme Talimatı",
+            _ => "Proje Kasası"
+        };
+
+        private static string GetRentalJsonPath(int agencyId)
+        {
+            var dir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "garage");
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            return Path.Combine(dir, $"rental_machinery_{agencyId}.json");
+        }
+
+        private static async Task<List<RentalMachineryLogItem>> LoadRentalJsonAsync(int agencyId)
+        {
+            var path = GetRentalJsonPath(agencyId);
+            if (!File.Exists(path)) return new List<RentalMachineryLogItem>();
+            try
+            {
+                var json = await File.ReadAllTextAsync(path);
+                return JsonSerializer.Deserialize<List<RentalMachineryLogItem>>(json) ?? new List<RentalMachineryLogItem>();
+            }
+            catch
+            {
+                return new List<RentalMachineryLogItem>();
+            }
+        }
+
+        private static async Task SaveRentalJsonAsync(int agencyId, List<RentalMachineryLogItem> list)
+        {
+            var path = GetRentalJsonPath(agencyId);
+            var json = JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(path, json);
+        }
+
+        private async Task SyncTaskCostToFinanceAndGarageAsync(int agencyId, ProgramAgendaTask task, int? referenceId, string? referenceLabel, string? photoPath)
+        {
+            if (!task.CostAmount.HasValue || task.CostAmount.Value <= 0) return;
+
+            string kasaLabel = ResolveKasaDisplay(task.CostType);
+            string recipient = !string.IsNullOrWhiteSpace(task.PaymentRecipient)
+                ? task.PaymentRecipient!
+                : (!string.IsNullOrWhiteSpace(task.SupplierCompanyName) ? task.SupplierCompanyName! : (task.AssignedPersonOrTeam ?? "Saha Ödemesi"));
+
+            if (!task.LinkedExpenseId.HasValue)
+            {
+                var exp = new ConstructionProjectExpense
+                {
+                    AgencyId = agencyId,
+                    ProjectId = referenceId,
+                    PhotoPath = photoPath ?? task.AfterPhotoPath,
+                    ExpenseType = task.OperationMode == "AracKiralama"
+                        ? ConstructionExpenseType.SantiyeKurulum
+                        : (task.Title.ToLowerInvariant().Contains("temiz") ? ConstructionExpenseType.Temizlik : ConstructionExpenseType.Diger),
+                    Title = task.Title,
+                    Description = $"{(!string.IsNullOrWhiteSpace(task.VehiclePlate) ? $"[Plaka: {task.VehiclePlate}] " : "")}Şantiye Ajandasından işlendi ({task.DueDate:dd.MM.yyyy}). {task.ResultNote}",
+                    Amount = task.CostAmount.Value,
+                    AmountExcludingVat = task.CostAmount.Value,
+                    VatRate = 0,
+                    VatAmount = 0,
+                    ExpenseDate = task.DueDate,
+                    IsPaid = true,
+                    PaymentSource = kasaLabel,
+                    PayeeOrSupplier = recipient,
+                    SiteDiaryNote = task.TaskNote,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.ConstructionProjectExpenses.Add(exp);
+                await _context.SaveChangesAsync();
+                task.LinkedExpenseId = exp.Id;
+            }
+
+            if (!string.IsNullOrWhiteSpace(task.LinkedRentalLogId))
+            {
+                var logs = await LoadRentalJsonAsync(agencyId);
+                var rItem = logs.FirstOrDefault(x => x.Id == task.LinkedRentalLogId);
+                if (rItem != null)
+                {
+                    if (task.RentalDurationValue.HasValue && task.RentalDurationValue.Value > 0)
+                        rItem.DurationValue = task.RentalDurationValue.Value;
+                    if (task.RentalUnitRate.HasValue && task.RentalUnitRate.Value > 0)
+                        rItem.UnitRate = task.RentalUnitRate.Value;
+                    rItem.TotalAmount = task.CostAmount.Value;
+                    rItem.PaymentSource = kasaLabel;
+                    if (!string.IsNullOrWhiteSpace(photoPath)) rItem.ReceiptPhotoPath = photoPath;
+                    await SaveRentalJsonAsync(agencyId, logs);
+                }
+            }
+
+            if (task.LinkedTimesheetId.HasValue)
+            {
+                var ts = await _context.DailyTimesheets.FirstOrDefaultAsync(x => x.Id == task.LinkedTimesheetId.Value && !x.IsDeleted);
+                if (ts != null)
+                {
+                    ts.AdvancePayment = task.CostAmount.Value;
+                    ts.AttendanceStatus = "Tam Gün";
+                    ts.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+        }
+
+        public async Task<AgendaGarageCatalogDto> GetGarageVehicleCatalogAsync(int agencyId)
+        {
+            var dto = new AgendaGarageCatalogDto();
+
+            var own = await _context.CompanyVehicles
+                .AsNoTracking()
+                .Where(v => v.AgencyId == agencyId && !v.IsDeleted && v.Status != "Pasif")
+                .OrderBy(v => v.VehicleType)
+                .ThenBy(v => v.PlateNumber)
+                .ToListAsync();
+
+            foreach (var v in own)
+            {
+                dto.OwnVehicles.Add(new OwnVehicleOptionDto
+                {
+                    VehicleId = v.Id,
+                    PlateNumber = v.PlateNumber ?? "",
+                    VehicleType = v.VehicleType ?? "İş Makinesi",
+                    BrandModel = v.BrandModel,
+                    CurrentHours = v.CurrentWorkingHours
+                });
+            }
+
+            var rentals = await LoadRentalJsonAsync(agencyId);
+            var distinctRentals = rentals
+                .OrderByDescending(r => r.RentalDate)
+                .ThenByDescending(r => r.CreatedAt)
+                .GroupBy(r => $"{(r.PlateNumber ?? "").Trim().ToUpperInvariant()}|{(r.SupplierOrOperator ?? "").Trim().ToLowerInvariant()}|{(r.MachineCategory ?? "").Trim().ToLowerInvariant()}")
+                .Select(g => g.First())
+                .Take(25)
+                .ToList();
+
+            foreach (var r in distinctRentals)
+            {
+                dto.PastRentals.Add(new PastRentalOptionDto
+                {
+                    LogId = r.Id,
+                    MachineCategory = r.MachineCategory,
+                    SupplierOrOperator = r.SupplierOrOperator,
+                    PlateNumber = r.PlateNumber,
+                    SupplierPhone = r.SupplierPhone,
+                    DurationType = string.IsNullOrWhiteSpace(r.DurationType) ? "Saat" : r.DurationType,
+                    UnitRate = r.UnitRate,
+                    LastRentalDate = r.RentalDate
+                });
+            }
+
+            return dto;
+        }
+
+        public async Task<(bool Success, string Message, ProgramAgendaTask? MainTask)> ScheduleVehicleOperationAsync(
+            int agencyId,
+            DateTime workDate,
+            string? scheduledTime,
+            int? referenceId,
+            string? referenceLabel,
+            string? targetModule,
+            string vehicleMode,
+            int? ownVehicleId,
+            string? machineCategory,
+            string? supplierName,
+            string? plateNumber,
+            string? supplierPhone,
+            string? durationUnit,
+            decimal durationValue,
+            decimal unitRate,
+            string? costType,
+            string? workDescription,
+            bool isUnscheduled = false)
+        {
+            string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
+            string cleanMachine = string.IsNullOrWhiteSpace(machineCategory) ? "Beko Loder / Kepçe" : machineCategory.Trim();
+            string cleanPlate = (plateNumber ?? "").Trim().ToUpperInvariant();
+            string cleanSupplier = (supplierName ?? "").Trim();
+            string cleanUnit = string.IsNullOrWhiteSpace(durationUnit) ? "Saat" : durationUnit.Trim();
+            decimal estDur = durationValue > 0 ? durationValue : 1m;
+            decimal estTotal = unitRate > 0 ? Math.Round(estDur * unitRate, 2) : 0m;
+            string cleanKasa = string.IsNullOrWhiteSpace(costType) ? "ProjeKasasi" : costType.Trim();
+
+            // SENARYO 3: Kayıtlı Firma / Araç Yok -> Kiralanacak Yer Bul
+            if (string.Equals(vehicleMode, "find_rental", StringComparison.OrdinalIgnoreCase))
+            {
+                DateTime searchDay = workDate.Date > DateTime.Today
+                    ? DateTime.Today
+                    : workDate.Date;
+
+                var searchTask = await CreateAdHocTaskAsync(
+                    agencyId,
+                    searchDay,
+                    $"🔍 Kiralık {cleanMachine} Bul & Fiyat Al",
+                    mod,
+                    referenceId,
+                    referenceLabel,
+                    "Satın Alma / Şef",
+                    null,
+                    "KendiEkibimiz",
+                    "Gorev",
+                    "NormalPlan",
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    isUnscheduled ? null : NormalizeTime(scheduledTime),
+                    0,
+                    1440,
+                    null,
+                    null,
+                    $"Hedef çalışma günü: {(isUnscheduled ? "Tarihsiz" : workDate.ToString("dd.MM.yyyy"))}. {(string.IsNullOrWhiteSpace(workDescription) ? "" : "İş: " + workDescription.Trim())} — Firma bulununca aşağıdan Plaka & Fiyat bağlayın.",
+                    null,
+                    isUnscheduled);
+
+                searchTask.OperationMode = "AracBulunacak";
+                searchTask.MachineType = cleanMachine;
+                searchTask.RentalDurationUnit = cleanUnit;
+                searchTask.RentalDurationValue = estDur;
+                await _context.SaveChangesAsync();
+
+                return (true, $"🔍 '{cleanMachine}' için kiralanacak firma bulma & fiyat alma görevi ajandaya açıldı.", searchTask);
+            }
+
+            // SENARYO 1: Şirket Garajından Özmal Araç
+            if (string.Equals(vehicleMode, "ozmal", StringComparison.OrdinalIgnoreCase) && ownVehicleId.HasValue)
+            {
+                var veh = await _context.CompanyVehicles.FirstOrDefaultAsync(v => v.Id == ownVehicleId.Value && v.AgencyId == agencyId && !v.IsDeleted);
+                if (veh == null) return (false, "Seçilen özmal araç garajda bulunamadı.", null);
+
+                cleanMachine = veh.VehicleType ?? cleanMachine;
+                cleanPlate = veh.PlateNumber ?? cleanPlate;
+                string title = $"🚜 Özmal {cleanMachine} [{cleanPlate}] — {(string.IsNullOrWhiteSpace(workDescription) ? "Saha Çalışması" : workDescription.Trim())}";
+
+                var tk = await CreateAdHocTaskAsync(
+                    agencyId, workDate, title, mod, referenceId, referenceLabel,
+                    "Makine Operatörü", cleanSupplier, "KendiEkibimiz", "Gorev", "NormalPlan", null,
+                    null, null, null, false, isUnscheduled ? null : NormalizeTime(scheduledTime), 0, 1440,
+                    null, null, workDescription, null, isUnscheduled);
+
+                tk.OperationMode = "AracKiralama";
+                tk.LinkedVehicleId = veh.Id;
+                tk.VehiclePlate = cleanPlate;
+                tk.MachineType = cleanMachine;
+
+                // Şirket Garajı -> VehicleTask kaydı aç
+                _context.VehicleTasks.Add(new VehicleTask
+                {
+                    AgencyId = agencyId,
+                    VehicleId = veh.Id,
+                    DestinationProjectId = referenceId,
+                    DriverName = string.IsNullOrWhiteSpace(cleanSupplier) ? "Şantiye Operatörü" : cleanSupplier,
+                    TaskDescription = $"[Ajanda] {title}",
+                    TaskDate = workDate.Date,
+                    StartTime = NormalizeTime(scheduledTime),
+                    TaskCategory = "Makine Puantajı",
+                    WorkingHours = estDur,
+                    Status = "Bekliyor",
+                    CreatedAt = DateTime.UtcNow
+                });
+                await _context.SaveChangesAsync();
+
+                if (!isUnscheduled && workDate.Date > DateTime.Today)
+                {
+                    await CreateAdvanceVehicleCallTaskAsync(agencyId, workDate, cleanMachine, cleanPlate, string.IsNullOrWhiteSpace(cleanSupplier) ? "Garaj Sorumlusu" : cleanSupplier, supplierPhone, mod, referenceId, referenceLabel);
+                }
+
+                return (true, $"🚜 Özmal '{cleanPlate}' ({cleanMachine}) için ajanda görevi ve Şirket Garajı sefer kaydı oluşturuldu.", tk);
+            }
+
+            // SENARYO 2: Kayıtlı Eski Kiralık VEYA İlk Defa Gelen Kiralık Araç (Garaja hesap/kayıt açar!)
+            if (string.IsNullOrWhiteSpace(cleanSupplier) && string.IsNullOrWhiteSpace(cleanPlate))
+                return (false, "İlk defa gelen kiralık araç için en az Firma/Operatör adı veya Plaka yazın.", null);
+
+            string titleRental = $"🚜 Kiralık {cleanMachine}{(string.IsNullOrWhiteSpace(cleanPlate) ? "" : $" [{cleanPlate}]")} — {(string.IsNullOrWhiteSpace(cleanSupplier) ? "" : cleanSupplier)}";
+            var rentalTask = await CreateAdHocTaskAsync(
+                agencyId, workDate, titleRental, mod, referenceId, referenceLabel,
+                "Makine / Kiralama", string.IsNullOrWhiteSpace(cleanSupplier) ? cleanPlate : cleanSupplier,
+                "Taseron", "Gorev", "NormalPlan", null,
+                estTotal > 0 ? estTotal : null, cleanKasa, cleanSupplier,
+                false, isUnscheduled ? null : NormalizeTime(scheduledTime), 0, 1440,
+                null, null,
+                $"{(string.IsNullOrWhiteSpace(workDescription) ? "" : workDescription.Trim() + " | ")}{(string.IsNullOrWhiteSpace(supplierPhone) ? "" : "📞 " + supplierPhone)}",
+                null, isUnscheduled);
+
+            string logId = Guid.NewGuid().ToString("N");
+            var rentalLogs = await LoadRentalJsonAsync(agencyId);
+            rentalLogs.Add(new RentalMachineryLogItem
+            {
+                Id = logId,
+                AgencyId = agencyId,
+                ProjectId = referenceId,
+                ProjectName = string.IsNullOrWhiteSpace(referenceLabel) ? "Şantiye / Genel" : referenceLabel,
+                MachineCategory = cleanMachine,
+                SupplierOrOperator = string.IsNullOrWhiteSpace(cleanSupplier) ? "-" : cleanSupplier,
+                PlateNumber = string.IsNullOrWhiteSpace(cleanPlate) ? null : cleanPlate,
+                SupplierPhone = string.IsNullOrWhiteSpace(supplierPhone) ? null : supplierPhone.Trim(),
+                PaymentSource = ResolveKasaDisplay(cleanKasa),
+                LinkedAgendaTaskId = rentalTask.Id,
+                RentalDate = workDate.Date,
+                DurationType = cleanUnit,
+                DurationValue = estDur,
+                UnitRate = unitRate,
+                TotalAmount = estTotal,
+                WorkDescription = workDescription?.Trim() ?? "Ajandadan kiralık araç talebi",
+                CreatedAt = DateTime.UtcNow
+            });
+            await SaveRentalJsonAsync(agencyId, rentalLogs);
+
+            rentalTask.OperationMode = "AracKiralama";
+            rentalTask.LinkedRentalLogId = logId;
+            rentalTask.VehiclePlate = string.IsNullOrWhiteSpace(cleanPlate) ? null : cleanPlate;
+            rentalTask.MachineType = cleanMachine;
+            rentalTask.SupplierCompanyName = cleanSupplier;
+            rentalTask.SupplierPhone = supplierPhone?.Trim();
+            rentalTask.RentalDurationUnit = cleanUnit;
+            rentalTask.RentalDurationValue = estDur;
+            rentalTask.RentalUnitRate = unitRate > 0 ? unitRate : null;
+            rentalTask.CostAmount = estTotal > 0 ? estTotal : null;
+            rentalTask.CostType = cleanKasa;
+            rentalTask.PaymentStatus = cleanKasa == "OdemeTalimati" ? "OnayBekliyor" : "Bekliyor";
+            await _context.SaveChangesAsync();
+
+            if (!isUnscheduled && workDate.Date > DateTime.Today)
+            {
+                await CreateAdvanceVehicleCallTaskAsync(agencyId, workDate, cleanMachine, cleanPlate, cleanSupplier, supplierPhone, mod, referenceId, referenceLabel);
+            }
+
+            return (true, $"🚜 Kiralık {cleanMachine} ({(string.IsNullOrWhiteSpace(cleanPlate) ? cleanSupplier : cleanPlate)}) ajandaya işlendi ve Şirket Garajına hesabı/kaydı açıldı.", rentalTask);
+        }
+
+        private async Task CreateAdvanceVehicleCallTaskAsync(
+            int agencyId, DateTime workDate, string machine, string plate, string supplier, string? phone,
+            string mod, int? referenceId, string? referenceLabel)
+        {
+            int daysDiff = (int)(workDate.Date - DateTime.Today).TotalDays;
+            DateTime callDate = daysDiff >= 2 ? workDate.Date.AddDays(-2) : DateTime.Today;
+            await CreateAdHocTaskAsync(
+                agencyId,
+                callDate,
+                $"📞 Araç Randevu Teyidi: {machine}{(string.IsNullOrWhiteSpace(plate) ? "" : $" [{plate}]")}",
+                mod, referenceId, referenceLabel, "Şantiye Şefi", null, "KendiEkibimiz", "Gorev", "NormalPlan", null,
+                null, null, null, false, null, 0, 1440, null, null,
+                $"Firma/Operatör: {supplier}{(string.IsNullOrWhiteSpace(phone) ? "" : $" • Tel: {phone}")} — {workDate:dd.MM.yyyy} çalışması için randevuyu teyit edin.",
+                null, false);
+        }
+
+        public async Task<(bool Success, string Message)> BindRentalToTaskAsync(
+            int agencyId,
+            int taskId,
+            string? machineCategory,
+            string supplierName,
+            string? plateNumber,
+            string? supplierPhone,
+            string? durationUnit,
+            decimal durationValue,
+            decimal unitRate,
+            string? costType)
+        {
+            var task = await _context.ProgramAgendaTasks
+                .Include(t => t.Event)
+                .FirstOrDefaultAsync(t => t.Id == taskId && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+            if (task == null) return (false, "Görev bulunamadı.");
+
+            string cleanSupplier = (supplierName ?? "").Trim();
+            string cleanPlate = (plateNumber ?? "").Trim().ToUpperInvariant();
+            string cleanMachine = string.IsNullOrWhiteSpace(machineCategory) ? (task.MachineType ?? "İş Makinesi") : machineCategory.Trim();
+            string cleanUnit = string.IsNullOrWhiteSpace(durationUnit) ? "Saat" : durationUnit.Trim();
+            decimal durVal = durationValue > 0 ? durationValue : 1m;
+            decimal total = unitRate > 0 ? Math.Round(durVal * unitRate, 2) : 0m;
+            string cleanKasa = string.IsNullOrWhiteSpace(costType) ? "ProjeKasasi" : costType.Trim();
+
+            var logs = await LoadRentalJsonAsync(agencyId);
+            var existingLog = !string.IsNullOrWhiteSpace(task.LinkedRentalLogId) ? logs.FirstOrDefault(x => x.Id == task.LinkedRentalLogId) : null;
+            if (existingLog == null)
+            {
+                existingLog = new RentalMachineryLogItem
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    AgencyId = agencyId,
+                    ProjectId = task.Event.ReferenceId,
+                    ProjectName = task.Event.ReferenceLabel ?? "Şantiye",
+                    LinkedAgendaTaskId = task.Id,
+                    RentalDate = task.DueDate.Date,
+                    CreatedAt = DateTime.UtcNow
+                };
+                logs.Add(existingLog);
+            }
+
+            existingLog.MachineCategory = cleanMachine;
+            existingLog.SupplierOrOperator = string.IsNullOrWhiteSpace(cleanSupplier) ? "-" : cleanSupplier;
+            existingLog.PlateNumber = string.IsNullOrWhiteSpace(cleanPlate) ? null : cleanPlate;
+            existingLog.SupplierPhone = supplierPhone?.Trim();
+            existingLog.DurationType = cleanUnit;
+            existingLog.DurationValue = durVal;
+            existingLog.UnitRate = unitRate;
+            existingLog.TotalAmount = total;
+            existingLog.PaymentSource = ResolveKasaDisplay(cleanKasa);
+            existingLog.WorkDescription = task.Title;
+            await SaveRentalJsonAsync(agencyId, logs);
+
+            task.OperationMode = "AracKiralama";
+            task.LinkedRentalLogId = existingLog.Id;
+            task.MachineType = cleanMachine;
+            task.VehiclePlate = string.IsNullOrWhiteSpace(cleanPlate) ? null : cleanPlate;
+            task.SupplierCompanyName = cleanSupplier;
+            task.SupplierPhone = supplierPhone?.Trim();
+            task.RentalDurationUnit = cleanUnit;
+            task.RentalDurationValue = durVal;
+            task.RentalUnitRate = unitRate > 0 ? unitRate : null;
+            if (total > 0)
+            {
+                task.CostAmount = total;
+                task.CostType = cleanKasa;
+                task.PaymentRecipient = cleanSupplier;
+            }
+            if (task.Title.StartsWith("🔍"))
+            {
+                task.Title = $"🚜 Kiralık {cleanMachine}{(string.IsNullOrWhiteSpace(cleanPlate) ? "" : $" [{cleanPlate}]")} — {cleanSupplier}";
+            }
+            task.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return (true, $"🚜 Araç/Firma bağlandı ({cleanPlate} • {cleanSupplier}) ve Şirket Garajına işlendi.");
+        }
+
+        public async Task<(bool Success, string Message, ProgramAgendaTask? MainTask)> ScheduleEmergencyLaborAsync(
+            int agencyId,
+            DateTime workDate,
+            string? scheduledTime,
+            int? referenceId,
+            string? referenceLabel,
+            string? targetModule,
+            string workTitle,
+            string workerFullName,
+            string? profession,
+            string? phone,
+            decimal dailyWage,
+            decimal paidToday,
+            string? costType,
+            string? taskNote,
+            bool isUnscheduled = false)
+        {
+            if (string.IsNullOrWhiteSpace(workerFullName) || string.IsNullOrWhiteSpace(workTitle))
+                return (false, "Lütfen yapılacak işi ve günlük elemanın adını girin.", null);
+
+            string cleanName = workerFullName.Trim();
+            string first = cleanName;
+            string last = "-";
+            int spIdx = cleanName.LastIndexOf(' ');
+            if (spIdx > 0)
+            {
+                first = cleanName.Substring(0, spIdx).Trim();
+                last = cleanName.Substring(spIdx + 1).Trim();
+            }
+
+            var worker = await _context.AgencyWorkers
+                .FirstOrDefaultAsync(w => w.AgencyId == agencyId && !w.IsDeleted
+                    && ((w.FirstName + " " + w.LastName).Trim().ToLower() == cleanName.ToLower()
+                        || (!string.IsNullOrWhiteSpace(phone) && w.PhoneNumber == phone.Trim())));
+
+            if (worker == null)
+            {
+                worker = new AgencyWorker
+                {
+                    AgencyId = agencyId,
+                    FirstName = first,
+                    LastName = last,
+                    IdentityNumber = "",
+                    PhoneNumber = phone?.Trim() ?? "",
+                    Profession = string.IsNullOrWhiteSpace(profession) ? "Günlük Yevmiyeci" : profession.Trim(),
+                    WorkerType = "Yevmiyeci",
+                    DefaultDailyWage = dailyWage > 0 ? dailyWage : paidToday,
+                    NetDailyWage = dailyWage > 0 ? dailyWage : paidToday,
+                    DailySgkCost = 0m,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.AgencyWorkers.Add(worker);
+                await _context.SaveChangesAsync();
+            }
+
+            var ts = new DailyTimesheet
+            {
+                AgencyId = agencyId,
+                AgencyWorkerId = worker.Id,
+                ConstructionProjectId = referenceId,
+                WorkDate = workDate.Date,
+                IsMorningPresent = true,
+                IsAfternoonPresent = true,
+                AttendanceStatus = "Tam Gün",
+                EarnedWage = dailyWage > 0 ? dailyWage : paidToday,
+                AdvancePayment = paidToday > 0 ? paidToday : 0m,
+                Notes = $"[Ajanda Acil Yevmiye] {workTitle.Trim()}",
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.DailyTimesheets.Add(ts);
+            await _context.SaveChangesAsync();
+
+            string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
+            string cleanKasa = string.IsNullOrWhiteSpace(costType) ? "ProjeKasasi" : costType.Trim();
+            decimal? effectiveCost = paidToday > 0 ? paidToday : (dailyWage > 0 ? dailyWage : null);
+
+            var tk = await CreateAdHocTaskAsync(
+                agencyId, workDate, workTitle.Trim(), mod, referenceId, referenceLabel,
+                worker.Profession, worker.FullName, "KendiEkibimiz", "Gorev", "NormalPlan", null,
+                effectiveCost, cleanKasa, worker.FullName,
+                false, isUnscheduled ? null : NormalizeTime(scheduledTime), 0, null,
+                "Isci", worker.Id, taskNote, null, isUnscheduled);
+
+            tk.OperationMode = "AcilYevmiye";
+            tk.LinkedTimesheetId = ts.Id;
+            tk.SupplierPhone = phone?.Trim();
+            tk.PaymentStatus = paidToday > 0 ? (cleanKasa == "OdemeTalimati" ? "OnayBekliyor" : "Odendi") : "Bekliyor";
+
+            if (paidToday > 0 && cleanKasa != "OdemeTalimati")
+            {
+                await SyncTaskCostToFinanceAndGarageAsync(agencyId, tk, referenceId, referenceLabel, null);
+            }
+
+            await _context.SaveChangesAsync();
+            return (true, $"👷 '{worker.FullName}' yevmiye/puantaja eklendi, görev ajandaya yazıldı{(paidToday > 0 ? $" ve {paidToday:N2} ₺ ({ResolveKasaDisplay(cleanKasa)}) gideri işlendi" : "")}.", tk);
         }
 
         public async Task<(bool Success, string Message)> SubmitFieldQuestionAsync(int agencyId, int taskId, string questionNote, string? photoPath)
@@ -2385,6 +2943,33 @@ namespace GMK360.Web.Services
         public decimal Quantity { get; set; }
         public string Unit { get; set; } = "";
         public string Status { get; set; } = "";
+    }
+
+    public class AgendaGarageCatalogDto
+    {
+        public List<OwnVehicleOptionDto> OwnVehicles { get; set; } = new();
+        public List<PastRentalOptionDto> PastRentals { get; set; } = new();
+    }
+
+    public class OwnVehicleOptionDto
+    {
+        public int VehicleId { get; set; }
+        public string PlateNumber { get; set; } = "";
+        public string VehicleType { get; set; } = "";
+        public string? BrandModel { get; set; }
+        public decimal CurrentHours { get; set; }
+    }
+
+    public class PastRentalOptionDto
+    {
+        public string LogId { get; set; } = "";
+        public string MachineCategory { get; set; } = "";
+        public string SupplierOrOperator { get; set; } = "";
+        public string? PlateNumber { get; set; }
+        public string? SupplierPhone { get; set; }
+        public string DurationType { get; set; } = "Saat";
+        public decimal UnitRate { get; set; }
+        public DateTime LastRentalDate { get; set; }
     }
 
     public class SiteQuoteRow

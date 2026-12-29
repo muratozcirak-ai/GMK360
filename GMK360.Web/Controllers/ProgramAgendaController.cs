@@ -565,9 +565,11 @@ namespace GMK360.Web.Controllers
             ViewBag.SelectedReferenceId = referenceId;
             ViewBag.SelectedProjectName = selectedProject?.Name;
 
-            // Faz 1-8 Seçmeli İş Kataloğu & DXF / Depo / Satın Alma Özeti & Aşama Geçiş Önerileri
+            // Faz 1-8 Seçmeli İş Kataloğu & DXF / Depo / Satın Alma Özeti & Şirket Garajı Araç Kataloğu
             var phaseCatalog = await _agendaService.GetPhaseCatalogAsync(agencyId, referenceId);
             var materialSnapshot = await _agendaService.GetSiteMaterialSnapshotAsync(agencyId, referenceId);
+            var garageCatalog = await _agendaService.GetGarageVehicleCatalogAsync(agencyId);
+            ViewBag.GarageCatalog = garageCatalog;
             var handoffCandidates = new List<PhaseHandoffCandidate>();
             foreach (var evItem in events.Where(e => e.Template != null && e.Template.NextTemplateId.HasValue && e.Tasks.Any()))
             {
@@ -1127,6 +1129,8 @@ namespace GMK360.Web.Controllers
             decimal? costAmount,
             string? costType,
             string? paymentRecipient,
+            decimal? rentalDurationValue,
+            decimal? rentalUnitRate,
             string? module,
             int? referenceId,
             string? selectedDate,
@@ -1145,7 +1149,7 @@ namespace GMK360.Web.Controllers
             string? afterUrl = await SaveAgendaPhotoAsync(afterPhoto);
             var res = await _agendaService.CompleteTaskWithEvidenceAsync(
                 agencyId, taskId, string.IsNullOrWhiteSpace(newStatus) ? "Tamamlandi" : newStatus,
-                resultNote, null, afterUrl, costAmount, costType, paymentRecipient);
+                resultNote, null, afterUrl, costAmount, costType, paymentRecipient, rentalDurationValue, rentalUnitRate);
 
             TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
 
@@ -1156,7 +1160,7 @@ namespace GMK360.Web.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> UpdatePaymentStatus(int taskId, string paymentStatus, string? module, int? referenceId, string? selectedDate, string? viewMode)
+        public async Task<IActionResult> UpdatePaymentStatus(int taskId, string paymentStatus, string? costType, string? module, int? referenceId, string? selectedDate, string? viewMode)
         {
             int agencyId = await ResolveAgencyIdAsync();
             var roleCtx = await ResolveAgendaRoleAsync(agencyId);
@@ -1165,9 +1169,119 @@ namespace GMK360.Web.Controllers
                 TempData["ErrorMessage"] = "Ödeme onayı için Yönetici / Şef yetkisi gerekir.";
                 return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
             }
-            var res = await _agendaService.UpdatePaymentStatusAsync(agencyId, taskId, paymentStatus);
+            var res = await _agendaService.UpdatePaymentStatusAsync(agencyId, taskId, paymentStatus, costType);
             TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
             return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> ScheduleVehicleOperation(
+            DateTime workDate,
+            string? scheduledTime,
+            int? referenceId,
+            string? targetModule,
+            string vehicleMode,
+            int? ownVehicleId,
+            string? machineCategory,
+            string? supplierName,
+            string? plateNumber,
+            string? supplierPhone,
+            string? durationUnit,
+            decimal durationValue,
+            decimal unitRate,
+            string? costType,
+            string? workDescription,
+            bool isUnscheduled = false,
+            string? viewMode = null)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Araç / Makine çağırma yetkisi sadece Şantiye Şefi / Yöneticiye aittir.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = workDate.ToString("yyyy-MM-dd"), viewMode });
+            }
+
+            string? refLabel = referenceId.HasValue
+                ? await _context.ConstructionProjects.AsNoTracking().Where(p => p.Id == referenceId.Value && p.AgencyId == agencyId).Select(p => p.Name).FirstOrDefaultAsync()
+                : null;
+
+            var res = await _agendaService.ScheduleVehicleOperationAsync(
+                agencyId, workDate, scheduledTime, referenceId, refLabel, targetModule,
+                vehicleMode, ownVehicleId, machineCategory, supplierName, plateNumber, supplierPhone,
+                durationUnit, durationValue, unitRate, costType, workDescription, isUnscheduled);
+
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = workDate.ToString("yyyy-MM-dd"), viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> BindRentalToTask(
+            int taskId,
+            string? machineCategory,
+            string supplierName,
+            string? plateNumber,
+            string? supplierPhone,
+            string? durationUnit,
+            decimal durationValue,
+            decimal unitRate,
+            string? costType,
+            string? module,
+            int? referenceId,
+            string? selectedDate,
+            string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Araç bağlama yetkisi Şef / Yönetici rolüne aittir.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+            }
+
+            var res = await _agendaService.BindRentalToTaskAsync(
+                agencyId, taskId, machineCategory, supplierName, plateNumber, supplierPhone,
+                durationUnit, durationValue, unitRate, costType);
+
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> ScheduleEmergencyLabor(
+            DateTime workDate,
+            string? scheduledTime,
+            int? referenceId,
+            string? targetModule,
+            string workTitle,
+            string workerFullName,
+            string? profession,
+            string? phone,
+            decimal dailyWage,
+            decimal paidToday,
+            string? costType,
+            string? taskNote,
+            bool isUnscheduled = false,
+            string? viewMode = null)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Yevmiyeci ekleme yetkisi Şef / Yönetici rolüne aittir.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = workDate.ToString("yyyy-MM-dd"), viewMode });
+            }
+
+            string? refLabel = referenceId.HasValue
+                ? await _context.ConstructionProjects.AsNoTracking().Where(p => p.Id == referenceId.Value && p.AgencyId == agencyId).Select(p => p.Name).FirstOrDefaultAsync()
+                : null;
+
+            var res = await _agendaService.ScheduleEmergencyLaborAsync(
+                agencyId, workDate, scheduledTime, referenceId, refLabel, targetModule,
+                workTitle, workerFullName, profession, phone, dailyWage, paidToday, costType, taskNote, isUnscheduled);
+
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = workDate.ToString("yyyy-MM-dd"), viewMode });
         }
 
         [HttpPost]

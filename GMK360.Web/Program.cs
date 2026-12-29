@@ -857,6 +857,30 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [PendingTemplateId] int NULL;
             IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'HandoffSource') IS NULL
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [HandoffSource] nvarchar(120) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'OperationMode') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [OperationMode] nvarchar(30) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'LinkedVehicleId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedVehicleId] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'LinkedRentalLogId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedRentalLogId] nvarchar(50) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'VehiclePlate') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [VehiclePlate] nvarchar(30) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'MachineType') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [MachineType] nvarchar(100) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'SupplierCompanyName') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [SupplierCompanyName] nvarchar(150) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'SupplierPhone') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [SupplierPhone] nvarchar(40) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'RentalDurationValue') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [RentalDurationValue] decimal(10,2) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'RentalDurationUnit') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [RentalDurationUnit] nvarchar(20) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'RentalUnitRate') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [RentalUnitRate] decimal(18,2) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'LinkedExpenseId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedExpenseId] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'LinkedTimesheetId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedTimesheetId] int NULL;
 
             IF OBJECT_ID(N'dbo.ProgramAgendaSiteObservations', N'U') IS NULL
             BEGIN

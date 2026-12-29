@@ -363,6 +363,40 @@ namespace GMK360.Core.Entities.ProgramAgenda
 
         [MaxLength(120)]
         public string? HandoffSource { get; set; }
+
+        // Araç / Vinç / Loder Kiralama, Acil Yevmiye ve Kasa / Finans Köprüsü
+        [MaxLength(30)]
+        public string? OperationMode { get; set; } // null, "AracKiralama", "AracBulunacak", "AcilYevmiye"
+
+        public int? LinkedVehicleId { get; set; }
+
+        [MaxLength(50)]
+        public string? LinkedRentalLogId { get; set; }
+
+        [MaxLength(30)]
+        public string? VehiclePlate { get; set; }
+
+        [MaxLength(100)]
+        public string? MachineType { get; set; }
+
+        [MaxLength(150)]
+        public string? SupplierCompanyName { get; set; }
+
+        [MaxLength(40)]
+        public string? SupplierPhone { get; set; }
+
+        [Column(TypeName = "decimal(10,2)")]
+        public decimal? RentalDurationValue { get; set; }
+
+        [MaxLength(20)]
+        public string? RentalDurationUnit { get; set; }
+
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? RentalUnitRate { get; set; }
+
+        public int? LinkedExpenseId { get; set; }
+
+        public int? LinkedTimesheetId { get; set; }
     }
 
     /// <summary>

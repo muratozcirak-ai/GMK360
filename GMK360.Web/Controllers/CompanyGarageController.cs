@@ -815,11 +815,14 @@ namespace GMK360.Web.Controllers
             int? projectId,
             string machineCategory,
             string? supplierOrOperator,
+            string? plateNumber,
+            string? supplierPhone,
             string rentalDate,
             string durationType,
             decimal durationValue,
             decimal unitRate,
             decimal totalAmount,
+            string? paymentSource,
             string? workDescription,
             IFormFile? receiptPhoto)
         {
@@ -861,6 +864,9 @@ namespace GMK360.Web.Controllers
                 ProjectName = projName,
                 MachineCategory = string.IsNullOrWhiteSpace(machineCategory) ? "Mobil Vinç" : machineCategory.Trim(),
                 SupplierOrOperator = supplierOrOperator?.Trim() ?? "-",
+                PlateNumber = plateNumber?.Trim().ToUpperInvariant(),
+                SupplierPhone = supplierPhone?.Trim(),
+                PaymentSource = string.IsNullOrWhiteSpace(paymentSource) ? "Proje Kasası" : paymentSource.Trim(),
                 RentalDate = parsedDate,
                 DurationType = string.IsNullOrWhiteSpace(durationType) ? "Saat" : durationType.Trim(),
                 DurationValue = durationValue > 0 ? durationValue : 1,
@@ -898,6 +904,10 @@ namespace GMK360.Web.Controllers
         public string ProjectName { get; set; } = string.Empty;
         public string MachineCategory { get; set; } = string.Empty;
         public string SupplierOrOperator { get; set; } = string.Empty;
+        public string? PlateNumber { get; set; }
+        public string? SupplierPhone { get; set; }
+        public string? PaymentSource { get; set; }
+        public int? LinkedAgendaTaskId { get; set; }
         public DateTime RentalDate { get; set; }
         public string DurationType { get; set; } = "Saat";
         public decimal DurationValue { get; set; }

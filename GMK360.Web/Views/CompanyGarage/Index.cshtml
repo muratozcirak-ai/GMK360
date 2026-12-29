@@ -1013,15 +1013,37 @@
                                                 <i class="bi bi-building me-1"></i>@r.ProjectName
                                             </span>
                                         </td>
-                                        <td><strong class="text-dark">@r.MachineCategory</strong></td>
-                                        <td class="text-secondary small">@r.SupplierOrOperator</td>
+                                        <td>
+                                            <strong class="text-dark">@r.MachineCategory</strong>
+                                            @if (!string.IsNullOrWhiteSpace(r.PlateNumber))
+                                            {
+                                                <span class="badge bg-dark text-warning font-monospace ms-1">@r.PlateNumber</span>
+                                            }
+                                            @if (r.LinkedAgendaTaskId.HasValue)
+                                            {
+                                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary ms-1" style="font-size: 0.65rem;">📅 Ajanda</span>
+                                            }
+                                        </td>
+                                        <td class="text-secondary small">
+                                            @r.SupplierOrOperator
+                                            @if (!string.IsNullOrWhiteSpace(r.SupplierPhone))
+                                            {
+                                                <div class="text-muted" style="font-size: 0.72rem;">📞 @r.SupplierPhone</div>
+                                            }
+                                        </td>
                                         <td class="text-center">
                                             <span class="badge bg-warning bg-opacity-15 text-dark border border-warning rounded-pill px-2.5 py-1 font-monospace">
                                                 @r.DurationValue.ToString("N1") @r.DurationType
                                             </span>
                                         </td>
                                         <td class="text-end font-monospace text-muted small">@(r.UnitRate > 0 ? r.UnitRate.ToString("N2") + " ₺" : "-")</td>
-                                        <td class="text-end font-monospace fw-bold text-danger fs-6">@r.TotalAmount.ToString("N2") ₺</td>
+                                        <td class="text-end font-monospace fw-bold text-danger fs-6">
+                                            @r.TotalAmount.ToString("N2") ₺
+                                            @if (!string.IsNullOrWhiteSpace(r.PaymentSource))
+                                            {
+                                                <div class="text-muted fw-normal" style="font-size: 0.68rem;">💳 @r.PaymentSource</div>
+                                            }
+                                        </td>
                                         <td class="text-muted small">@(string.IsNullOrWhiteSpace(r.WorkDescription) ? "-" : r.WorkDescription)</td>
                                         <td class="text-center pe-3 text-nowrap">
                                             @if (!string.IsNullOrWhiteSpace(r.ReceiptPhotoPath))
@@ -1081,13 +1103,30 @@
                             <option value="Diğer Kiralık Ekipman">⚙️ Diğer Kiralık Araç / Makine</option>
                         </select>
                     </div>
-                    <div class="col-md-7">
+                    <div class="col-md-5">
                         <label class="form-label fw-bold small">Kiralanan Firma / Operatör Adı</label>
                         <input type="text" name="supplierOrOperator" class="form-control" placeholder="Örn: Özkan Vinç / Hasan Usta" />
                     </div>
-                    <div class="col-md-5">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">Plaka / Makine Kodu</label>
+                        <input type="text" name="plateNumber" class="form-control text-uppercase font-monospace" placeholder="Örn: 34 VNC 01" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small">Telefon</label>
+                        <input type="text" name="supplierPhone" class="form-control" placeholder="0532..." />
+                    </div>
+                    <div class="col-md-6">
                         <label class="form-label fw-bold small">Kiralama Tarihi <span class="text-danger">*</span></label>
                         <input type="date" name="rentalDate" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">Ödeme Kasası</label>
+                        <select name="paymentSource" class="form-select">
+                            <option value="Proje Kasası">🏗️ Proje Kasası</option>
+                            <option value="Şirket Kasası">🏢 Şirket Kasası</option>
+                            <option value="Banka">🏦 Banka / Havale</option>
+                            <option value="Ödeme Talimatı">⏳ Patron Ödeme Talimatı</option>
+                        </select>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-bold small">Süre Birimi</label>
