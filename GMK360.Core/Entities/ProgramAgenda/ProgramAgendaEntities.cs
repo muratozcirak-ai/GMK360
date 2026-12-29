@@ -397,6 +397,20 @@ namespace GMK360.Core.Entities.ProgramAgenda
         public int? LinkedExpenseId { get; set; }
 
         public int? LinkedTimesheetId { get; set; }
+
+        // Taşeron Kişi Sayısı, Acil Alım / Fiş, Mal Kabul İrsaliye & Hurda Geliri
+        public int? WorkerCount { get; set; }
+
+        [MaxLength(60)]
+        public string? PurchaseCategory { get; set; }
+
+        [MaxLength(60)]
+        public string? DocumentNumber { get; set; }
+
+        public int? LinkedReceiptId { get; set; }
+
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? IncomeAmount { get; set; }
     }
 
     /// <summary>

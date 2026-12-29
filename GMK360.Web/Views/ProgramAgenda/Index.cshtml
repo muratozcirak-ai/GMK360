@@ -63,6 +63,11 @@
     int absenceAlertCount = dayTasks.Count(t => t.Status == "Bekliyor" && t.DispatchStatus == "Gelemeyecek");
     int delayedAlertCount = dayTasks.Count(t => t.Status == "Bekliyor" && (t.DispatchStatus == "Uzadi" || t.IsOvertime));
     decimal dayCost = dayTasks.Where(t => t.CostAmount.HasValue).Sum(t => t.CostAmount!.Value);
+    decimal dayPaidOut = dayTasks.Where(t => t.CostAmount.HasValue && t.PaymentStatus == "Odendi").Sum(t => t.CostAmount!.Value);
+    decimal dayPendingPay = dayTasks.Where(t => t.CostAmount.HasValue && t.PaymentStatus != "Odendi").Sum(t => t.CostAmount!.Value);
+    decimal daySalvageIncome = dayTasks.Where(t => t.IncomeAmount.HasValue).Sum(t => t.IncomeAmount!.Value);
+    int daySiteCrewCount = dayTasks.Sum(t => t.WorkerCount ?? (t.OperationMode == "AcilYevmiye" ? 1 : 0));
+    int dayMachineCount = dayTasks.Count(t => t.OperationMode == "AracKiralama" || t.LinkedVehicleId.HasValue || !string.IsNullOrWhiteSpace(t.LinkedRentalLogId));
     decimal totalPendingPaymentCost = allTasks.Where(t => t.CostAmount.HasValue && t.PaymentStatus == "OnayBekliyor").Sum(t => t.CostAmount!.Value);
 
     string AgendaUrl(string? d = null, string? vm = null, string? tabName = null, int? tplId = null, bool includeDate = true, bool includeRef = true, string? roleOverride = null, string? workerFilterOverride = null)
@@ -119,7 +124,9 @@
     async Task RenderTaskDetailDrawer(ProgramAgendaTask tk, bool isMaterialHint)
     {
         bool hasVehicleOrLabor = tk.OperationMode == "AracKiralama" || tk.OperationMode == "AracBulunacak"
-            || tk.OperationMode == "AcilYevmiye" || tk.CostAmount.HasValue || tk.LinkedTimesheetId.HasValue;
+            || tk.OperationMode == "AcilYevmiye" || tk.OperationMode == "AcilAlim" || tk.OperationMode == "HurdaGeliri"
+            || tk.CostAmount.HasValue || tk.IncomeAmount.HasValue || tk.LinkedTimesheetId.HasValue
+            || tk.LinkedReceiptId.HasValue || tk.WorkerCount.HasValue;
         bool openByDefault = (isMaterialHint && tk.Status == "Bekliyor" && materialSnapshot != null)
             || (tk.OperationMode == "AracBulunacak" && tk.Status == "Bekliyor");
         <div id="taskDetailDrawer_@tk.Id" class="collapse @(openByDefault ? "show" : "") mt-2 pt-2 border-top w-100" style="font-size: 0.78rem;">
@@ -166,6 +173,26 @@
                             {
                                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill">👷 Puantaj &amp; Yevmiye Kaydı Bağlı</span>
                             }
+                            @if (tk.WorkerCount.HasValue && tk.WorkerCount.Value > 0)
+                            {
+                                <span class="badge bg-secondary bg-opacity-10 text-dark border rounded-pill">👥 Sahada @tk.WorkerCount.Value Kişi</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(tk.PurchaseCategory))
+                            {
+                                <span class="badge bg-light text-dark border rounded-pill">🏷️ @tk.PurchaseCategory</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(tk.DocumentNumber))
+                            {
+                                <span class="badge bg-light text-dark border rounded-pill">🧾 Fiş/İrs: #@tk.DocumentNumber</span>
+                            }
+                            @if (tk.LinkedReceiptId.HasValue)
+                            {
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill">🚚 İrsaliye &amp; Stok Onaylı</span>
+                            }
+                            @if (tk.IncomeAmount.HasValue && tk.IncomeAmount.Value > 0)
+                            {
+                                <span class="badge bg-success text-white rounded-pill">♻️ +@tk.IncomeAmount.Value.ToString("N2") ₺ Hurda Geliri • 💳 @PaymentSourceLabel(tk.CostType)</span>
+                            }
                             @if (tk.CostAmount.HasValue && tk.CostAmount.Value > 0)
                             {
                                 <span class="badge @(tk.PaymentStatus == "Odendi" ? "bg-success text-white" : "bg-warning text-dark") rounded-pill">
@@ -198,7 +225,58 @@
                                     🚜 Şirket Garajı ↗
                                 </a>
                             }
+                            @if (canManageDiary && !tk.LinkedReceiptId.HasValue && (isMaterialHint || tk.Title.ToLowerInvariant().Contains("beton") || tk.Title.ToLowerInvariant().Contains("demir") || tk.Title.ToLowerInvariant().Contains("mıcır") || tk.Title.ToLowerInvariant().Contains("kum") || tk.Title.ToLowerInvariant().Contains("tuğla")))
+                            {
+                                <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;"
+                                        data-bs-toggle="collapse" data-bs-target="#receiptBox_@tk.Id">
+                                    🚚 İrsaliye / Mal Kabul Gir
+                                </button>
+                            }
                         </div>
+                    </div>
+                }
+
+                @if (canManageDiary && !tk.LinkedReceiptId.HasValue && (isMaterialHint || tk.Title.ToLowerInvariant().Contains("beton") || tk.Title.ToLowerInvariant().Contains("demir") || tk.Title.ToLowerInvariant().Contains("mıcır") || tk.Title.ToLowerInvariant().Contains("kum") || tk.Title.ToLowerInvariant().Contains("tuğla")))
+                {
+                    <div id="receiptBox_@tk.Id" class="collapse p-2 rounded-3 bg-info bg-opacity-10 border border-info">
+                        <div class="fw-bold text-dark small mb-1.5" style="font-size: 0.74rem;">🚚 Sahaya İnen Malzeme İrsaliyesi &amp; Stok Kabulü</div>
+                        <form method="post" action="/ProgramAgenda/RecordMaterialReceipt" enctype="multipart/form-data" class="row g-1.5 align-items-center m-0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="taskId" value="@tk.Id" />
+                            <input type="hidden" name="workDate" value="@viewDayStr" />
+                            <input type="hidden" name="module" value="@activeModule" />
+                            <input type="hidden" name="referenceId" value="@selectedRefId" />
+                            <input type="hidden" name="selectedDate" value="@viewDayStr" />
+                            <input type="hidden" name="viewMode" value="@viewMode" />
+                            <div class="col-md-3">
+                                <input type="text" name="itemName" class="form-control form-control-sm" value="@tk.Title" placeholder="Malzeme adı *" required />
+                            </div>
+                            <div class="col-4 col-md-1">
+                                <input type="number" step="0.1" min="0.1" name="quantity" class="form-control form-control-sm" placeholder="Miktar" required />
+                            </div>
+                            <div class="col-4 col-md-1">
+                                <select name="unit" class="form-select form-select-sm px-1">
+                                    <option value="Adet">Adet</option>
+                                    <option value="Ton">Ton</option>
+                                    <option value="m³">m³</option>
+                                    <option value="m²">m²</option>
+                                    <option value="Top">Top</option>
+                                    <option value="Torba">Torba</option>
+                                </select>
+                            </div>
+                            <div class="col-4 col-md-2">
+                                <input type="text" name="documentNumber" class="form-control form-control-sm" placeholder="İrsaliye No" />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <input type="text" name="supplierName" class="form-control form-control-sm" placeholder="Tedarikçi Firma" />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <input type="file" name="irsaliyePhoto" accept="image/*" capture="environment" class="form-control form-control-sm" title="İrsaliye Fotoğrafı" />
+                            </div>
+                            <div class="col-md-1 d-grid">
+                                <button type="submit" class="btn btn-sm btn-primary fw-bold px-2">Onayla</button>
+                            </div>
+                        </form>
                     </div>
                 }
 
@@ -877,6 +955,10 @@
                                         onclick="openEmergencyLaborModal('@viewDayStr', '', false)">
                                     👷 Acil Yevmiye &amp; Kasa
                                 </button>
+                                <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.72rem;"
+                                        onclick="openUrgentPurchaseModal('@viewDayStr', '', false, 'AcilAlim')">
+                                    🛒 Acil Alım / ♻️ Hurda
+                                </button>
                             }
                             @if (canManageDiary && futureRuleQueue.Count > 0)
                             {
@@ -1112,6 +1194,88 @@
                 }
                 else
                 {
+                    @if (canManageDiary)
+                    {
+                        var cashDayItems = dayTasks.Where(t => (t.CostAmount ?? 0) > 0 || (t.IncomeAmount ?? 0) > 0 || t.OperationMode == "AcilAlim" || t.OperationMode == "HurdaGeliri" || t.OperationMode == "AcilYevmiye" || t.OperationMode == "AracKiralama").ToList();
+                        int doneTodayCnt = dayTasks.Count(t => t.Status == "Tamamlandi" || t.Status == "Olumlu" || t.Status == "MazeretleGecildi");
+                        int pendingTodayCnt = dayTasks.Count - doneTodayCnt;
+                        <div class="card border-0 shadow-xs rounded-4 bg-white mb-2 overflow-hidden">
+                            <div class="px-3 py-1.5 d-flex flex-wrap justify-content-between align-items-center gap-2 small bg-light bg-opacity-75">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="fw-bold text-dark">📊 @viewDay.ToString("dd MMM") Saha Özeti:</span>
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill">✓ @doneTodayCnt Bitti</span>
+                                    <span class="badge bg-secondary bg-opacity-10 text-dark border rounded-pill">⏳ @pendingTodayCnt Bekliyor</span>
+                                    @if (daySiteCrewCount > 0)
+                                    {
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill">👷 Sahada @daySiteCrewCount Kişi</span>
+                                    }
+                                    @if (dayMachineCount > 0)
+                                    {
+                                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning rounded-pill">🚜 @dayMachineCount Makine</span>
+                                    }
+                                    @if (dayPaidOut > 0)
+                                    {
+                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger rounded-pill">💸 Kasa Çıkışı: @dayPaidOut.ToString("N2") ₺</span>
+                                    }
+                                    @if (dayPendingPay > 0)
+                                    {
+                                        <span class="badge bg-warning text-dark rounded-pill">🧾 Veresiye/Bekleyen: @dayPendingPay.ToString("N2") ₺</span>
+                                    }
+                                    @if (daySalvageIncome > 0)
+                                    {
+                                        <span class="badge bg-success text-white rounded-pill">♻️ Hurda Geliri: +@daySalvageIncome.ToString("N2") ₺</span>
+                                    }
+                                </div>
+                                <div class="d-flex align-items-center gap-1.5">
+                                    @if (cashDayItems.Any())
+                                    {
+                                        <button type="button" class="btn btn-xs btn-outline-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;"
+                                                data-bs-toggle="collapse" data-bs-target="#dailyCashSlipCollapse">
+                                            🧾 Günün Fişleri (@cashDayItems.Count)
+                                        </button>
+                                    }
+                                    <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;"
+                                            onclick="copyDailyBriefingReport(this)">
+                                        📲 Gün Sonu Özeti Kopyala
+                                    </button>
+                                </div>
+                            </div>
+                            @if (cashDayItems.Any())
+                            {
+                                <div id="dailyCashSlipCollapse" class="collapse border-top px-3 py-2 bg-white">
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-borderless align-middle mb-0 small" style="font-size: 0.74rem;">
+                                            <thead class="text-muted border-bottom">
+                                                <tr>
+                                                    <th>İş / Kalem</th>
+                                                    <th>Firma / Kişi</th>
+                                                    <th>Tür / Belge</th>
+                                                    <th>Kasa / Durum</th>
+                                                    <th class="text-end">Tutar</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var ci in cashDayItems)
+                                                {
+                                                    bool isInc = (ci.IncomeAmount ?? 0) > 0;
+                                                    decimal amt = isInc ? ci.IncomeAmount!.Value : (ci.CostAmount ?? 0);
+                                                    <tr>
+                                                        <td class="fw-semibold text-dark">@ci.Title</td>
+                                                        <td class="text-muted">@(ci.SupplierCompanyName ?? ci.AssignedPersonOrTeam ?? "-")</td>
+                                                        <td class="text-muted">@(ci.PurchaseCategory ?? ci.OperationMode ?? "-") @(!string.IsNullOrWhiteSpace(ci.DocumentNumber) ? $"(#{ci.DocumentNumber})" : "")</td>
+                                                        <td><span class="badge @(isInc || ci.PaymentStatus == "Odendi" ? "bg-success" : "bg-warning text-dark") rounded-pill" style="font-size: 0.64rem;">@PaymentSourceLabel(ci.CostType) • @(isInc ? "Gelir" : (ci.PaymentStatus == "Odendi" ? "Ödendi" : "Bekliyor"))</span></td>
+                                                        <td class="text-end fw-bold @(isInc ? "text-success" : "text-danger")">@(isInc ? "+" : "-")@amt.ToString("N2") ₺</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            }
+                            <textarea id="dailyBriefingPlainText" class="d-none">@($"📅 {(string.IsNullOrWhiteSpace(selectedProjectName) ? "Şantiye Defteri" : selectedProjectName)} — {viewDay:dd.MM.yyyy dddd} Gün Sonu Özeti\n✅ Tamamlanan: {doneTodayCnt} iş | ⏳ Bekleyen/Devreden: {pendingTodayCnt} iş\n👷 Sahada Kişi: {daySiteCrewCount} | 🚜 Makine: {dayMachineCount}\n💸 Kasa Çıkışı: {dayPaidOut:N2} TL | 🧾 Veresiye/Bekleyen: {dayPendingPay:N2} TL | ♻️ Hurda Geliri: +{daySalvageIncome:N2} TL\n--- Günün Kalemleri ---\n" + string.Join("\n", dayTasks.Select(t => $"• [{(t.Status == "Tamamlandi" || t.Status == "Olumlu" ? "BİTTİ" : "BEKLİYOR")}] {(!string.IsNullOrWhiteSpace(t.ScheduledTime) ? t.ScheduledTime + " " : "")}{t.Title}{(!string.IsNullOrWhiteSpace(t.AssignedPersonOrTeam) ? $" ({t.AssignedPersonOrTeam})" : "")}{(t.CostAmount > 0 ? $" — {t.CostAmount:N2} TL" : "")}{(t.IncomeAmount > 0 ? $" — +{t.IncomeAmount:N2} TL Gelir" : "")}")))</textarea>
+                        </div>
+                    }
+
                     <!-- ======================================================= -->
                     <!-- GÜNLÜK SAATLİ + SATIR İÇİ İŞLEMLİ AJANDA                -->
                     <!-- ======================================================= -->
@@ -2042,24 +2206,31 @@
                         <div class="col-6 col-md-2">
                             <input type="text" name="rootCauseNote" class="form-control form-control-sm" placeholder="Sipariş / miktar / sebep..." />
                         </div>
+                        <div class="col-6 col-md-1">
+                            <input type="number" min="1" name="workerCount" class="form-control form-control-sm" placeholder="Kişi #" title="Sahadaki taşeron/ekip kişi sayısı" />
+                        </div>
                         <div class="col-6 col-md-2">
                             <div class="form-check m-0">
                                 <input class="form-check-input" type="checkbox" name="sendToMeeting" value="true" id="iqSendMeeting" />
-                                <label class="form-check-label small fw-bold text-warning-emphasis" for="iqSendMeeting" style="font-size: 0.70rem;">🏛️ Karar Masasına da aç</label>
+                                <label class="form-check-label small fw-bold text-warning-emphasis" for="iqSendMeeting" style="font-size: 0.70rem;">🏛️ Karar Masası</label>
                             </div>
                         </div>
                     </div>
                 </div>
                 <div class="mt-1.5 pt-1 border-top d-flex flex-wrap justify-content-between align-items-center gap-1.5">
-                    <span class="text-muted" style="font-size: 0.68rem;">Bu saat dilimine iş makinesi veya günlük yevmiyeci + kasa ödemesi bağlamak için:</span>
+                    <span class="text-muted" style="font-size: 0.68rem;">Bu saat dilimine iş makinesi, acil alım fişi veya günlük yevmiyeci bağlamak için:</span>
                     <div class="d-flex gap-1.5 flex-wrap">
                         <button type="button" class="btn btn-xs btn-warning text-dark rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;"
                                 onclick="openVehicleOpFromInline(this)">
-                            🚜 Bu Saate Araç / Loder / Vinç Çağır
+                            🚜 Araç / Vinç Çağır
                         </button>
                         <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;"
                                 onclick="openEmergencyLaborFromInline(this)">
-                            👷 Bu Saate Acil Yevmiyeci + Kasa
+                            👷 Acil Yevmiye + Kasa
+                        </button>
+                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.68rem;"
+                                onclick="openUrgentPurchaseFromInline(this)">
+                            🛒 Acil Alım / ♻️ Hurda
                         </button>
                     </div>
                 </div>
@@ -2940,6 +3111,124 @@
         </div>
     </div>
 
+    <!-- 3. ACİL ALIM / NALBUR / MAZOT / YEMEK FİŞİ & HURDA GELİRİ MODALI -->
+    <div class="modal fade" id="urgentPurchaseModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                <form method="post" action="/ProgramAgenda/RecordUrgentPurchaseOrSalvage" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="referenceId" value="@selectedRefId" />
+                    <input type="hidden" name="targetModule" value="@(activeModule == "all" ? "Santiye" : activeModule)" />
+                    <input type="hidden" name="viewMode" value="@viewMode" />
+                    <input type="hidden" name="entryType" id="upEntryTypeInput" value="AcilAlim" />
+
+                    <div class="modal-header bg-primary text-white py-2.5 px-3">
+                        <h6 class="modal-title fw-bold mb-0">🛒 Acil Alım Fişi &amp; ♻️ Hurda Geliri</h6>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <div class="btn-group w-100 mb-2.5" role="group">
+                            <button type="button" class="btn btn-sm fw-bold up-type-btn btn-primary text-white" data-type="AcilAlim" onclick="switchUrgentEntryType('AcilAlim')">
+                                🛒 Acil Alım / Masraf Fişi (-)
+                            </button>
+                            <button type="button" class="btn btn-sm fw-bold up-type-btn btn-outline-secondary" data-type="HurdaGeliri" onclick="switchUrgentEntryType('HurdaGeliri')">
+                                ♻️ Hurda / Çıkan Malzeme Satışı (+)
+                            </button>
+                        </div>
+
+                        <div id="upQuickChipsWrap" class="d-flex flex-wrap gap-1 mb-2">
+                            <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5" style="font-size: 0.68rem;" onclick="applyQuickPurchaseChip('Naylon / Örtü / Sarf', 'İnşaat Naylonu', 'Top', 'Sarf')">🧻 Naylon</button>
+                            <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5" style="font-size: 0.68rem;" onclick="applyQuickPurchaseChip('Hırdavat / Sarf', 'Hırdavat / Sarf Malzeme', 'Adet', 'Sarf')">🧰 Hırdavat</button>
+                            <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5" style="font-size: 0.68rem;" onclick="applyQuickPurchaseChip('Mazot / Akaryakıt', 'Makine / Jeneratör Mazotu', 'Lt', 'Sarf')">⛽ Mazot</button>
+                            <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5" style="font-size: 0.68rem;" onclick="applyQuickPurchaseChip('Yemek / Kumanya / Su', 'Ekip Yemek & Su İaşe', 'Kişi', 'Sarf')">🍲 Yemek/Su</button>
+                            <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-0.5" style="font-size: 0.68rem;" onclick="applyQuickPurchaseChip('El Aleti / Demirbaş', 'Şantiye El Aleti / Ekipman', 'Adet', 'Demirbas')">🛠️ Demirbaş</button>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-5">
+                                <label class="form-label fw-bold small mb-0.5">Tarih</label>
+                                <input type="date" name="workDate" id="upWorkDate" value="@viewDayStr" class="form-control form-control-sm fw-bold" required />
+                            </div>
+                            <div class="col-3">
+                                <label class="form-label fw-bold small mb-0.5">Saat</label>
+                                <input type="time" name="scheduledTime" id="upWorkTime" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-4 d-flex align-items-end pb-1">
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" name="isUnscheduled" value="true" id="upUnschedChk" />
+                                    <label class="form-check-label small" for="upUnschedChk">📌 Tarihsiz</label>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small mb-0.5">Kategori</label>
+                                <input type="text" name="purchaseCategory" id="upCategory" class="form-control form-control-sm" value="Naylon / Örtü / Sarf" />
+                            </div>
+                            <div class="col-md-6 up-expense-only">
+                                <label class="form-label fw-bold small mb-0.5">Stok Türü</label>
+                                <select name="itemClass" id="upItemClass" class="form-select form-select-sm">
+                                    <option value="Sarf">Tüketim / Sarf (Doğrudan Masraf)</option>
+                                    <option value="Demirbas">Demirbaş / Alet (Şantiye Depoya da Ekle)</option>
+                                </select>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-bold small mb-0.5" id="upItemNameLbl">Alınan Malzeme / İş Açıklaması *</label>
+                                <input type="text" name="itemName" id="upItemName" class="form-control form-control-sm fw-semibold" placeholder="Örn: Kalın Şeffaf Naylon, Hurda Demir..." required />
+                            </div>
+
+                            <div class="col-4">
+                                <label class="form-label fw-bold small mb-0.5">Miktar</label>
+                                <input type="number" step="0.1" min="0.1" name="quantity" value="1" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label fw-bold small mb-0.5">Birim</label>
+                                <input type="text" name="unit" id="upUnit" list="upUnitList" value="Top" class="form-control form-control-sm" />
+                                <datalist id="upUnitList">
+                                    <option value="Top" /><option value="Adet" /><option value="Kg" /><option value="Ton" /><option value="Lt" /><option value="m²" /><option value="Kutu" /><option value="Kişi" />
+                                </datalist>
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label fw-bold small mb-0.5">Toplam Tutar (₺) *</label>
+                                <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm fw-bold" placeholder="Örn: 1450" required />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small mb-0.5" id="upSupplierLbl">Nalbur / Tedarikçi / Alan Kişi</label>
+                                <input type="text" name="supplierName" class="form-control form-control-sm" placeholder="Örn: Yıldız Nalbur / Hurdacı Ali" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small mb-0.5">Ödeme Kasası / Durum</label>
+                                <select name="costType" id="upCostType" class="form-select form-select-sm fw-semibold">
+                                    <option value="ProjeKasasi">Şantiye / Proje Kasası</option>
+                                    <option value="SirketKasasi">Merkez Şirket Kasası</option>
+                                    <option value="Banka">Banka / Havale</option>
+                                    <option value="Veresiye" class="up-expense-only">Veresiye / Ay Sonu Ödenecek</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold small mb-0.5">Fiş / Fatura No</label>
+                                <input type="text" name="receiptNo" class="form-control form-control-sm" placeholder="Opsiyonel..." />
+                            </div>
+                            <div class="col-md-7">
+                                <label class="form-label fw-bold small mb-0.5">📷 Fiş / Makbuz / Malzeme Fotosu</label>
+                                <input type="file" name="receiptPhoto" accept="image/*" capture="environment" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-12">
+                                <input type="text" name="taskNote" class="form-control form-control-sm" placeholder="Varsa kısa açıklama notu..." />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light py-2 px-3">
+                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
+                        <button type="submit" id="upSubmitBtn" class="btn btn-sm btn-primary rounded-pill px-4 fw-bold">🛒 Fişi Ajandaya &amp; Kasaya İşle</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- USTA / ŞEF GÖREV BİTİRME & FOTOĞRAF MODALI -->
     <div class="modal fade" id="workerCompleteModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -2984,7 +3273,11 @@
                                     <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Toplam Tutar (₺)</label>
                                     <input type="number" step="0.01" min="0" name="costAmount" id="wcCostAmount" class="form-control form-control-sm" placeholder="0" />
                                 </div>
-                                <div class="col-6">
+                                <div class="col-4">
+                                    <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Sahada Kişi Sayısı</label>
+                                    <input type="number" min="0" name="workerCount" id="wcWorkerCount" class="form-control form-control-sm" placeholder="Opsiyonel" />
+                                </div>
+                                <div class="col-4">
                                     <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Kasa / Ödeme</label>
                                     <select name="costType" id="wcCostType" class="form-select form-select-sm">
                                         <option value="ProjeKasasi">Şantiye / Proje Kasası</option>
@@ -2993,7 +3286,7 @@
                                         <option value="OdemeTalimati">Ödeme Talimatı (Vadeli)</option>
                                     </select>
                                 </div>
-                                <div class="col-6">
+                                <div class="col-4">
                                     <label class="form-label small mb-0 text-muted" style="font-size: 0.68rem;">Ödenen Kişi/Firma</label>
                                     <input type="text" name="paymentRecipient" class="form-control form-control-sm" placeholder="Opsiyonel..." />
                                 </div>
@@ -3625,6 +3918,83 @@
         var pInp = document.getElementById("elProfession");
         if (wInp) wInp.value = opt.value;
         if (pInp && opt.dataset.prof) pInp.value = opt.dataset.prof;
+    }
+
+    function openUrgentPurchaseModal(dateStr, timeStr, isUnsched, entryType) {
+        var dInp = document.getElementById("upWorkDate");
+        var tInp = document.getElementById("upWorkTime");
+        var uChk = document.getElementById("upUnschedChk");
+        if (dInp && dateStr) dInp.value = dateStr;
+        if (tInp) tInp.value = timeStr || "";
+        if (uChk) uChk.checked = !!isUnsched;
+        switchUrgentEntryType(entryType || "AcilAlim");
+
+        var el = document.getElementById("urgentPurchaseModal");
+        if (el && window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(el).show();
+        }
+    }
+
+    function openUrgentPurchaseFromInline(btnEl) {
+        var form = btnEl.closest("form");
+        var d = form?.querySelector(".iq-due-date")?.value || "@viewDayStr";
+        var t = form?.querySelector(".iq-time")?.value || "";
+        var u = !!form?.querySelector("input[name='isUnscheduled']")?.checked;
+        openUrgentPurchaseModal(d, t, u, "AcilAlim");
+    }
+
+    function switchUrgentEntryType(entryType) {
+        var inp = document.getElementById("upEntryTypeInput");
+        if (inp) inp.value = entryType;
+        var isSalvage = (entryType === "HurdaGeliri");
+        document.querySelectorAll(".up-type-btn").forEach(function (btn) {
+            var t = btn.getAttribute("data-type");
+            var active = t === entryType;
+            btn.className = "btn btn-sm fw-bold up-type-btn " + (active ? (isSalvage ? "btn-success text-white" : "btn-primary text-white") : "btn-outline-secondary");
+        });
+        document.getElementById("upQuickChipsWrap")?.classList.toggle("d-none", isSalvage);
+        document.querySelectorAll(".up-expense-only").forEach(function (el) {
+            el.classList.toggle("d-none", isSalvage);
+        });
+        var catInp = document.getElementById("upCategory");
+        var itemLbl = document.getElementById("upItemNameLbl");
+        var supLbl = document.getElementById("upSupplierLbl");
+        var subBtn = document.getElementById("upSubmitBtn");
+        if (catInp && isSalvage && catInp.value.indexOf("Naylon") !== -1) catInp.value = "Yapısal Hurda / Çıkan Malzeme";
+        if (catInp && !isSalvage && catInp.value.indexOf("Hurda") !== -1) catInp.value = "Naylon / Örtü / Sarf";
+        if (itemLbl) itemLbl.textContent = isSalvage ? "Satılan Hurda / Çıkan Malzeme *" : "Alınan Malzeme / İş Açıklaması *";
+        if (supLbl) supLbl.textContent = isSalvage ? "Alan Hurdacı / Alıcı Firma" : "Nalbur / Tedarikçi";
+        if (subBtn) {
+            subBtn.className = "btn btn-sm rounded-pill px-4 fw-bold " + (isSalvage ? "btn-success text-white" : "btn-primary text-white");
+            subBtn.textContent = isSalvage ? "♻️ Hurda Gelirini Kasaya İşle (+)" : "🛒 Fişi Ajandaya & Kasaya İşle";
+        }
+    }
+
+    function applyQuickPurchaseChip(cat, name, unit, itemClass) {
+        if (document.getElementById("upCategory")) document.getElementById("upCategory").value = cat;
+        if (document.getElementById("upItemName")) document.getElementById("upItemName").value = name;
+        if (document.getElementById("upUnit")) document.getElementById("upUnit").value = unit;
+        if (document.getElementById("upItemClass")) document.getElementById("upItemClass").value = itemClass;
+    }
+
+    function copyDailyBriefingReport(btnEl) {
+        var txt = document.getElementById("dailyBriefingPlainText")?.value || "";
+        if (!txt) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(txt).then(function () {
+                var orig = btnEl.innerHTML;
+                btnEl.innerHTML = "✅ Kopyalandı!";
+                btnEl.classList.remove("btn-outline-primary");
+                btnEl.classList.add("btn-success", "text-white");
+                setTimeout(function () {
+                    btnEl.innerHTML = orig;
+                    btnEl.classList.remove("btn-success", "text-white");
+                    btnEl.classList.add("btn-outline-primary");
+                }, 2000);
+            });
+        } else {
+            prompt("WhatsApp / Defter Kapanış Özeti (Kopyalayın):", txt);
+        }
     }
 
     function submitNegativeOutcome(taskId, taskTitle) {

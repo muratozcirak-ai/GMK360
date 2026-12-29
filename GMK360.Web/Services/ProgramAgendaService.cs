@@ -231,7 +231,8 @@ namespace GMK360.Web.Services
             string? costType,
             string? paymentRecipient,
             decimal? rentalDurationValue = null,
-            decimal? rentalUnitRate = null)
+            decimal? rentalUnitRate = null,
+            int? workerCount = null)
         {
             var triggered = new List<ProgramAgendaTask>();
 
@@ -245,6 +246,7 @@ namespace GMK360.Web.Services
             if (resultNote != null) task.ResultNote = resultNote.Trim();
             if (!string.IsNullOrWhiteSpace(beforePhotoPath)) task.BeforePhotoPath = beforePhotoPath;
             if (!string.IsNullOrWhiteSpace(afterPhotoPath)) task.AfterPhotoPath = afterPhotoPath;
+            if (workerCount.HasValue && workerCount.Value > 0) task.WorkerCount = workerCount.Value;
 
             if (rentalDurationValue.HasValue && rentalDurationValue.Value > 0)
                 task.RentalDurationValue = rentalDurationValue.Value;
@@ -506,7 +508,8 @@ namespace GMK360.Web.Services
             int? assignedTargetId = null,
             string? taskNote = null,
             string? beforePhotoPath = null,
-            bool isUnscheduled = false)
+            bool isUnscheduled = false,
+            int? workerCount = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             string? cleanTime = isUnscheduled ? null : NormalizeTime(scheduledTime);
@@ -540,8 +543,9 @@ namespace GMK360.Web.Services
                 {
                     string normalizedCostType = string.IsNullOrWhiteSpace(costType) ? "Yok" : costType.Trim();
                     decimal? cleanCost = (costAmount.HasValue && costAmount.Value > 0) ? costAmount.Value : null;
+                    bool isPaidDirect = normalizedCostType == "SahaKasasi" || normalizedCostType == "ProjeKasasi" || normalizedCostType == "SirketKasasi" || normalizedCostType == "Banka";
                     string? paymentStatus = cleanCost.HasValue
-                        ? (normalizedCostType == "OdemeTalimati" ? "OnayBekliyor" : (normalizedCostType == "SahaKasasi" ? "Odendi" : "Bekliyor"))
+                        ? (normalizedCostType == "OdemeTalimati" ? "OnayBekliyor" : (isPaidDirect ? "Odendi" : "Bekliyor"))
                         : null;
 
                     var mainTask = ev.Tasks.FirstOrDefault(t => t.OffsetDays == 0);
@@ -600,6 +604,7 @@ namespace GMK360.Web.Services
                         mainTask.PaymentRecipient = paymentRecipient?.Trim();
                         mainTask.PaymentStatus = paymentStatus;
                     }
+                    if (workerCount.HasValue && workerCount.Value > 0) mainTask.WorkerCount = workerCount.Value;
 
                     await _context.SaveChangesAsync();
                     int backgroundCount = ev.Tasks.Count(t => t.Id != mainTask.Id);
@@ -612,7 +617,7 @@ namespace GMK360.Web.Services
                 assignedRoleName, assignedPersonOrTeam, teamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
                 cleanTime, sortOrder, reminderMinutesBefore, assignedTargetType, assignedTargetId, taskNote, beforePhotoPath,
-                isUnscheduled, isUnscheduled ? matchedTpl?.Id : null, null);
+                isUnscheduled, isUnscheduled ? matchedTpl?.Id : null, null, workerCount);
 
             return (false, null, 0, adhocTask);
         }
@@ -643,7 +648,8 @@ namespace GMK360.Web.Services
             string? beforePhotoPath = null,
             bool isUnscheduled = false,
             int? pendingTemplateId = null,
-            string? handoffSource = null)
+            string? handoffSource = null,
+            int? workerCount = null)
         {
             string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
             var targetDay = dueDate.Date;
@@ -697,8 +703,9 @@ namespace GMK360.Web.Services
 
             string normalizedCostType = string.IsNullOrWhiteSpace(costType) ? "Yok" : costType.Trim();
             decimal? cleanCost = (costAmount.HasValue && costAmount.Value > 0) ? costAmount.Value : null;
+            bool isPaidDirect = normalizedCostType == "SahaKasasi" || normalizedCostType == "ProjeKasasi" || normalizedCostType == "SirketKasasi" || normalizedCostType == "Banka";
             string? paymentStatus = cleanCost.HasValue
-                ? (normalizedCostType == "OdemeTalimati" ? "OnayBekliyor" : (normalizedCostType == "SahaKasasi" ? "Odendi" : "Bekliyor"))
+                ? (normalizedCostType == "OdemeTalimati" ? "OnayBekliyor" : (isPaidDirect ? "Odendi" : "Bekliyor"))
                 : null;
 
             var tk = new ProgramAgendaTask
@@ -733,6 +740,7 @@ namespace GMK360.Web.Services
                 IsUnscheduled = isUnscheduled,
                 PendingTemplateId = pendingTemplateId,
                 HandoffSource = string.IsNullOrWhiteSpace(handoffSource) ? null : handoffSource.Trim(),
+                WorkerCount = (workerCount.HasValue && workerCount.Value > 0) ? workerCount.Value : null,
                 Status = "Bekliyor",
                 IsAutoTriggeredByRule = false,
                 CreatedAt = DateTime.UtcNow
@@ -1368,6 +1376,347 @@ namespace GMK360.Web.Services
 
             await _context.SaveChangesAsync();
             return (true, $"👷 '{worker.FullName}' yevmiye/puantaja eklendi, görev ajandaya yazıldı{(paidToday > 0 ? $" ve {paidToday:N2} ₺ ({ResolveKasaDisplay(cleanKasa)}) gideri işlendi" : "")}.", tk);
+        }
+
+        private async Task<(Warehouse Warehouse, MaterialCatalog Catalog)> EnsureWarehouseAndCatalogAsync(
+            int agencyId,
+            int? projectId,
+            string? projectName,
+            string itemName,
+            InventoryItemType itemType,
+            string unit)
+        {
+            var warehouse = projectId.HasValue && projectId.Value > 0
+                ? await _context.Warehouses.FirstOrDefaultAsync(w => !w.IsDeleted && w.AgencyId == agencyId && w.ConstructionProjectId == projectId.Value)
+                : null;
+
+            if (warehouse == null)
+            {
+                warehouse = await _context.Warehouses
+                    .FirstOrDefaultAsync(w => !w.IsDeleted && w.AgencyId == agencyId && w.Type == WarehouseType.Merkez);
+            }
+
+            if (warehouse == null)
+            {
+                warehouse = new Warehouse
+                {
+                    AgencyId = agencyId,
+                    ConstructionProjectId = (projectId.HasValue && projectId.Value > 0) ? projectId.Value : null,
+                    Name = !string.IsNullOrWhiteSpace(projectName) ? $"{projectName.Trim()} Şantiye Deposu" : "Merkez Şantiye Deposu",
+                    Type = (projectId.HasValue && projectId.Value > 0) ? WarehouseType.Santiye : WarehouseType.Merkez,
+                    Address = "Şantiye Sahası",
+                    Description = "Ajanda mal kabul ve acil demirbaş işlemleri tarafından otomatik açıldı.",
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.Warehouses.Add(warehouse);
+                await _context.SaveChangesAsync();
+            }
+
+            string cleanName = itemName.Trim();
+            var catalog = await _context.MaterialCatalogs
+                .FirstOrDefaultAsync(c => !c.IsDeleted && c.AgencyId == agencyId && c.Name.ToLower() == cleanName.ToLower());
+
+            if (catalog == null)
+            {
+                catalog = new MaterialCatalog
+                {
+                    AgencyId = agencyId,
+                    Name = cleanName,
+                    Type = itemType,
+                    DefaultUnit = string.IsNullOrWhiteSpace(unit) ? "Adet" : unit.Trim(),
+                    DefaultBrand = "",
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.MaterialCatalogs.Add(catalog);
+                await _context.SaveChangesAsync();
+            }
+
+            return (warehouse, catalog);
+        }
+
+        public async Task<(bool Success, string Message, ProgramAgendaTask? Task)> RecordUrgentPurchaseOrSalvageAsync(
+            int agencyId,
+            DateTime workDate,
+            string? scheduledTime,
+            int? referenceId,
+            string? referenceLabel,
+            string? targetModule,
+            string entryType,
+            string? purchaseCategory,
+            string itemName,
+            decimal quantity,
+            string? unit,
+            string? itemClass,
+            string? supplierName,
+            string? receiptNo,
+            decimal amount,
+            string? costType,
+            string? taskNote,
+            string? receiptPhotoPath,
+            string? userId,
+            bool isUnscheduled = false)
+        {
+            if (string.IsNullOrWhiteSpace(itemName) || amount <= 0)
+                return (false, "Lütfen kalem adını ve geçerli bir tutar (₺) girin.", null);
+
+            string mod = string.IsNullOrWhiteSpace(targetModule) ? "Santiye" : targetModule.Trim();
+            string cleanUnit = string.IsNullOrWhiteSpace(unit) ? "Adet" : unit.Trim();
+            decimal cleanQty = quantity > 0 ? quantity : 1m;
+            string cleanSupplier = string.IsNullOrWhiteSpace(supplierName) ? (entryType == "HurdaGeliri" ? "Hurdacı / Alıcı" : "Yakın Nalbur / Tedarikçi") : supplierName.Trim();
+            string cleanCat = string.IsNullOrWhiteSpace(purchaseCategory) ? (entryType == "HurdaGeliri" ? "Yapısal Hurda" : "Acil Sarf / Naylon") : purchaseCategory.Trim();
+            string cleanKasa = string.IsNullOrWhiteSpace(costType) ? "ProjeKasasi" : costType.Trim();
+
+            if (entryType == "HurdaGeliri")
+            {
+                string title = $"♻️ Hurda / Söküm Satışı: {itemName.Trim()} ({cleanQty:N1} {cleanUnit})";
+                var tk = await CreateAdHocTaskAsync(
+                    agencyId, workDate, title, mod, referenceId, referenceLabel,
+                    "Şantiye Şefi", cleanSupplier, "KendiEkibimiz", "Gorev", "NormalPlan", taskNote,
+                    null, cleanKasa, cleanSupplier,
+                    false, isUnscheduled ? null : NormalizeTime(scheduledTime), 0, null,
+                    null, null, taskNote, receiptPhotoPath, isUnscheduled);
+
+                tk.OperationMode = "HurdaGeliri";
+                tk.PurchaseCategory = cleanCat;
+                tk.SupplierCompanyName = cleanSupplier;
+                tk.DocumentNumber = receiptNo?.Trim();
+                tk.RentalDurationValue = cleanQty;
+                tk.RentalDurationUnit = cleanUnit;
+                tk.IncomeAmount = amount;
+                tk.PaymentRecipient = cleanSupplier;
+                tk.PaymentStatus = "Odendi";
+                tk.Status = "Tamamlandi";
+                tk.CompletedAt = DateTime.UtcNow;
+                tk.ResultNote = $"♻️ +{amount:N2} ₺ {ResolveKasaDisplay(cleanKasa)} gelir olarak işlendi.";
+
+                if (referenceId.HasValue && referenceId.Value > 0)
+                {
+                    _context.DemolitionSalvageItems.Add(new DemolitionSalvageItem
+                    {
+                        ConstructionProjectId = referenceId.Value,
+                        ItemCategory = cleanCat,
+                        ItemName = itemName.Trim(),
+                        EstimatedQuantity = cleanQty,
+                        ActualQuantity = cleanQty,
+                        Unit = cleanUnit,
+                        Status = "Satıldı",
+                        SoldTotalPrice = amount,
+                        BuyerName = cleanSupplier,
+                        SoldDate = workDate.Date,
+                        Notes = $"[Ajanda Gelir Fişi{(string.IsNullOrWhiteSpace(receiptNo) ? "" : $" #{receiptNo}")}] {taskNote}",
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await _context.SaveChangesAsync();
+                return (true, $"♻️ '{itemName.Trim()}' satışı (+{amount:N2} ₺ → {ResolveKasaDisplay(cleanKasa)}) ajandaya ve hurda gelirlerine eklendi.", tk);
+            }
+            else
+            {
+                bool isVeresiye = cleanKasa == "Veresiye" || cleanKasa == "OdemeTalimati";
+                bool isDemirbas = string.Equals(itemClass, "Demirbas", StringComparison.OrdinalIgnoreCase);
+                string title = $"🛒 Acil Alım: {itemName.Trim()} ({cleanQty:N1} {cleanUnit})";
+
+                var tk = await CreateAdHocTaskAsync(
+                    agencyId, workDate, title, mod, referenceId, referenceLabel,
+                    "Şantiye Şefi", cleanSupplier, "KendiEkibimiz", "Gorev", "NormalPlan", taskNote,
+                    amount, isVeresiye ? "OdemeTalimati" : cleanKasa, cleanSupplier,
+                    false, isUnscheduled ? null : NormalizeTime(scheduledTime), 0, null,
+                    null, null, taskNote, receiptPhotoPath, isUnscheduled);
+
+                tk.OperationMode = "AcilAlim";
+                tk.PurchaseCategory = cleanCat;
+                tk.SupplierCompanyName = cleanSupplier;
+                tk.DocumentNumber = receiptNo?.Trim();
+                tk.RentalDurationValue = cleanQty;
+                tk.RentalDurationUnit = cleanUnit;
+                tk.RentalUnitRate = cleanQty > 0 ? Math.Round(amount / cleanQty, 2) : amount;
+                tk.PaymentStatus = isVeresiye ? "OnayBekliyor" : "Odendi";
+                tk.Status = "Tamamlandi";
+                tk.CompletedAt = DateTime.UtcNow;
+                tk.AfterPhotoPath = receiptPhotoPath;
+                tk.ResultNote = $"{cleanQty:N1} {cleanUnit} ({cleanCat}) — {(isVeresiye ? "Veresiye / Ödeme Bekliyor" : ResolveKasaDisplay(cleanKasa) + " ödendi")}";
+
+                string lowCat = cleanCat.ToLowerInvariant();
+                var expType = isDemirbas
+                    ? ConstructionExpenseType.Demirbas
+                    : (lowCat.Contains("yemek") || lowCat.Contains("su") || lowCat.Contains("kumanya")
+                        ? ConstructionExpenseType.SantiyeIasesi
+                        : (lowCat.Contains("temiz") ? ConstructionExpenseType.Temizlik : ConstructionExpenseType.SarfMalzeme));
+
+                var exp = new ConstructionProjectExpense
+                {
+                    AgencyId = agencyId,
+                    ProjectId = referenceId,
+                    PhotoPath = receiptPhotoPath,
+                    ExpenseType = expType,
+                    Title = $"{itemName.Trim()} ({cleanQty:N1} {cleanUnit})",
+                    Description = $"[Ajanda Acil Alım • {cleanCat}] {taskNote}",
+                    Amount = amount,
+                    AmountExcludingVat = amount,
+                    VatRate = 0,
+                    VatAmount = 0,
+                    ExpenseDate = workDate.Date,
+                    IsPaid = !isVeresiye,
+                    DocumentNo = receiptNo?.Trim(),
+                    PaymentSource = isVeresiye ? "Veresiye / Cari Borç" : ResolveKasaDisplay(cleanKasa),
+                    PayeeOrSupplier = cleanSupplier,
+                    SiteDiaryNote = taskNote,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.ConstructionProjectExpenses.Add(exp);
+                await _context.SaveChangesAsync();
+                tk.LinkedExpenseId = exp.Id;
+
+                if (isDemirbas)
+                {
+                    var (wh, cat) = await EnsureWarehouseAndCatalogAsync(agencyId, referenceId, referenceLabel, itemName, InventoryItemType.Demirbas, cleanUnit);
+                    var invItem = new InventoryItem
+                    {
+                        WarehouseId = wh.Id,
+                        MaterialCatalogId = cat.Id,
+                        Name = itemName.Trim(),
+                        ItemType = InventoryItemType.Demirbas,
+                        EntryMethod = InventoryEntryMethod.SatinAlma,
+                        SupplierName = cleanSupplier,
+                        Quantity = cleanQty,
+                        Unit = cleanUnit,
+                        CurrentStatus = "Şantiyede",
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    _context.InventoryItems.Add(invItem);
+                    await _context.SaveChangesAsync();
+
+                    _context.InventoryTransactions.Add(new InventoryTransaction
+                    {
+                        InventoryItemId = invItem.Id,
+                        Type = TransactionType.Giris,
+                        Quantity = cleanQty,
+                        TransactionDate = workDate.Date,
+                        Description = $"Ajandadan acil demirbaş alımı ({cleanSupplier})",
+                        HandledByUserId = userId ?? "Agenda",
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await _context.SaveChangesAsync();
+                return (true, $"🛒 '{itemName.Trim()}' ({amount:N2} ₺) giderlere ve {(isDemirbas ? "şantiye demirbaş envanterine" : "ajandaya")} işlendi.", tk);
+            }
+        }
+
+        public async Task<(bool Success, string Message)> RecordMaterialReceiptAsync(
+            int agencyId,
+            int? taskId,
+            DateTime workDate,
+            int? referenceId,
+            string? referenceLabel,
+            string itemName,
+            decimal quantity,
+            string? unit,
+            string supplierName,
+            string documentNumber,
+            decimal? unitPrice,
+            string? notes,
+            string? irsaliyePhotoPath,
+            string? userId)
+        {
+            if (string.IsNullOrWhiteSpace(itemName) || quantity <= 0)
+                return (false, "Lütfen gelen malzeme adını ve miktarını (> 0) girin.");
+
+            string cleanUnit = string.IsNullOrWhiteSpace(unit) ? "Adet" : unit.Trim();
+            string cleanSup = string.IsNullOrWhiteSpace(supplierName) ? "Tedarikçi" : supplierName.Trim();
+            string cleanDoc = string.IsNullOrWhiteSpace(documentNumber) ? $"IRS-{workDate:yyyyMMdd}" : documentNumber.Trim();
+
+            var (wh, cat) = await EnsureWarehouseAndCatalogAsync(agencyId, referenceId, referenceLabel, itemName, InventoryItemType.SarfMalzeme, cleanUnit);
+
+            var receipt = new InventoryReceipt
+            {
+                AgencyId = agencyId,
+                WarehouseId = wh.Id,
+                SupplierName = cleanSup,
+                DocumentNumber = cleanDoc,
+                ReceiptDate = workDate.Date,
+                Notes = notes?.Trim() ?? "",
+                Status = "Approved",
+                AssignedUserId = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.InventoryReceipts.Add(receipt);
+            await _context.SaveChangesAsync();
+
+            _context.InventoryReceiptItems.Add(new InventoryReceiptItem
+            {
+                InventoryReceiptId = receipt.Id,
+                MaterialCatalogId = cat.Id,
+                Quantity = quantity,
+                UnitPrice = unitPrice,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            var invItem = await _context.InventoryItems.FirstOrDefaultAsync(i =>
+                !i.IsDeleted && i.WarehouseId == wh.Id && i.Name.ToLower() == itemName.Trim().ToLower());
+            if (invItem == null)
+            {
+                invItem = new InventoryItem
+                {
+                    WarehouseId = wh.Id,
+                    MaterialCatalogId = cat.Id,
+                    Name = itemName.Trim(),
+                    ItemType = InventoryItemType.SarfMalzeme,
+                    EntryMethod = InventoryEntryMethod.SatinAlma,
+                    SupplierName = cleanSup,
+                    Quantity = quantity,
+                    Unit = cleanUnit,
+                    CurrentStatus = "Şantiyede",
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.InventoryItems.Add(invItem);
+                await _context.SaveChangesAsync();
+            }
+            else
+            {
+                invItem.Quantity += quantity;
+                invItem.UpdatedAt = DateTime.UtcNow;
+            }
+
+            _context.InventoryTransactions.Add(new InventoryTransaction
+            {
+                InventoryItemId = invItem.Id,
+                Type = TransactionType.Giris,
+                Quantity = quantity,
+                TransactionDate = workDate.Date,
+                Description = $"İrsaliye #{cleanDoc} mal kabul ({cleanSup})",
+                HandledByUserId = userId ?? "Agenda",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            if (taskId.HasValue && taskId.Value > 0)
+            {
+                var task = await _context.ProgramAgendaTasks
+                    .Include(t => t.Event)
+                    .FirstOrDefaultAsync(t => t.Id == taskId.Value && !t.IsDeleted && t.Event.AgencyId == agencyId && !t.Event.IsDeleted);
+                if (task != null)
+                {
+                    task.LinkedReceiptId = receipt.Id;
+                    task.PurchaseCategory = "MalKabul";
+                    task.DocumentNumber = cleanDoc;
+                    task.SupplierCompanyName = cleanSup;
+                    task.RentalDurationValue = quantity;
+                    task.RentalDurationUnit = cleanUnit;
+                    if (unitPrice.HasValue && unitPrice.Value > 0)
+                    {
+                        task.RentalUnitRate = unitPrice.Value;
+                        task.CostAmount ??= Math.Round(quantity * unitPrice.Value, 2);
+                    }
+                    if (!string.IsNullOrWhiteSpace(irsaliyePhotoPath)) task.AfterPhotoPath = irsaliyePhotoPath;
+                    task.Status = "Tamamlandi";
+                    task.CompletedAt ??= DateTime.UtcNow;
+                    task.ResultNote = $"🚚 İrsaliye #{cleanDoc}: {quantity:N1} {cleanUnit} {itemName.Trim()} ({cleanSup}) mal kabulü yapıldı.";
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            return (true, $"🚚 İrsaliye #{cleanDoc} ({quantity:N1} {cleanUnit} {itemName.Trim()}) şantiye deposuna ('{wh.Name}') mal kabul olarak işlendi.");
         }
 
         public async Task<(bool Success, string Message)> SubmitFieldQuestionAsync(int agencyId, int taskId, string questionNote, string? photoPath)

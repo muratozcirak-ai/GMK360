@@ -881,6 +881,16 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedExpenseId] int NULL;
             IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'LinkedTimesheetId') IS NULL
                 ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedTimesheetId] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'WorkerCount') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [WorkerCount] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'PurchaseCategory') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [PurchaseCategory] nvarchar(60) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'DocumentNumber') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [DocumentNumber] nvarchar(60) NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'LinkedReceiptId') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [LinkedReceiptId] int NULL;
+            IF COL_LENGTH(N'dbo.ProgramAgendaTasks', N'IncomeAmount') IS NULL
+                ALTER TABLE [dbo].[ProgramAgendaTasks] ADD [IncomeAmount] decimal(18,2) NULL;
 
             IF OBJECT_ID(N'dbo.ProgramAgendaSiteObservations', N'U') IS NULL
             BEGIN

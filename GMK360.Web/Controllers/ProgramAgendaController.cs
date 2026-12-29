@@ -898,6 +898,7 @@ namespace GMK360.Web.Controllers
             bool saveAndCreateProcedure = false,
             bool sendToMeeting = false,
             bool isUnscheduled = false,
+            int? workerCount = null,
             string? viewMode = null,
             string? asRole = null)
         {
@@ -936,7 +937,7 @@ namespace GMK360.Web.Controllers
                 assignedRoleName, parsedAssignee.DisplayName, resolvedTeamType, stepType,
                 rootCauseCategory, rootCauseNote, costAmount, costType, paymentRecipient, requiresResult,
                 autoMatchRules, explicitTemplateId, scheduledTime, sortOrder,
-                reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId, taskNote, beforePhotoUrl, isUnscheduled);
+                reminderMinutesBefore, parsedAssignee.TargetType, parsedAssignee.TargetId, taskNote, beforePhotoUrl, isUnscheduled, workerCount);
 
             if (sendToMeeting)
             {
@@ -1131,6 +1132,7 @@ namespace GMK360.Web.Controllers
             string? paymentRecipient,
             decimal? rentalDurationValue,
             decimal? rentalUnitRate,
+            int? workerCount,
             string? module,
             int? referenceId,
             string? selectedDate,
@@ -1149,7 +1151,7 @@ namespace GMK360.Web.Controllers
             string? afterUrl = await SaveAgendaPhotoAsync(afterPhoto);
             var res = await _agendaService.CompleteTaskWithEvidenceAsync(
                 agencyId, taskId, string.IsNullOrWhiteSpace(newStatus) ? "Tamamlandi" : newStatus,
-                resultNote, null, afterUrl, costAmount, costType, paymentRecipient, rentalDurationValue, rentalUnitRate);
+                resultNote, null, afterUrl, costAmount, costType, paymentRecipient, rentalDurationValue, rentalUnitRate, workerCount);
 
             TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
 
@@ -1282,6 +1284,90 @@ namespace GMK360.Web.Controllers
 
             TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
             return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = workDate.ToString("yyyy-MM-dd"), viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> RecordUrgentPurchaseOrSalvage(
+            DateTime workDate,
+            string? scheduledTime,
+            int? referenceId,
+            string? targetModule,
+            string entryType,
+            string? purchaseCategory,
+            string itemName,
+            decimal quantity,
+            string? unit,
+            string? itemClass,
+            string? supplierName,
+            string? receiptNo,
+            decimal amount,
+            string? costType,
+            string? taskNote,
+            IFormFile? receiptPhoto,
+            bool isUnscheduled = false,
+            string? viewMode = null)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanManageDiary)
+            {
+                TempData["ErrorMessage"] = "Acil alım / hurda fişi işleme yetkisi Şef / Yönetici rolüne aittir.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = workDate.ToString("yyyy-MM-dd"), viewMode });
+            }
+
+            string? refLabel = referenceId.HasValue
+                ? await _context.ConstructionProjects.AsNoTracking().Where(p => p.Id == referenceId.Value && p.AgencyId == agencyId).Select(p => p.Name).FirstOrDefaultAsync()
+                : null;
+            string? photoUrl = await SaveAgendaPhotoAsync(receiptPhoto);
+            string? userId = _userManager.GetUserId(User);
+
+            var res = await _agendaService.RecordUrgentPurchaseOrSalvageAsync(
+                agencyId, workDate, scheduledTime, referenceId, refLabel, targetModule,
+                entryType, purchaseCategory, itemName, quantity, unit, itemClass,
+                supplierName, receiptNo, amount, costType, taskNote, photoUrl, userId, isUnscheduled);
+
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = targetModule ?? "all", referenceId, selectedDate = workDate.ToString("yyyy-MM-dd"), viewMode });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> RecordMaterialReceipt(
+            int? taskId,
+            DateTime workDate,
+            string itemName,
+            decimal quantity,
+            string? unit,
+            string? supplierName,
+            string? documentNumber,
+            decimal? unitPrice,
+            string? notes,
+            IFormFile? irsaliyePhoto,
+            string? module,
+            int? referenceId,
+            string? selectedDate,
+            string? viewMode)
+        {
+            int agencyId = await ResolveAgencyIdAsync();
+            var roleCtx = await ResolveAgendaRoleAsync(agencyId);
+            if (!roleCtx.CanUpdateProgress)
+            {
+                TempData["ErrorMessage"] = "Mal kabul işlemi için yetkiniz bulunmuyor.";
+                return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate, viewMode });
+            }
+
+            string? refLabel = referenceId.HasValue
+                ? await _context.ConstructionProjects.AsNoTracking().Where(p => p.Id == referenceId.Value && p.AgencyId == agencyId).Select(p => p.Name).FirstOrDefaultAsync()
+                : null;
+            string? photoUrl = await SaveAgendaPhotoAsync(irsaliyePhoto);
+            string? userId = _userManager.GetUserId(User);
+
+            var res = await _agendaService.RecordMaterialReceiptAsync(
+                agencyId, taskId, workDate, referenceId, refLabel,
+                itemName, quantity, unit, supplierName ?? "Tedarikçi", documentNumber ?? "",
+                unitPrice, notes, photoUrl, userId);
+
+            TempData[res.Success ? "SuccessMessage" : "ErrorMessage"] = res.Message;
+            return RedirectToAction(nameof(Index), new { tab = "agenda", module = module ?? "all", referenceId, selectedDate = selectedDate ?? workDate.ToString("yyyy-MM-dd"), viewMode });
         }
 
         [HttpPost]
