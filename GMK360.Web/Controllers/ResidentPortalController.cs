@@ -15,10 +15,14 @@ namespace GMK360.Web.Controllers
     public class ResidentPortalController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly GMK360.Web.Services.FacilityGovernanceService _governanceService;
 
-        public ResidentPortalController(ApplicationDbContext context)
+        public ResidentPortalController(
+            ApplicationDbContext context,
+            GMK360.Web.Services.FacilityGovernanceService governanceService)
         {
             _context = context;
+            _governanceService = governanceService;
         }
 
         private async Task<(GMK360.Core.Entities.Identity.ApplicationUser? User, string? Email)> GetCurrentResidentAsync()
@@ -45,7 +49,7 @@ namespace GMK360.Web.Controllers
                     (!string.IsNullOrEmpty(userId) && (u.TenantUserId == userId || u.OwnerUserId == userId)));
         }
 
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int? boardYear = null, int? boardMonth = null)
         {
             var (user, userEmail) = await GetCurrentResidentAsync();
             if (user == null && string.IsNullOrEmpty(userEmail)) return Challenge();
@@ -60,10 +64,28 @@ namespace GMK360.Web.Controllers
                 .Where(d => unitIds.Contains(d.BuildingUnitId) && !d.IsPaid)
                 .ToListAsync();
 
+            GMK360.Web.Services.BuildingNoticeBoardDto? noticeBoard = null;
+            var firstUnit = units.FirstOrDefault();
+            if (firstUnit != null)
+            {
+                bool isOwnerHere = (user != null && firstUnit.OwnerUserId == user.Id)
+                    || (!string.IsNullOrEmpty(userEmail) && string.Equals(firstUnit.OwnerEmail, userEmail, StringComparison.OrdinalIgnoreCase));
+                string role = isOwnerHere ? "Owner" : "Tenant";
+                noticeBoard = await _governanceService.BuildNoticeBoardAsync(
+                    firstUnit.BuildingId,
+                    firstUnit.Building?.ParentBuildingId ?? firstUnit.BuildingId,
+                    role,
+                    unitIds,
+                    boardYear,
+                    boardMonth,
+                    "/ResidentPortal/Index");
+            }
+
             var model = new ResidentDashboardViewModel
             {
                 MyUnits = units,
                 UnpaidDebts = unpaidDebts,
+                NoticeBoard = noticeBoard,
                 ShowRenovationCta = isShadow,
                 ShowPropertyEvaluationCta = isShadow,
                 ShowInsuranceCta = isShadow

@@ -83,5 +83,9 @@ namespace GMK360.Core.Entities
         public DateTime? ArchivedAt { get; set; }
         public string? ArchivedByUserId { get; set; }
         public int? ReversalOfExpenseId { get; set; }
+
+        // Dijital Bina Şeffaflık Panosu ayarları
+        public bool ShowOnNoticeBoard { get; set; } = true;
+        public bool IsPinnedOnBoard { get; set; } = false;
     }
 }

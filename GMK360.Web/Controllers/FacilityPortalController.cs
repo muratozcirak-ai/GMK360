@@ -19,22 +19,25 @@ namespace GMK360.Web.Controllers
         private readonly ApplicationDbContext _context;
         private readonly FacilityTaskDispatchService _taskService;
         private readonly FacilityPayrollAndBudgetService _payrollService;
+        private readonly FacilityGovernanceService _governanceService;
 
         public FacilityPortalController(
             ApplicationDbContext context,
             FacilityTaskDispatchService taskService,
-            FacilityPayrollAndBudgetService payrollService)
+            FacilityPayrollAndBudgetService payrollService,
+            FacilityGovernanceService governanceService)
         {
             _context = context;
             _taskService = taskService;
             _payrollService = payrollService;
+            _governanceService = governanceService;
         }
 
         private string? GetUserId() => User.FindFirstValue(ClaimTypes.NameIdentifier);
         private bool IsManagerOrAdmin() =>
             User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("BinaYoneticisi");
 
-        public async Task<IActionResult> Index(string? previewRole = null, int? buildingId = null)
+        public async Task<IActionResult> Index(string? previewRole = null, int? buildingId = null, int? boardYear = null, int? boardMonth = null)
         {
             var userId = GetUserId();
             var userEmail = User.Identity?.Name;
@@ -373,7 +376,20 @@ namespace GMK360.Web.Controllers
             ViewBag.BuildingBankAccounts = buildingBankAccounts;
             ViewBag.FixedExpenses = fixedExpenses;
             ViewBag.PlannedMaintenances = plannedMaintenances;
+            var noticeBoard = targetBuildingId > 0
+                ? await _governanceService.BuildNoticeBoardAsync(
+                    targetBuildingId,
+                    rootBuildingId,
+                    activeRole,
+                    buildingUnitsForPreview.Select(u => u.Id),
+                    boardYear,
+                    boardMonth,
+                    "/FacilityPortal/Index",
+                    isManager ? activeRole : null)
+                : new BuildingNoticeBoardDto();
+
             ViewBag.RecentBuildingExpenses = recentBuildingExpenses;
+            ViewBag.NoticeBoard = noticeBoard;
             ViewBag.MeetingProposals = meetingProposals;
 
             return View();

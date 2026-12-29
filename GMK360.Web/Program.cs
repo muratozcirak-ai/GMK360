@@ -378,6 +378,10 @@ using (var schemaScope = app.Services.CreateScope())
                 ALTER TABLE [dbo].[BuildingExpenses] ADD [LinkedFixedExpenseId] int NULL;
             IF COL_LENGTH(N'dbo.BuildingExpenses', N'LinkedSourceLabel') IS NULL
                 ALTER TABLE [dbo].[BuildingExpenses] ADD [LinkedSourceLabel] nvarchar(250) NULL;
+            IF COL_LENGTH(N'dbo.BuildingExpenses', N'ShowOnNoticeBoard') IS NULL
+                ALTER TABLE [dbo].[BuildingExpenses] ADD [ShowOnNoticeBoard] bit NOT NULL CONSTRAINT [DF_BuildingExpenses_ShowOnNoticeBoard] DEFAULT (1);
+            IF COL_LENGTH(N'dbo.BuildingExpenses', N'IsPinnedOnBoard') IS NULL
+                ALTER TABLE [dbo].[BuildingExpenses] ADD [IsPinnedOnBoard] bit NOT NULL CONSTRAINT [DF_BuildingExpenses_IsPinnedOnBoard] DEFAULT (0);
             IF OBJECT_ID(N'dbo.PlatformFeedbacks', N'U') IS NULL
             BEGIN
                 CREATE TABLE [dbo].[PlatformFeedbacks] (

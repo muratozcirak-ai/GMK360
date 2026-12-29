@@ -1788,5 +1788,250 @@ namespace GMK360.Web.Services
                 CreatedAt = DateTime.UtcNow
             });
         }
+
+        public async Task<BuildingNoticeBoardDto> BuildNoticeBoardAsync(
+            int buildingId,
+            int? rootBuildingId,
+            string activeRole,
+            IEnumerable<int>? residentUnitIds = null,
+            int? selectedYear = null,
+            int? selectedMonth = null,
+            string? boardActionUrl = null,
+            string? previewRole = null)
+        {
+            var tr = new System.Globalization.CultureInfo("tr-TR");
+            bool isTenantView = string.Equals(activeRole, "Tenant", StringComparison.OrdinalIgnoreCase);
+
+            var dto = new BuildingNoticeBoardDto
+            {
+                BuildingId = buildingId,
+                ActiveRole = isTenantView ? "Tenant" : (string.IsNullOrWhiteSpace(activeRole) ? "Owner" : activeRole),
+                IsTenantView = isTenantView,
+                BoardActionUrl = string.IsNullOrWhiteSpace(boardActionUrl) ? "/FacilityPortal/Index" : boardActionUrl,
+                PreviewRole = previewRole
+            };
+
+            if (buildingId <= 0 && (!rootBuildingId.HasValue || rootBuildingId.Value <= 0))
+                return dto;
+
+            int effectiveRoot = rootBuildingId.HasValue && rootBuildingId.Value > 0 ? rootBuildingId.Value : buildingId;
+            var building = await _context.Buildings
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Id == buildingId || b.Id == effectiveRoot);
+
+            dto.BuildingName = building?.Name ?? "Apartman / Site";
+
+            var livingUnitCount = await _context.BuildingUnits
+                .AsNoTracking()
+                .CountAsync(u => !(u.Category ?? "").StartsWith("OrtakAlan")
+                    && (u.BuildingId == buildingId || u.BuildingId == effectiveRoot));
+            dto.UnitCount = Math.Max(1, livingUnitCount);
+
+            var myUnitSet = (residentUnitIds ?? Enumerable.Empty<int>()).ToHashSet();
+
+            var rawExpenses = await _context.BuildingExpenses
+                .AsNoTracking()
+                .Where(e => !e.IsDeleted
+                    && !e.IsArchived
+                    && e.ShowOnNoticeBoard
+                    && e.ReversalOfExpenseId == null
+                    && e.TotalAmount > 0
+                    && (e.BuildingId == buildingId || e.BuildingId == effectiveRoot))
+                .OrderByDescending(e => e.Date)
+                .ThenByDescending(e => e.Id)
+                .ToListAsync();
+
+            var reversedIds = await _context.BuildingExpenses
+                .AsNoTracking()
+                .Where(e => !e.IsDeleted && e.ReversalOfExpenseId.HasValue && (e.BuildingId == buildingId || e.BuildingId == effectiveRoot))
+                .Select(e => e.ReversalOfExpenseId!.Value)
+                .ToListAsync();
+            var reversedSet = reversedIds.ToHashSet();
+
+            var activeExpenses = rawExpenses.Where(e => !reversedSet.Contains(e.Id)).ToList();
+
+            // İşletme (ortak elektrik, su, doğalgaz, temizlik, rutin bakım) vs. Mülk Sahibi Demirbaş / Sabit
+            var operatingExpenses = activeExpenses
+                .Where(e => e.ExpenseType != BuildingExpenseType.CapitalExpenditure
+                    && !string.Equals(e.PayerType, "Owner", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            var capitalOrPinnedExpenses = isTenantView
+                ? new List<BuildingExpense>()
+                : activeExpenses
+                    .Where(e => e.ExpenseType == BuildingExpenseType.CapitalExpenditure
+                        || string.Equals(e.PayerType, "Owner", StringComparison.OrdinalIgnoreCase)
+                        || e.IsPinnedOnBoard)
+                    .OrderByDescending(e => e.Date)
+                    .ThenByDescending(e => e.Id)
+                    .Take(15)
+                    .ToList();
+
+            // Dönemler (Yeni aya geçilse bile yeni fatura gelene kadar son dolu ay görünür kalır!)
+            var periodGroups = operatingExpenses
+                .GroupBy(e => new { e.Date.Year, e.Date.Month })
+                .OrderByDescending(g => g.Key.Year)
+                .ThenByDescending(g => g.Key.Month)
+                .ToList();
+
+            foreach (var g in periodGroups.Take(12))
+            {
+                var dt = new DateTime(g.Key.Year, g.Key.Month, 1);
+                dto.ArchivePeriods.Add(new NoticeBoardPeriodOption
+                {
+                    Year = g.Key.Year,
+                    Month = g.Key.Month,
+                    Label = dt.ToString("MMMM yyyy", tr),
+                    ItemCount = g.Count(),
+                    TotalAmount = g.Sum(x => x.TotalAmount)
+                });
+            }
+
+            int targetYear = selectedYear ?? (periodGroups.FirstOrDefault()?.Key.Year ?? DateTime.Today.Year);
+            int targetMonth = selectedMonth ?? (periodGroups.FirstOrDefault()?.Key.Month ?? DateTime.Today.Month);
+            dto.SelectedYear = targetYear;
+            dto.SelectedMonth = targetMonth;
+
+            bool isLatestPeriod = !selectedYear.HasValue || (periodGroups.Any() && periodGroups.First().Key.Year == targetYear && periodGroups.First().Key.Month == targetMonth);
+            var periodDt = new DateTime(targetYear, targetMonth, 1);
+            dto.PeriodLabel = periodDt.ToString("MMMM yyyy", tr) + (isLatestPeriod && periodGroups.Any() ? " (Güncel Pano)" : "");
+
+            var selectedPeriodOperating = operatingExpenses
+                .Where(e => e.Date.Year == targetYear && e.Date.Month == targetMonth)
+                .OrderByDescending(e => e.Date)
+                .ThenByDescending(e => e.Id)
+                .ToList();
+
+            var neededExpenseIds = selectedPeriodOperating.Select(e => e.Id)
+                .Concat(capitalOrPinnedExpenses.Select(e => e.Id))
+                .Distinct()
+                .ToList();
+
+            // Yalnızca sayı ve kendi dairesinin payı — borçlu isimleri veya diğer daire bakiyeleri KESİNLİKLE çekilmez (KVKK)
+            var debtStatsRaw = neededExpenseIds.Any()
+                ? await _context.UnitDebts
+                    .AsNoTracking()
+                    .Where(d => !d.IsArchived && neededExpenseIds.Contains(d.BuildingExpenseId))
+                    .Select(d => new { d.BuildingExpenseId, d.BuildingUnitId, d.Amount })
+                    .ToListAsync()
+                : new();
+
+            var debtLookup = debtStatsRaw
+                .GroupBy(d => d.BuildingExpenseId)
+                .ToDictionary(g => g.Key, g => new
+                {
+                    DividedCount = g.Count(),
+                    MyShare = myUnitSet.Any() ? g.Where(x => myUnitSet.Contains(x.BuildingUnitId)).Sum(x => x.Amount) : (decimal?)null
+                });
+
+            NoticeBoardExpenseItem MapItem(BuildingExpense e)
+            {
+                debtLookup.TryGetValue(e.Id, out var stat);
+                int divCount = stat != null && stat.DividedCount > 0 ? stat.DividedCount : dto.UnitCount;
+                decimal perUnit = divCount > 0 ? Math.Round(e.TotalAmount / divCount, 2) : e.TotalAmount;
+                return new NoticeBoardExpenseItem
+                {
+                    Id = e.Id,
+                    Description = e.Description,
+                    Date = e.Date,
+                    TotalAmount = e.TotalAmount,
+                    ExpenseGroup = string.IsNullOrWhiteSpace(e.ExpenseGroup) ? "FaturaAbonelik" : e.ExpenseGroup,
+                    DistributionRule = string.IsNullOrWhiteSpace(e.DistributionRule) ? "Esit" : e.DistributionRule,
+                    DividedCount = divCount,
+                    PerUnitAmount = perUnit,
+                    MyShareAmount = stat?.MyShare > 0 ? stat.MyShare : null,
+                    InvoiceDocumentUrl = e.InvoiceDocumentUrl,
+                    PhysicalArchiveLocation = e.PhysicalArchiveLocation,
+                    LinkedSourceLabel = e.LinkedSourceLabel,
+                    IsCapitalExpenditure = e.ExpenseType == BuildingExpenseType.CapitalExpenditure || string.Equals(e.PayerType, "Owner", StringComparison.OrdinalIgnoreCase),
+                    IsPinned = e.IsPinnedOnBoard
+                };
+            }
+
+            dto.PeriodOperatingItems = selectedPeriodOperating.Select(MapItem).ToList();
+            dto.CapitalAndPinnedItems = capitalOrPinnedExpenses.Select(MapItem).ToList();
+
+            dto.OperatingTotalThisPeriod = dto.PeriodOperatingItems.Sum(x => x.TotalAmount);
+            dto.InvoicesTotal = dto.PeriodOperatingItems.Where(x => x.ExpenseGroup == "FaturaAbonelik").Sum(x => x.TotalAmount);
+            dto.MaintenanceTotal = dto.PeriodOperatingItems.Where(x => x.ExpenseGroup == "BakimOnarim").Sum(x => x.TotalAmount);
+            dto.StaffOtherTotal = dto.PeriodOperatingItems.Where(x => x.ExpenseGroup != "FaturaAbonelik" && x.ExpenseGroup != "BakimOnarim").Sum(x => x.TotalAmount);
+
+            var announcements = await _context.BuildingAnnouncements
+                .AsNoTracking()
+                .Where(a => !a.IsDeleted && (a.BuildingId == buildingId || a.BuildingId == effectiveRoot))
+                .OrderByDescending(a => a.Date)
+                .ThenByDescending(a => a.Id)
+                .Take(5)
+                .ToListAsync();
+
+            dto.Announcements = announcements.Select(a => new NoticeBoardAnnouncementItem
+            {
+                Id = a.Id,
+                Title = a.Title,
+                Content = a.Content,
+                Date = a.Date,
+                Type = a.Type
+            }).ToList();
+
+            return dto;
+        }
+    }
+
+    public class BuildingNoticeBoardDto
+    {
+        public int BuildingId { get; set; }
+        public string BuildingName { get; set; } = "Apartman / Site";
+        public string ActiveRole { get; set; } = "Owner";
+        public bool IsTenantView { get; set; }
+        public int UnitCount { get; set; } = 1;
+        public string PeriodLabel { get; set; } = "";
+        public int SelectedYear { get; set; }
+        public int SelectedMonth { get; set; }
+        public string BoardActionUrl { get; set; } = "/FacilityPortal/Index";
+        public string? PreviewRole { get; set; }
+        public decimal OperatingTotalThisPeriod { get; set; }
+        public decimal InvoicesTotal { get; set; }
+        public decimal MaintenanceTotal { get; set; }
+        public decimal StaffOtherTotal { get; set; }
+        public List<NoticeBoardExpenseItem> PeriodOperatingItems { get; set; } = new();
+        public List<NoticeBoardExpenseItem> CapitalAndPinnedItems { get; set; } = new();
+        public List<NoticeBoardAnnouncementItem> Announcements { get; set; } = new();
+        public List<NoticeBoardPeriodOption> ArchivePeriods { get; set; } = new();
+    }
+
+    public class NoticeBoardExpenseItem
+    {
+        public int Id { get; set; }
+        public string Description { get; set; } = "";
+        public DateTime Date { get; set; }
+        public decimal TotalAmount { get; set; }
+        public string ExpenseGroup { get; set; } = "FaturaAbonelik";
+        public string DistributionRule { get; set; } = "Esit";
+        public int DividedCount { get; set; }
+        public decimal PerUnitAmount { get; set; }
+        public decimal? MyShareAmount { get; set; }
+        public string? InvoiceDocumentUrl { get; set; }
+        public string? PhysicalArchiveLocation { get; set; }
+        public string? LinkedSourceLabel { get; set; }
+        public bool IsCapitalExpenditure { get; set; }
+        public bool IsPinned { get; set; }
+    }
+
+    public class NoticeBoardAnnouncementItem
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Content { get; set; } = "";
+        public DateTime Date { get; set; }
+        public string Type { get; set; } = "";
+    }
+
+    public class NoticeBoardPeriodOption
+    {
+        public int Year { get; set; }
+        public int Month { get; set; }
+        public string Label { get; set; } = "";
+        public int ItemCount { get; set; }
+        public decimal TotalAmount { get; set; }
     }
 }

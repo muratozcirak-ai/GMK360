@@ -4440,7 +4440,9 @@ namespace GMK360.Web.Controllers
             int? linkedTaskTicketId = null,
             int? linkedFixedExpenseId = null,
             string? linkedSourceLabel = null,
-            int? linkedDecisionMeetingId = null)
+            int? linkedDecisionMeetingId = null,
+            bool showOnNoticeBoard = true,
+            bool isPinnedOnBoard = false)
         {
             var building = await GetManagedBuildingAsync(buildingId);
             if (building == null) return Forbid();
@@ -4503,12 +4505,14 @@ namespace GMK360.Web.Controllers
                 linkedFixedExpenseId,
                 resolvedSourceLabel);
 
-            if (result.Success && result.CreatedExpenseId.HasValue && linkedDec != null)
+            if (result.Success && result.CreatedExpenseId.HasValue)
             {
                 var exp = await _context.BuildingExpenses.FirstOrDefaultAsync(e => e.Id == result.CreatedExpenseId.Value);
                 if (exp != null)
                 {
-                    exp.LinkedDecisionMeetingId = linkedDec.Id;
+                    if (linkedDec != null) exp.LinkedDecisionMeetingId = linkedDec.Id;
+                    exp.ShowOnNoticeBoard = showOnNoticeBoard;
+                    exp.IsPinnedOnBoard = isPinnedOnBoard || resolvedType == BuildingExpenseType.CapitalExpenditure;
                     await _context.SaveChangesAsync();
                 }
             }
